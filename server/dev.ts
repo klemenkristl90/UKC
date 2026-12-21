@@ -4,12 +4,13 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { handle, type SeedData } from './core';
+import { makePush } from './push';
 import { MemoryStore, PgStore, type Store } from './store';
 import seed from './seed.generated.json';
 
 const root = join(import.meta.dirname, '..', 'dist-server');
 const port = Number(process.env.PORT ?? 8787);
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 async function makeStore(): Promise<Store> {
   if (process.env.DATABASE_URL) {
@@ -19,7 +20,7 @@ async function makeStore(): Promise<Store> {
   return new MemoryStore(process.env.UC_MEMORY ? undefined : join(import.meta.dirname, '..', '.data', 'store.json'));
 }
 const store = await makeStore();
-const env = { seed: () => seed as unknown as SeedData, secure: false };
+const env = { seed: () => seed as unknown as SeedData, secure: false, push: makePush(process.env.PUSH_CONTACT ?? 'mailto:urnik-uc@example.org') };
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
@@ -35,7 +36,7 @@ createServer(async (req, res) => {
   const file = join(root, rel === '/' || !extname(rel) ? 'index.html' : rel);
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' ? 'no-store' : 'public, max-age=3600' });
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' || file.endsWith('sw.js') ? 'no-store' : 'public, max-age=3600' });
     res.end(data);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');

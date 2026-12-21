@@ -50,7 +50,7 @@ E ure in obračun, F pravice dostopa ter preklik vseh strani in gumbov za vsako 
 2. Nastavitve gradnje se preberejo iz `netlify.toml` (ukaz `npm run build:server`, mapa `dist-server`).
 3. Pritisni **Deploy**. Podatki se shranjujejo v Netlify Blobs, brez dodatnih nastavitev.
 4. Neobvezno: v **Site configuration › Environment variables** dodaj `DATABASE_URL` (Postgres v EU),
-   potem se podatki shranjujejo v bazo. Skrivnosti se vpisujejo samo tam, nikoli v kodo ali klepet.
+   potem se podatki shranjujejo v bazo. Za e-pošto dodaj `RESEND_API_KEY` in `MAIL_FROM`. Skrivnosti se vpisujejo samo tam, nikoli v kodo ali klepet.
 
 ## Tehnologija
 
@@ -75,8 +75,12 @@ E ure in obračun, F pravice dostopa ter preklik vseh strani in gumbov za vsako 
 ## Znane omejitve
 
 - Obračun plače je informativen: postavke in dodatki so nastavljivi, niso pa uradna plačna pravila.
-- E-pošta in potisna sporočila še niso vklopljena; obvestila so v aplikaciji.
-- Pozabljeno geslo gre prek administratorja, ker e-pošte še ni.
+- Potisna obvestila delujejo brez nastavitev (ključ se ustvari ob prvi uporabi in ostane v shrambi).
+  Vsak jih vklopi v Profilu. Na iPhonu je treba aplikacijo prej dodati na začetni zaslon (iOS 16.4+).
+  Dostava na prave naprave v samodejnih testih ni preverjena, ker testno okolje nima dostopa do
+  potisnih storitev brskalnikov; preveri jo z gumbom »Pošlji testno obvestilo«.
+- E-pošta je izklopljena, dokler v okolju gostitelja nista nastavljena `RESEND_API_KEY` in `MAIL_FROM`
+  (potrebna je lastna domena). Do takrat gre pozabljeno geslo prek administratorja.
 - Odjemalec prejme celotno kopijo podatkov, ki jih oseba sme videti, in jo osvežuje vsakih nekaj sekund.
   Za nekaj sto oseb je to dovolj; za več bi bilo treba prenašati samo spremembe.
 - Netlify Blobs nima samodejnih varnostnih kopij; za pravo rabo priporočamo Postgres (`DATABASE_URL`).

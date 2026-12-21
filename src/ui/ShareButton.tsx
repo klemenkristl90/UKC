@@ -40,7 +40,7 @@ export function ShareButton({ text, route, title = 'Urnik UC' }: { text: string;
           <button type="button" className="small" onClick={() => { void copy(); }}>{copied ? 'Kopirano ✓' : 'Kopiraj besedilo s povezavo'}</button>
         </span>
       )}
-      <span className="sch-vh" role="status">{copied ? 'Besedilo s povezavo je kopirano.' : ''}</span>
+      {copied && <span className="sch-vh" aria-live="polite">Besedilo s povezavo je kopirano.</span>}
     </span>
   );
 }

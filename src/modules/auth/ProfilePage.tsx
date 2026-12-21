@@ -1,4 +1,6 @@
 // My profile: contact data and notification settings are mine to edit; employment and roles belong to the admin.
+import { PushPanel } from '@/ui/PushPanel';
+import { REMOTE } from '@/data/db';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
@@ -51,6 +53,7 @@ function Profile({ person }: { person: Person }) {
           <ContactForm person={person} takenEmails={accounts.map((a) => a.email)} onSaved={showToast} />
           {showRotation && <RotationForm person={person} editable={mayEditRotation} mentorName={mentor?.displayName} onSaved={showToast} />}
           <NotificationForm person={person} onSaved={showToast} />
+          {REMOTE && <PushPanel />}
         </div>
         <aside className="panel" aria-label="Zaposlitev in vloge">
           <h3 className="auth-h3">Zaposlitev in vloge</h3>

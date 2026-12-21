@@ -6,9 +6,11 @@ import seed from './seed.generated.json';
 import { PGlite } from '@electric-sql/pglite';
 
 const PW = 'Urnik-demo-2027';
+const pushed: { endpoint: string; payload: string }[] = [];
 const outbox: { to: string; subject: string; text: string }[] = [];
 function client(store = new MemoryStore()) {
-  const env = { seed: () => structuredClone(seed) as unknown as SeedData, origin: 'https://urnik.example.org', mail: async (b: typeof outbox) => { outbox.push(...b); } };
+  const env = { seed: () => structuredClone(seed) as unknown as SeedData, origin: 'https://urnik.example.org', mail: async (b: typeof outbox) => { outbox.push(...b); },
+    push: { publicKey: async () => 'PUBLIC', send: async (_s: unknown, subs: { endpoint: string }[], payload: string) => { pushed.push(...subs.map((x) => ({ endpoint: x.endpoint, payload }))); return subs.filter((x) => x.endpoint.includes('gone')).map((x) => x.endpoint); } } };
   let cookie = '';
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await handle(new Request(`http://x/api${path}`, body === undefined
@@ -21,6 +23,36 @@ function client(store = new MemoryStore()) {
   return { call, store, fork: () => client(store), login: (email: string, password = PW) => call('/login', { email, password }) };
 }
 const REG = { firstName: 'Nova', lastName: 'Oseba', email: 'nova@example.test', password: 'Geslo1234', passwordConfirm: 'Geslo1234', phone: '040 123 456', category: 'specialist', units: ['EZB'], terms: true };
+
+describe('push notifications', () => {
+  const sub = (id: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${id}`, keys: { p256dh: 'k', auth: 'a' } });
+  it('a device subscribes, receives new notifications, dead devices are dropped', async () => {
+    const c = client();
+    await c.login('specialist@urnik-uc.test');
+    expect((await c.call('/push-key')).data.key).toBe('PUBLIC');
+    expect((await c.call('/push-subscribe', { subscription: sub('one') })).status).toBe(200);
+    expect((await c.call('/push-subscribe', { subscription: sub('gone') })).status).toBe(200);
+    // Only real push services are accepted: the server never calls an address a client invents.
+    expect((await c.call('/push-subscribe', { subscription: { endpoint: 'https://evil.example.org/x', keys: { p256dh: 'k', auth: 'a' } } })).status).toBe(400);
+    expect((await c.call('/push-subscribe', { subscription: { endpoint: 'http://fcm.googleapis.com/x', keys: { p256dh: 'k', auth: 'a' } } })).status).toBe(400);
+    pushed.length = 0;
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    await admin.call('/mutate', { ops: [{ table: 'notifications', upsert: [{ id: 'n-push-1', personId: 'SPEC02', kind: 'info', text: 'Objavljen je urnik.', link: 'moj-urnik', read: false, createdAt: '2027-01-01T08:00:00Z' }] }] });
+    expect(pushed).toHaveLength(2);
+    expect(JSON.parse(pushed[0].payload)).toMatchObject({ title: 'Urnik UC', body: 'Objavljen je urnik.', url: '/#moj-urnik' });
+    expect((await c.call('/push-key')).data.endpoints).toEqual([sub('one').endpoint]);
+    // Nobody receives another person's notification.
+    pushed.length = 0;
+    await admin.call('/mutate', { ops: [{ table: 'notifications', upsert: [{ id: 'n-push-2', personId: 'SPZ01', kind: 'info', text: 'Zasebno.', read: false, createdAt: '2027-01-01T08:00:00Z' }] }] });
+    expect(pushed).toHaveLength(0);
+    expect((await c.call('/push-unsubscribe', { endpoint: sub('one').endpoint })).status).toBe(200);
+    expect((await c.call('/push-test', {})).status).toBe(400);
+  });
+  it('needs a session', async () => {
+    expect((await client().call('/push-key')).status).toBe(401);
+  });
+});
 
 describe('sign-in', () => {
   it('rejects everything without a session', async () => {

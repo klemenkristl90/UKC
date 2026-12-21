@@ -14,6 +14,7 @@ const MAX_PER_PAGE = 70;
 async function crawl(page: Page, routes: string[], findings: string[]) {
   let where = '';
   let clicks = 0;
+  let missed = 0;
   page.on('pageerror', (e) => findings.push(`${where}: napaka skripte: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) findings.push(`${where}: konzola: ${m.text().slice(0, 200)}`); });
   page.on('response', (r) => { if (r.url().includes('/api/') && r.status() >= 400 && !r.url().includes('/api/state')) findings.push(`${where}: strežnik je zavrnil ${new URL(r.url()).pathname} (${r.status()})`); });
@@ -59,15 +60,22 @@ async function crawl(page: Page, routes: string[], findings: string[]) {
             if (!(await page.locator('dialog[open], [role=dialog]').count())) break;
           }
         }
-      } catch { /* the control disappeared after an earlier click: not a finding */ }
+      } catch { missed += 1; /* the control disappeared after an earlier click: not a finding */ }
       if (await page.locator('.app-toast').count()) { findings.push(`${where}: aplikacija je pokazala napako: ${(await page.locator('.app-toast').innerText()).slice(0, 160)}`); await page.locator('.app-toast button').click().catch(() => undefined); }
       await page.keyboard.press('Escape');
+      // Close whatever is still open, so the next control is reachable.
+      for (let n = 0; n < 3 && await page.locator('dialog[open], [role=dialog]').count(); n += 1) {
+        const close = page.locator('dialog[open] button:visible, [role=dialog] button:visible').filter({ hasText: /zapri|prekliči|^✕$|^×$|razumem/i }).first();
+        if (await close.count()) await close.click({ timeout: 800 }).catch(() => undefined); else await page.keyboard.press('Escape');
+        await page.waitForTimeout(40);
+      }
+      if (await page.locator('dialog[open], [role=dialog]').count()) { await page.reload(); await open(page, route); await page.waitForTimeout(200); }
       const hash = await page.evaluate(() => window.location.hash.slice(1));
       if (hash !== route) { await open(page, route); await page.waitForTimeout(120); }
       if (!(await page.locator('main').count())) { findings.push(`${where}: aplikacija se je podrla`); await page.reload(); await open(page, route); }
     }
   }
-  console.log(`preklik: ${routes.length} strani, ${clicks} klikov, ${new Set(findings).size} najdb`);
+  console.log(`preklik: ${routes.length} strani, ${clicks} klikov, ${missed} nedosegljivih, ${new Set(findings).size} najdb`);
   expect(clicks, 'premalo klikov, test ne preverja ničesar').toBeGreaterThan(routes.length * 3);
 }
 

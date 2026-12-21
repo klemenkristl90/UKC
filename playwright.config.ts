@@ -13,7 +13,7 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, trace: 'off', locale: 'sl-SI', timezoneId: 'Europe/Ljubljana', launchOptions: chrome ? { executablePath: chrome, args: ['--no-sandbox'] } : {} },
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } }, grepInvert: /@mobile/ },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/ },
   ],
   webServer: { command: `npx tsx server/dev.ts`, env: { UC_MEMORY: '1', PORT: String(PORT) }, url: `http://localhost:${PORT}/api/health`, reuseExistingServer: false, timeout: 30_000 },

@@ -18,6 +18,82 @@ export interface Env {
   mail?: (batch: Mail[]) => Promise<void>;
   /** Public address of the app, for links in e-mails. */
   origin?: string;
+  /** Optional Web Push delivery of new notifications. */
+  push?: PushGateway;
+}
+export interface PushSubscriptionData { endpoint: string; keys: { p256dh: string; auth: string } }
+export interface PushGateway {
+  publicKey(store: Store): Promise<string>;
+  /** Sends to every subscription; returns the endpoints that no longer exist. */
+  send(store: Store, subs: PushSubscriptionData[], payload: string): Promise<string[]>;
+}
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/;
+const MAX_DEVICES = 6;
+
+function validSubscription(x: unknown): PushSubscriptionData | null {
+  const s = x as PushSubscriptionData | null;
+  if (!s || typeof s.endpoint !== 'string' || s.endpoint.length > 1000 || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string') return null;
+  if (s.keys.p256dh.length > 200 || s.keys.auth.length > 100) return null;
+  try {
+    const u = new URL(s.endpoint);
+    // Only the browsers' push services: the server never calls an address a client made up.
+    if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) return null;
+  } catch { return null; }
+  return { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
+}
+
+async function pushRoutes(req: Request, path: string, store: Store, me: Me, env: Env): Promise<Response | null> {
+  if (!path.startsWith('/push-')) return null;
+  if (!env.push) return fail(404, 'Potisna obvestila na tem strežniku niso vklopljena.');
+  const key = `push:${me.accountId}`;
+  if (req.method === 'GET' && path === '/push-key') {
+    const mine = (await store.get<PushSubscriptionData[]>(key))?.value ?? [];
+    return json(200, { key: await env.push.publicKey(store), endpoints: mine.map((s) => s.endpoint) });
+  }
+  if (req.method !== 'POST') return fail(404, 'Ni take poti.');
+  const b = await body(req);
+  if (path === '/push-subscribe') {
+    const sub = validSubscription(b.subscription);
+    if (!sub) return fail(400, 'Naprava je poslala neveljavno prijavo na obvestila.');
+    await update<PushSubscriptionData[]>(store, key, [], (l) => [...l.filter((s) => s.endpoint !== sub.endpoint), sub].slice(-MAX_DEVICES));
+    return json(200, { ok: true });
+  }
+  if (path === '/push-unsubscribe') {
+    await update<PushSubscriptionData[]>(store, key, [], (l) => l.filter((s) => s.endpoint !== b.endpoint));
+    return json(200, { ok: true });
+  }
+  if (path === '/push-test') {
+    const subs = (await store.get<PushSubscriptionData[]>(key))?.value ?? [];
+    if (!subs.length) return fail(400, 'Na tej napravi potisna obvestila še niso vklopljena.');
+    const gone = await env.push.send(store, subs, JSON.stringify({ title: 'Urnik UC', body: 'Testno obvestilo: potisna obvestila delujejo.', url: '/#obvestila' }));
+    if (gone.length) await update<PushSubscriptionData[]>(store, key, [], (l) => l.filter((s) => !gone.includes(s.endpoint)));
+    return json(200, { sent: subs.length - gone.length });
+  }
+  return fail(404, 'Ni take poti.');
+}
+
+/** New notifications also go to the person's devices. Failures never block the change. */
+async function pushNotifications(store: Store, put: Map<string, Row> | undefined, before: Record<string, Row[]>, env: Env) {
+  if (!env.push || !put?.size) return;
+  const known = new Set(before.notifications.map((n) => n.id));
+  const accountOf = new Map(before.accounts.filter((a) => a.status === 'active').map((a) => [a.personId as string, a.id as string]));
+  const perAccount = new Map<string, Row[]>();
+  for (const n of put.values()) {
+    const acc = accountOf.get(n.personId as string);
+    if (known.has(n.id) || !acc) continue;
+    perAccount.set(acc, [...(perAccount.get(acc) ?? []), n]);
+  }
+  try {
+    await Promise.all([...perAccount].map(async ([acc, list]) => {
+      const subs = (await store.get<PushSubscriptionData[]>(`push:${acc}`))?.value ?? [];
+      if (!subs.length) return;
+      const first = list[0];
+      const link = typeof first.link === 'string' && /^[a-z-]+$/.test(first.link) ? first.link : 'obvestila';
+      const bodyText = list.length === 1 ? String(first.text ?? '').slice(0, 240) : `${list.length} novih obvestil. ${String(first.text ?? '').slice(0, 160)}`;
+      const gone = await env.push!.send(store, subs, JSON.stringify({ title: 'Urnik UC', body: bodyText, url: `/#${list.length === 1 ? link : 'obvestila'}` }));
+      if (gone.length) await update<PushSubscriptionData[]>(store, `push:${acc}`, [], (l) => l.filter((s) => !gone.includes(s.endpoint)));
+    }));
+  } catch (e) { console.error('push delivery failed', e instanceof Error ? e.message : e); }
 }
 
 const COOKIE = 'uc_session';
@@ -299,7 +375,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
       if (!p.put.size && !p.del.size) continue;
       await update<Row[]>(store, tkey(table), [], (rows) => [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()]);
     }
-    await mailNotifications(plan.get('notifications')?.put, before, env);
+    await Promise.all([mailNotifications(plan.get('notifications')?.put, before, env), pushNotifications(store, plan.get('notifications')?.put, before, env)]);
   } catch (e) {
     if (e instanceof Forbidden) return fail(403, e.message);
     throw e;
@@ -330,6 +406,8 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
       if (url.searchParams.get('rev') === rev) return json(200, { unchanged: true, rev });
       return json(200, { rev, me: { personId: cur.me.personId, accountId: cur.me.accountId }, tables: readable(await loadTables(store), cur.me) });
     }
+    const pushed = await pushRoutes(req, path, store, cur.me, env);
+    if (pushed) return pushed;
     if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);

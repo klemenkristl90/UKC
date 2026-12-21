@@ -3,6 +3,7 @@
 // (needs no configuration). No secret lives in the source code.
 import { getStore } from '@netlify/blobs';
 import { handle, type Mail, type SeedData } from '../../server/core';
+import { makePush } from '../../server/push';
 import { BlobsStore, PgStore, type Store } from '../../server/store';
 import seed from '../../server/seed.generated.json';
 
@@ -34,9 +35,11 @@ function mailer(): ((batch: Mail[]) => Promise<void>) | undefined {
   };
 }
 
+const push = makePush(process.env.PUSH_CONTACT ?? process.env.URL ?? 'mailto:urnik-uc@example.org');
+
 export default async (req: Request): Promise<Response> => {
   try {
-    return await handle(req, await store(), { seed: () => seed as unknown as SeedData, secure: true, mail: mailer(), origin: process.env.URL });
+    return await handle(req, await store(), { seed: () => seed as unknown as SeedData, secure: true, mail: mailer(), origin: process.env.URL, push });
   } catch (e) {
     console.error('api failure', e instanceof Error ? e.message : e);
     return new Response(JSON.stringify({ error: 'Strežnik trenutno ni dosegljiv. Poskusi znova čez minuto.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8' } });
