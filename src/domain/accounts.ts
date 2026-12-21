@@ -1,5 +1,5 @@
 // Accounts and people: validation, defaults and the pasted-list import (M1). Pure functions.
-import type { Person, PersonCategory, Role, UnitId, UserAccount } from './types';
+import type { Person, PersonAvatar, PersonCategory, Role, UnitId, UserAccount } from './types';
 
 export const CATEGORY_LABELS: Record<PersonCategory, string> = {
   specialist: 'Specialist',
@@ -222,3 +222,37 @@ export function parsePeopleImport(text: string, existingEmails: string[] = []): 
   const valid = rows.filter((r) => !r.errors.length);
   return { delimiter, hasHeader, rows, valid, errorCount: rows.length - valid.length };
 }
+
+// ---------------------------------------------------------------- avatars
+
+/** Built-in avatars: a colour from the app palette and a short symbol. Drawn in code (src/ui/Avatar.tsx), no image files. */
+export const AVATAR_PRESETS: { id: string; label: string; bg: string; fg: string; symbol: string }[] = [
+  { id: 'kri', label: 'Križ', bg: '#00599c', fg: '#ffffff', symbol: '+' },
+  { id: 'srce', label: 'Srce', bg: '#b80f2f', fg: '#ffffff', symbol: '♥' },
+  { id: 'luna', label: 'Luna', bg: '#22303f', fg: '#fff1bf', symbol: '☾' },
+  { id: 'sonce', label: 'Sonce', bg: '#fff1bf', fg: '#6b4a00', symbol: '☀' },
+  { id: 'zvezda', label: 'Zvezda', bg: '#1b3352', fg: '#dde8fb', symbol: '★' },
+  { id: 'list', label: 'List', bg: '#0b7a3b', fg: '#ffffff', symbol: '❦' },
+  { id: 'val', label: 'Val', bg: '#d4f0ee', fg: '#0b4f52', symbol: '≈' },
+  { id: 'gora', label: 'Gora', bg: '#566475', fg: '#ffffff', symbol: '▲' },
+  { id: 'kvadrat', label: 'Kvadrat', bg: '#dde8fb', fg: '#00599c', symbol: '■' },
+  { id: 'krog', label: 'Krog', bg: '#003b68', fg: '#ffffff', symbol: '●' },
+  { id: 'utrip', label: 'Utrip', bg: '#fdecef', fg: '#b80f2f', symbol: '∿' },
+  { id: 'kamen', label: 'Kamen', bg: '#eef2f6', fg: '#16212d', symbol: '◆' },
+];
+export const avatarPreset = (id: string) => AVATAR_PRESETS.find((p) => p.id === id);
+
+/** Largest accepted size of an uploaded picture (characters of the data URL, about 150 kB of image data). */
+export const AVATAR_MAX_DATA_URL = 200_000;
+
+/** An avatar is valid when the preset exists or the upload is a small image data URL. */
+export function isValidAvatar(a: PersonAvatar | undefined): boolean {
+  if (!a) return true;
+  if (a.kind === 'preset') return !!avatarPreset(a.id);
+  return /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(a.dataUrl) && a.dataUrl.length <= AVATAR_MAX_DATA_URL;
+}
+
+export const PREFERRED_CONTACT_LABELS = { phone: 'Telefon', email: 'E-pošta', both: 'Telefon ali e-pošta' } as const;
+
+/** Phone numbers as typed: digits, spaces, dashes, slash, optional leading plus. */
+export const isValidPhone = (t: string) => /^\+?[\d\s/-]{6,20}$/.test(t.trim());

@@ -6,6 +6,7 @@ import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
 import { DEFAULT_COVERAGE_RULES } from '@/domain/coverage';
 import { slovenianHolidays } from '@/domain/holidays';
 import { iso } from '@/domain/dates';
+import { AVATAR_PRESETS } from '@/domain/accounts';
 import { moduleSeeds } from '@/modules';
 
 interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
@@ -29,7 +30,27 @@ export function buildSeed(): State {
       (base[k] as unknown[]) = [...base[k], ...(extra[k] as unknown[])];
     }
   }
+  base.persons = withDemoProfiles(base.persons);
   return base;
+}
+
+/**
+ * Fictitious contact data and profile extras, deterministic by position: phone numbers from the reserved
+ * demo range, some preset avatars, a few people who do not share their contact, a few job titles.
+ */
+function withDemoProfiles(persons: Person[]): Person[] {
+  return persons.map((p, i) => {
+    const extra: Partial<Person> = { phone: `+386 40 000 ${String(i + 1).padStart(3, '0')}` };
+    if (i % 3 === 0) extra.avatar = { kind: 'preset', id: AVATAR_PRESETS[(i * 5) % AVATAR_PRESETS.length].id };
+    if (i % 7 === 3) extra.shareContact = false;
+    if (i % 4 === 1) extra.preferredContact = i % 8 === 1 ? 'phone' : 'email';
+    if (p.category === 'specialist' && i % 2 === 0) extra.title = 'specialist urgentne medicine';
+    else if (p.category === 'specializant' && i % 2 === 0) extra.title = 'specializant urgentne medicine';
+    // The demo employee of the phone app and the demo admin always share (the screenshots rely on it).
+    if (p.id === 'SPEC02' || p.id === ADMIN_PERSON_ID) { delete extra.shareContact; }
+    if (p.id === 'SPEC02') extra.avatar = { kind: 'preset', id: 'kri' };
+    return { ...p, ...extra };
+  });
 }
 
 function baseSeed(): State {

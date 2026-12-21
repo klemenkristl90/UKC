@@ -35,6 +35,8 @@ export function toDbRow(table: TableName, row: object): Record<string, unknown> 
     if (v === undefined) continue;
     out[RENAMES[table]?.[k] ?? snake(k)] = v;
   }
+  // persons.share_contact is not null (missing = shared); jsonb_populate_recordset would otherwise insert null.
+  if (table === 'persons' && out.share_contact === undefined) out.share_contact = true;
   return out;
 }
 

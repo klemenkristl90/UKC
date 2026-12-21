@@ -7,12 +7,14 @@ import { ROLE_LABELS } from '@/domain/accounts';
 import type { Person, Role, UserAccount } from '@/domain/types';
 import { navigate, useRoute } from '@/ui/router';
 import { LoginPage } from './LoginPage';
+import { DirectoryPage } from './DirectoryPage';
 import { ProfilePage } from './ProfilePage';
 import { RegisterPage } from './RegisterPage';
 import { UsersPage } from './UsersPage';
 
 export const routes: AppRoute[] = [
   { path: 'profil', label: 'Profil', element: <ProfilePage /> },
+  { path: 'imenik', label: 'Imenik', element: <DirectoryPage /> },
   { path: 'uporabniki', label: 'Uporabniki', admin: true, audience: ['admin'], element: <UsersPage /> },
   { path: 'prijava', label: 'Prijava', hidden: true, element: <LoginPage /> },
   { path: 'registracija', label: 'Registracija', hidden: true, element: <RegisterPage /> },

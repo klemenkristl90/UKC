@@ -29,7 +29,7 @@ export function BoardPage() {
   const holidays = useTable('holidays');
   const notifications = useTable('notifications');
   const swaps = useTable('swaps');
-  const absences = useTable('absences');
+  const sickReports = useTable('sickReports');
   const [picked, setPicked] = useState<YearMonth | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -55,7 +55,7 @@ export function BoardPage() {
   const reminders = (id: string) => notifications.filter((n) => n.personId === id && n.kind === KIND_REMINDER && n.text.startsWith(reminderPrefix(month))).length;
   const wishCount = (id: string) => wishes.filter((w) => w.personId === id && w.date.startsWith(month)).length;
   const openSwaps = swaps.filter((s) => s.status === 'waiting_counterpart' || s.status === 'waiting_admin').length;
-  const openAbsences = absences.filter((a) => a.status === 'requested').length;
+  const openAbsences = sickReports.filter((a) => a.status === 'reported').length;
   const changeRequests = notifications.filter((n) => n.kind === KIND_CHANGE_REQUEST && n.personId === me.id && !n.read);
   const left = period ? daysUntil(today(), period.wishDeadline) : null;
 

@@ -68,7 +68,7 @@ create function app.guard_person_update() returns trigger
 language plpgsql set search_path = ''
 as $$
 declare
-  allowed text[] := array['first_name','last_name','display_name','email','phone','notification_prefs'];
+  allowed text[] := array['first_name','last_name','display_name','email','phone','notification_prefs','avatar','share_contact','title','preferred_contact'];
 begin
   if current_user not in ('authenticated','anon') or app.is_superadmin() then return new; end if;
   -- rotation_profile.edit (own): home institution and rotation period for rotating staff.
@@ -84,15 +84,19 @@ create trigger persons_guard before update on public.persons
   for each row execute function app.guard_person_update();
 
 -- Directory for pickers and grids. Basic data for every signed-in user; sensitive columns by rule:
---   email, employment_pct: owner, superadmin, editor of one of the person's units
+--   phone, email: only when the person shares them (share_contact, default true), always for the owner and superadmin
+--   employment_pct: owner, superadmin, editor of one of the person's units
 --   schedule_note: superadmin and unit editors only ("visible to editors only")
 --   annual_leave_days: owner and superadmin (balance rule, canSeeBalance)
---   phone, notification_prefs: not in the view at all (base table, owner/superadmin)
+--   notification_prefs: not in the view at all (base table, owner/superadmin)
 create view public.person_directory with (security_invoker = false) as
 select p.id, p.first_name, p.last_name, p.display_name, p.category, p.units, p.independent,
        p.mentor_id, p.active, p.rostered, p.rotation_from, p.rotation_to, p.home_institution,
-       case when p.id = app.current_person_id() or app.is_superadmin() or app.editor_of_any(p.units)
+       p.avatar, p.share_contact, p.title, p.preferred_contact,
+       case when p.share_contact or p.id = app.current_person_id() or app.is_superadmin()
             then p.email end as email,
+       case when p.share_contact or p.id = app.current_person_id() or app.is_superadmin()
+            then p.phone end as phone,
        case when p.id = app.current_person_id() or app.is_superadmin() or app.editor_of_any(p.units)
             then p.employment_pct end as employment_pct,
        case when app.is_superadmin() or app.editor_of_any(p.units) then p.schedule_note end as schedule_note,

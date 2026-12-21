@@ -324,11 +324,55 @@ describe('persons and accounts', () => {
     expect(await count('select 1 from person_directory')).toBeGreaterThan(90);
     const r = (await q<Record<string, unknown>>(`select * from person_directory where id = 'SPEC02'`))[0];
     expect(r.display_name).toBe('Specialist 02');
-    expect(r.email).toBeNull();
     expect(r.employment_pct).toBeNull();
-    expect(r).not.toHaveProperty('phone');
     expect(r).not.toHaveProperty('notification_prefs');
+    // Avatar and job title are public profile data.
+    expect(r.avatar).toEqual({ kind: 'preset', id: 'kri' });
   }));
+  it('directory: phone and e-mail are visible when the person shares them (default)', () => as('b', async () => {
+    const r = (await q<Record<string, unknown>>(`select email, phone, share_contact from person_directory where id = 'SPEC02'`))[0];
+    expect(r.share_contact).toBe(true);
+    expect(r.email).toBe('spec02@demo.invalid');
+    expect(r.phone).toBe('+386 40 000 002');
+  }));
+  it('directory: with share_contact off, others see neither phone nor e-mail; owner, admin and editor-of-unit rules', async () => {
+    await db.exec(`update persons set share_contact = false where id = 'SPEC02'`);
+    await as('b', async () => {
+      const r = (await q<Record<string, unknown>>(`select email, phone, share_contact from person_directory where id = 'SPEC02'`))[0];
+      expect(r.share_contact).toBe(false);
+      expect(r.email).toBeNull();
+      expect(r.phone).toBeNull();
+    });
+    await as('editor', async () => {
+      const r = (await q<Record<string, unknown>>(`select email, phone from person_directory where id = 'SPEC02'`))[0];
+      expect(r.email).toBeNull();
+      expect(r.phone).toBeNull();
+    });
+    await as('a', async () => {
+      const r = (await q<Record<string, unknown>>(`select email, phone from person_directory where id = 'SPEC02'`))[0];
+      expect(r.email).toBe('spec02@demo.invalid');
+      expect(r.phone).toBe('+386 40 000 002');
+    });
+    await as('admin', async () => {
+      const r = (await q<Record<string, unknown>>(`select email, phone from person_directory where id = 'SPEC02'`))[0];
+      expect(r.email).toBe('spec02@demo.invalid');
+      expect(r.phone).toBe('+386 40 000 002');
+    });
+    await db.exec(`update persons set share_contact = true where id = 'SPEC02'`);
+  });
+  it('owner edits avatar, title, preferred contact and sharing; not other people', () => as('a', async () => {
+    expect(await affected(`update persons set avatar = '{"kind":"preset","id":"luna"}', title = 'specialist', preferred_contact = 'both', share_contact = false where id = 'SPEC02'`)).toBe(1);
+    expect(await affected(`update persons set share_contact = false where id = 'SPEC03'`)).toBe(0);
+  }));
+  it('avatar must be a preset or a size-limited upload; preferred contact is a known value', () => as('a', async () => {
+    expect(await denied(`update persons set avatar = '{"kind":"url","id":"x"}' where id = 'SPEC02'`)).not.toBeNull();
+    expect(await denied(`update persons set preferred_contact = 'sms' where id = 'SPEC02'`)).not.toBeNull();
+    expect(await denied(`update persons set avatar = jsonb_build_object('kind','upload','dataUrl', repeat('a', 200001)) where id = 'SPEC02'`)).not.toBeNull();
+  }));
+  it('seed: share_contact defaults to true and some demo people hide their contact', async () => {
+    expect(await count(`select 1 from persons where share_contact = false`)).toBeGreaterThan(0);
+    expect(await count(`select 1 from persons where share_contact`)).toBeGreaterThan(50);
+  });
   it('base persons table: employee reads only own row (phone, prefs)', () => as('b', async () => {
     expect(await count('select 1 from persons')).toBe(1);
   }));

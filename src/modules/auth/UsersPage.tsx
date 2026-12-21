@@ -20,7 +20,7 @@ const ROLE_HINTS: Record<Role, string> = {
   superadmin: 'Vse: nastavitve, uporabniki, objava vseh urnikov',
   unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote',
   head: 'Bere vse urnike in statistiko, odobri izjeme',
-  employee: 'Svoje želje, urnik, menjave, odsotnosti, statistika',
+  employee: 'Svoje želje, urnik, menjave, bolniška, statistika',
   rotating: 'Kot zaposleni + profil kroženja',
 };
 const statusClass = (a: UserAccount) => (a.status === 'active' ? 'ok' : a.status === 'disabled' ? 'off' : 'wait');

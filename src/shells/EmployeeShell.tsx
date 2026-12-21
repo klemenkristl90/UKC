@@ -7,14 +7,15 @@ import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
 import { useRoute } from '@/ui/router';
-import { Icon, initials, pickRoute, useDocumentTitle } from './shared';
+import { Avatar } from '@/ui/Avatar';
+import { Icon, pickRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
 const START = 'moj-urnik';
-/** Bottom bar (phone): label shown under the icon. The fourth slot is "Več". */
-const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['moj-mesec', 'Mesec'], ['menjave', 'Menjave']];
-const MORE = ['odsotnosti', 'statistika', 'izvozi', 'urniki-enot', 'profil'];
-const SHORT_TITLE: Record<string, string> = { 'urniki-enot': 'Urniki enot', 'moj-urnik': 'Moj urnik' };
+/** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
+const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Mesec'], ['menjave', 'Menjave']];
+const MORE = ['bolniska', 'statistika', 'imenik', 'profil'];
+const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik' };
 
 export function EmployeeShell() {
   const { person } = useSession();
@@ -23,7 +24,8 @@ export function EmployeeShell() {
   const sheetRef = useRef<HTMLDivElement>(null);
   // Routes of this build: nothing marked admin-only, nothing meant for the admin app.
   const routes = ROUTES.filter((r) => !r.admin && (!r.audience || r.audience.includes('employee')));
-  const current = pickRoute(routes, route, START);
+  // The old alias of the official schedule opens the new tab.
+  const current = pickRoute(routes, route === 'urniki-enot' ? 'uradni-urnik' : route, START);
   const byPath = (p: string) => routes.find((r) => r.path === p);
   const moreRoutes = MORE.map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
   const inMore = moreRoutes.some((r) => r.path === current.path);
@@ -51,7 +53,7 @@ export function EmployeeShell() {
         </nav>
         <div className="emp-top-actions">
           <Bell />
-          {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}>{initials(person.displayName)}</a>}
+          {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={36} /></a>}
         </div>
       </header>
       <main key={generation} className="emp-main"><AuthGate>{current.element}</AuthGate></main>
