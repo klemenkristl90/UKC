@@ -1,6 +1,7 @@
 // REAL schedules of UC Maribor, January 2026 - January 2027 (src/data/real-uc.json, made by scripts/import-real-uc.py).
 // Klemen decided on 21. 12. 2026 that the app shows real data (names), the repository is private. E-mails and phones are
 // NOT in the workbooks: persons get placeholder addresses on the reserved .invalid domain.
+import { DEMO_PAYSLIPS } from './seed-payslips';
 import real from './real-uc.json';
 import type { Assignment, Person, Tables, TableName, UserAccount, ScheduleVersion } from '@/domain/types';
 import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
@@ -62,6 +63,6 @@ export function buildRealSeed(): State {
     coverageRules: DEFAULT_COVERAGE_RULES,
     holidays: [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date })),
     periods, wishes: [], standingWishes: [], wishSubmissions: [], versions, assignments,
-    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: [],
+    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: DEMO_PAYSLIPS,
   };
 }
