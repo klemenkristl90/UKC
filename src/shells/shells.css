@@ -109,7 +109,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 
 /* ---------- redesign pass (employee): calmer header, clearer cards, theme and language controls ---------- */
 .prefs-buttons{display:inline-flex;gap:6px;align-items:center}
-.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:16px;line-height:1;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:18px;line-height:1;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
 .prefs-btn:hover{background:var(--hover)}
 .prefs-lang{font-size:12px;letter-spacing:.03em}
 .prefs-row{gap:12px;flex-wrap:wrap}

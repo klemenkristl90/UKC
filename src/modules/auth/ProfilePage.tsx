@@ -25,7 +25,7 @@ export function ProfilePage() {
 }
 
 function Profile({ person }: { person: Person }) {
-  const { account, isAdmin, can } = useSession();
+  const { account, isAdmin, can, canSignOut, signOut } = useSession();
   const persons = useTable('persons');
   const accounts = useTable('accounts');
   const units = useTable('units');
@@ -38,6 +38,12 @@ function Profile({ person }: { person: Person }) {
     <section>
       <h2>Moj profil</h2>
       <PrefsPanel />
+      {canSignOut && (
+        <div className="panel row ot-between">
+          <span>Prijavljen(a) kot <b>{person.displayName}</b></span>
+          <button type="button" onClick={() => { signOut(); window.location.hash = ''; }}>Odjava</button>
+        </div>
+      )}
       <p className="note">Kontaktne podatke in obvestila urejaš sam(a). Kategorijo, delež zaposlitve, enote in vloge ureja admin urnika.</p>
       <div className="two">
         <div>

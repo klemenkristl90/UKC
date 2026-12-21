@@ -2,12 +2,13 @@
 import { useState, type FormEvent } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
-import { isValidEmail, normalizeEmail, ROLE_LABELS, statusLabel } from '@/domain/accounts';
+import { isValidEmail, normalizeEmail } from '@/domain/accounts';
 import type { UserAccount } from '@/domain/types';
 import { navigate } from '@/ui/router';
 import { acceptInvitation } from './actions';
 import { DemoNote, Field } from './ui';
-import { EMPLOYEE_PERSON_ID } from '@/data/seed';
+import { ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID } from '@/data/seed';
+import { Avatar } from '@/ui/Avatar';
 
 type Step =
   | { kind: 'form' }
@@ -22,6 +23,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'form' });
+  const [remember, setRemember] = useState(true);
 
   if (person) {
     return (
@@ -49,7 +51,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
 
   const openLink = (account: UserAccount) => {
     if (account.status === 'invited') acceptInvitation(account);
-    signInAs(account.personId);
+    signInAs(account.personId, remember);
     // Inside AuthGate the content appears by itself; on the sign-in route go to the profile.
     // After a sign-out the hash is still #prijava (or #registracija): go to the start page, not to "already signed in".
     if (!embedded) navigate('profil');
@@ -57,38 +59,39 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
   };
 
   const back = <button type="button" onClick={() => setStep({ kind: 'form' })}>Nazaj</button>;
-  const demoAccounts = accounts.filter((a) => a.status !== 'disabled')
-    .filter((a) => a.roles.some((r) => r !== 'employee') || a.status !== 'active' || a.personId === EMPLOYEE_PERSON_ID);
 
   return (
     <section className="auth-card">
       <h2>Prijava</h2>
       {step.kind === 'form' && (
         <>
-          <p>Vpiši e-naslov. Poslali ti bomo povezavo za prijavo, gesla ne potrebuješ.</p>
+          <div className="auth-quick" role="group" aria-label="Hitra prijava z demo računom">
+            <h3>Demo računa</h3>
+            {[ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID].map((pid) => {
+              const a = accounts.find((x) => x.personId === pid && x.status === 'active');
+              const p = persons.find((x) => x.id === pid);
+              if (!a || !p) return null;
+              return (
+                <button key={pid} type="button" className="auth-quick-btn" onClick={() => { signInAs(a.personId, remember); if (['#prijava', '#registracija'].includes(window.location.hash)) navigate('urnik'); }}>
+                  <Avatar person={p} size={44} />
+                  <span><b>{p.displayName}</b><span className="note">{a.roles.includes('superadmin') ? 'Admin urnika (pripravlja urnik)' : 'Zaposlena (pogled zaposlenega)'}</span></span>
+                  <span className="auth-quick-go" aria-hidden="true">›</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="auth-or"><span>ali z e-naslovom</span></p>
           <form onSubmit={submit} noValidate>
             <Field label="E-naslov" error={error}>
-              {(p) => <input {...p} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ime@demo.invalid" />}
+              {(p) => <input {...p} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ime@ukc.invalid" />}
             </Field>
+            <label className="auth-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Zapomni si me na tej napravi</span></label>
             <div className="row">
               <button className="pri" type="submit">Pošlji povezavo za prijavo</button>
               <a className="auth-link" href="#registracija">Nimam računa: registracija</a>
             </div>
           </form>
-          <DemoNote>Prijava je simulirana: e-pošta se ne pošlje, gesel ni. V naslednjem koraku povezavo odpreš z gumbom.</DemoNote>
-          <details className="auth-details">
-            <summary>Demo računi za preizkus</summary>
-            <ul className="auth-demo-list">
-              {demoAccounts.map((a) => (
-                <li key={a.id}>
-                  <button type="button" className="small" onClick={() => { setEmail(a.email); setError(''); }}>{a.email}</button>
-                  <span className="note">
-                    {persons.find((p) => p.id === a.personId)?.displayName}: {a.status === 'active' ? a.roles.map((r) => ROLE_LABELS[r]).join(', ') : statusLabel(a)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <DemoNote>Prijava je simulirana: e-pošta se ne pošlje, gesel ni (v pravi različici povezavo klikneš v e-pošti). Z "Zapomni si me" ostaneš prijavljen tudi po zaprtju brskalnika.</DemoNote>
         </>
       )}
       {step.kind === 'sent' && (

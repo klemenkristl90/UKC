@@ -93,3 +93,10 @@ export const EN_ORG: Record<string, string> = {
   'Urniki': 'Scheduling', 'Gostujoči': 'Guests', 'Specializanti': 'Residents', 'Pripravniki': 'Interns', 'Specialisti': 'Specialists', 'oseba': 'person', 'oseb': 'people',
 };
 Object.assign(EN, EN_ORG);
+Object.assign(EN, {
+  'Prijava': 'Sign in', 'Odjava': 'Sign out', 'Demo računa': 'Demo accounts', 'ali z e-naslovom': 'or with email', 'Zapomni si me na tej napravi': 'Remember me on this device',
+  'Pošlji povezavo za prijavo': 'Send sign-in link', 'Nimam računa: registracija': 'No account: register', 'Registracija': 'Register', 'Na prijavo': 'To sign in',
+  'Admin urnika (pripravlja urnik)': 'Schedule admin (prepares the schedule)', 'Zaposlena (pogled zaposlenega)': 'Employee (employee view)', 'Prijavljen(a) kot': 'Signed in as',
+  'Vpiši e-naslov. Poslali ti bomo povezavo za prijavo, gesla ne potrebuješ.': 'Enter your email. We will send you a sign-in link, no password needed.',
+  'Prijava je simulirana: e-pošta se ne pošlje, gesel ni (v pravi različici povezavo klikneš v e-pošti). Z "Zapomni si me" ostaneš prijavljen tudi po zaprtju brskalnika.': 'Sign-in is simulated: no email is sent, there are no passwords (in the real version you click the link in the email). With "Remember me" you stay signed in after closing the browser.',
+});

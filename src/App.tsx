@@ -3,7 +3,8 @@ import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
 import { ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID } from '@/data/seed';
 import { ROUTES } from '@/modules';
-import { AuthGate, HeaderUser } from '@/modules/auth';
+import { AuthGate, HeaderUser, LoginPage, RegisterPage } from '@/modules/auth';
+import { PrefsButtons } from '@/ui/PrefsControls';
 import { HeaderExtras } from '@/modules/other';
 import { appMode } from '@/ui/mode';
 import { useRoute } from '@/ui/router';
@@ -67,31 +68,32 @@ function FullShell() {
   );
 }
 
-/** Preview with a person switcher: Dragana Stojnić (admin app) or Jasmina Golc (employee app), same real data. */
-const PERSPECTIVES: [id: string, label: string][] = [[ADMIN_PERSON_ID, 'Dragana Stojnić · admin'], [EMPLOYEE_PERSON_ID, 'Jasmina (Mina) Golc · zaposlena']];
-function PerspectiveApp() {
-  const [id, setId] = useState(() => { try { return localStorage.getItem('ukc-perspective') ?? ADMIN_PERSON_ID; } catch { return ADMIN_PERSON_ID; } });
-  const pick = (v: string) => { setId(v); try { localStorage.setItem('ukc-perspective', v); } catch { /* memory only */ } window.location.hash = ''; };
-  return (
-    <>
-      <div className="persp-bar" role="group" aria-label="Pogled">
-        <span>Pogled iz perspektive:</span>
-        {PERSPECTIVES.map(([pid, label]) => (
-          <button key={pid} className={`small ${pid === id ? 'pri' : ''}`} aria-pressed={pid === id} onClick={() => pick(pid)}>{label}</button>
-        ))}
+/** Preview with real sign-in screen: two demo accounts (Dragana = admin app, Mina = employee app), "remember me", register. */
+function LoginDemoApp() {
+  return <SessionProvider login><RoleShell /></SessionProvider>;
+}
+function RoleShell() {
+  const { account, isAdmin } = useSession();
+  const route = useRoute();
+  if (!account) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-screen-in">
+          <div className="auth-screen-top">
+            <span className="emp-brand"><span className="app-mark" aria-hidden="true">UC</span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
+            <PrefsButtons />
+          </div>
+          {route === 'registracija' ? <RegisterPage /> : <LoginPage embedded />}
+        </div>
       </div>
-      <div className="persp-body" key={id}>
-        {id === ADMIN_PERSON_ID
-          ? <SessionProvider fixedPersonId={id}><AdminShell /></SessionProvider>
-          : <SessionProvider fixedPersonId={id} lock><EmployeeShell /></SessionProvider>}
-      </div>
-    </>
-  );
+    );
+  }
+  return isAdmin ? <AdminShell /> : <EmployeeShell />;
 }
 
 export default function App() {
   const mode = appMode();
-  if (mode === 'perspective') return <PerspectiveApp />;
+  if (mode === 'perspective') return <LoginDemoApp />;
   if (mode === 'employee') return <SessionProvider fixedPersonId={EMPLOYEE_PERSON_ID} lock><EmployeeShell /></SessionProvider>;
   if (mode === 'admin') return <SessionProvider fixedPersonId={ADMIN_PERSON_ID}><AdminShell /></SessionProvider>;
   return <SessionProvider><FullShell /></SessionProvider>;
