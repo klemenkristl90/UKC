@@ -1,4 +1,5 @@
-// Menjave: new request, "waiting for me", shift market, my requests; admin list and the admin's change log.
+// Menjave: new request, "waiting for me", shift market, my requests, the whole schedule for swaps (grid);
+// admin list (every swap is confirmed by the admin) and the admin's change log.
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -9,9 +10,10 @@ import { adminDecideSwap, cancelSwap, createSwap, describeSwap, respondSwap, SCH
 import { today } from './published';
 import { CopyText, dayLabel, Empty, Feedback, Field, Segments, timeLabel, usePersonNames, usePublished } from './ui';
 import { isRostered } from '@/domain/persons';
+import { SwapGrid } from './SwapGrid';
 
 const STATUS: Record<SwapRequest['status'], string> = {
-  waiting_counterpart: 'čaka nasprotno stran', waiting_admin: 'čaka admina', approved: 'odobreno', rejected: 'zavrnjeno', cancelled: 'preklicano',
+  waiting_counterpart: 'čaka nasprotno stran', waiting_admin: 'čaka potrditev admina', approved: 'potrjeno', rejected: 'zavrnjeno', cancelled: 'preklicano',
 };
 const TYPE: Record<SwapRequest['type'], string> = { swap: 'Menjava 1:1', takeover: 'Prevzem', market: 'Borza' };
 
@@ -26,7 +28,6 @@ export function useSwapContext(): SwapContext {
 
 function statusLabel(s: SwapRequest): string {
   if (s.type === 'market' && s.status === 'waiting_counterpart') return 'na borzi';
-  if (s.status === 'approved' && s.decidedBy === 'system') return 'samodejno odobreno';
   return STATUS[s.status];
 }
 function StatusBadge({ s }: { s: SwapRequest }) {
@@ -34,18 +35,20 @@ function StatusBadge({ s }: { s: SwapRequest }) {
   return <span className={`badge ${open ? 'red' : ''} ${s.status === 'approved' ? 'ot-badge-ok' : ''}`}>{statusLabel(s)}</span>;
 }
 
-/** What happens after the counterpart agrees. */
-function Outcome({ e }: { e: SwapEvaluation }) {
-  if (e.decision === 'auto') return <span className="note ok">Enakovredna menjava: po potrditvi je samodejno odobrena.</span>;
-  if (e.decision === 'admin') return <span className="note">Po potrditvi odloča admin: {e.reasons.join('; ')}.</span>;
+/** What happens after the counterpart agrees: the admin always confirms; the check only tells what he will look at. */
+export function Outcome({ e }: { e: SwapEvaluation }) {
+  if (e.decision === 'clean') return <span className="note ok">Brez opozoril. Po potrditvi menjavo potrdi še admin, urnik se spremeni šele nato.</span>;
+  if (e.decision === 'review') return <span className="note">Po potrditvi menjavo potrdi admin (opozorilo: {e.reasons.join('; ')}). Urnik se spremeni šele nato.</span>;
   return <span className="note red">Ni mogoče: {e.reasons.join('; ')}.</span>;
 }
 
+type View = 'mine' | 'grid' | 'all' | 'log';
+
 export function SwapsPage() {
   const { person, isAdmin } = useSession();
-  const [view, setView] = useState<'mine' | 'all' | 'log'>('mine');
+  const [view, setView] = useState<View>('mine');
   if (!person) return <section><h2>Menjave</h2><Empty>Za menjave se prijavi.</Empty></section>;
-  const options: ['mine' | 'all' | 'log', string][] = [['mine', 'Moje menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as ['all', string]] : []), ...(isAdmin ? [['log', 'Dnevnik sprememb'] as ['log', string]] : [])];
+  const options: [View, string][] = [['mine', 'Moje menjave'], ['grid', 'Urnik za menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : [])];
   const current = options.some(([v]) => v === view) ? view : 'mine';
   return (
     <section className="ot" key={person.id}>
@@ -54,6 +57,7 @@ export function SwapsPage() {
         {options.length > 1 && <Segments label="Pogled" value={current} onChange={setView} options={options} />}
       </div>
       {current === 'mine' && <Mine key={person.id} meId={person.id} />}
+      {current === 'grid' && <SwapGrid key={person.id} meId={person.id} isAdmin={isAdmin} />}
       {current === 'all' && <AdminList meId={person.id} />}
       {current === 'log' && <ChangeLog />}
     </section>
@@ -95,7 +99,7 @@ function Mine({ meId }: { meId: string }) {
 
         <div className="panel">
           <h3>Borza izmen</h3>
-          <p className="note">Izmene, ki jih sodelavci ponujajo v prevzem. Prevzame lahko vsak, ki s tem ne krši pravil (počitek po nočni, dve izmeni isti dan, samostojnost).</p>
+          <p className="note">Izmene, ki jih sodelavci ponujajo v prevzem. Prevzame lahko vsak, ki s tem ne krši pravil (počitek po nočni, dve izmeni isti dan, samostojnost). Prevzem vedno potrdi admin.</p>
           {market.length === 0 && <Empty>Na borzi ni ponudb.</Empty>}
           {market.map((s) => {
             const own = s.requesterId === meId;
@@ -105,8 +109,8 @@ function Mine({ meId }: { meId: string }) {
                 <div><b>{s.fromCode}</b> {dayLabel(s.fromDate)} <span className="note">ponuja {own ? 'ti' : name(s.requesterId)}</span></div>
                 {s.note && <div className="note">Opomba: {s.note}</div>}
                 {e && e.decision === 'blocked' && <span className="note red">Ne moreš prevzeti: {e.reasons.join('; ')}.</span>}
-                {e && e.decision === 'admin' && <span className="note">Po prevzemu odloča admin: {e.reasons.join('; ')}.</span>}
-                {e && e.decision === 'auto' && <span className="note ok">Prevzem je samodejno odobren.</span>}
+                {e && e.decision === 'review' && <span className="note">Po prevzemu izmeno potrdi admin (opozorilo: {e.reasons.join('; ')}).</span>}
+                {e && e.decision === 'clean' && <span className="note ok">Brez opozoril. Po prevzemu izmeno potrdi admin, do takrat ostane pri {name(s.requesterId)}.</span>}
                 <div className="row">
                   {own
                     ? <button onClick={() => setResult(cancelSwap(meId, s.id))}>Umakni ponudbo</button>
@@ -125,7 +129,7 @@ function Mine({ meId }: { meId: string }) {
               <div className="row ot-between"><span><b>{TYPE[s.type]}</b> <span className="note">{timeLabel(s.createdAt)}</span></span><StatusBadge s={s} /></div>
               <div>{describeSwap(s)}</div>
               {s.note && <div className="note">Opomba: {s.note}</div>}
-              {s.status === 'waiting_admin' && s.checkNote && <div className="note">Zakaj čaka admina: {s.checkNote}</div>}
+              {s.status === 'waiting_admin' && <div className="note">Obe strani sta potrdili. Čaka potrditev admina, urnik se do takrat ne spremeni.{s.checkNote ? ` Preverjanje: ${s.checkNote}` : ''}</div>}
               {s.decisionNote && <div className="note">Razlog: {s.decisionNote}</div>}
               {s.requesterId === meId && (s.status === 'waiting_counterpart' || s.status === 'waiting_admin') && (
                 <div className="row"><button className="small" onClick={() => setResult(cancelSwap(meId, s.id))}>Prekliči</button></div>
@@ -214,7 +218,7 @@ function NewRequest({ meId, ctx }: { meId: string; ctx: SwapContext }) {
                         <span>
                           <b>{a.code}</b> {dayLabel(a.date)}
                           {e.decision === 'blocked' && <span className="note"> · ni mogoče: {e.reasons.join('; ')}</span>}
-                          {e.decision === 'admin' && <span className="note"> · odloča admin</span>}
+                          {e.decision === 'review' && <span className="note"> · opozorilo za admina</span>}
                         </span>
                       </label>
                     ))}
@@ -230,7 +234,7 @@ function NewRequest({ meId, ctx }: { meId: string; ctx: SwapContext }) {
                 <option value="">Izberi osebo …</option>
                 {takeover.map(({ p, e }) => (
                   <option key={p.id} value={p.id} disabled={e.decision === 'blocked'}>
-                    {p.displayName}{e.decision === 'blocked' ? ` – ne more: ${e.reasons.join('; ')}` : e.decision === 'admin' ? ' – odloča admin' : ''}
+                    {p.displayName}{e.decision === 'blocked' ? ` – ne more: ${e.reasons.join('; ')}` : e.decision === 'review' ? ' – opozorilo za admina' : ''}
                   </option>
                 ))}
               </select>
@@ -281,14 +285,14 @@ function AdminList({ meId }: { meId: string }) {
             {e && (
               <>
                 <div className={e.decision === 'blocked' ? 'red' : ''}>
-                  <b>Preverjanje:</b> {e.reasons.length ? e.reasons.join('; ') : 'brez kršitev, pokritost enaka'}
-                  {e.decision === 'blocked' && ' (kršitev trdega pravila: odobritev je na odgovornost admina)'}
+                  <b>Preverjanje:</b> {e.reasons.length ? e.reasons.join('; ') : 'brez opozoril, pokritost enaka'}
+                  {e.decision === 'blocked' && ' (kršitev pravila: potrditev je na odgovornost admina)'}
                 </div>
                 <div className="row ot-decide">
                   <Field label="Razlog (obvezen pri zavrnitvi)">
                     <input value={reasons[s.id] ?? ''} onChange={(ev) => setReasons({ ...reasons, [s.id]: ev.target.value })} />
                   </Field>
-                  <button className="pri" disabled={!e.sim.ok} onClick={() => setResult(adminDecideSwap(meId, s.id, true, reasons[s.id] ?? ''))}>Odobri</button>
+                  <button className="pri" disabled={!e.sim.ok} onClick={() => setResult(adminDecideSwap(meId, s.id, true, reasons[s.id] ?? ''))}>Potrdi menjavo</button>
                   <button onClick={() => setResult(adminDecideSwap(meId, s.id, false, reasons[s.id] ?? ''))}>Zavrni</button>
                 </div>
               </>
@@ -308,7 +312,7 @@ export function ChangeLog() {
   const text = rows.map((r) => `${timeLabel(r.at)}  ${r.detail}`).join('\n');
   return (
     <div>
-      <p className="note">Vse spremembe objavljenega urnika po vrsti (menjave, prevzemi, odsotnosti, bolniške, zamenjave), za prepis v kadrovski sistem. Predstojnik o menjavah ni obveščen.</p>
+      <p className="note">Vse spremembe objavljenega urnika po vrsti (menjave, prevzemi, bolniške, zamenjave), za prepis v kadrovski sistem. Predstojnik o menjavah ni obveščen.</p>
       {rows.length === 0 ? <Empty>Objavljeni urnik še ni bil spremenjen.</Empty> : (
         <>
           <table className="plain ot-table">

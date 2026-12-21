@@ -19,12 +19,12 @@ const START = 'plosca';
 const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
-  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave'], ['odsotnosti', 'Odsotnosti'],
+  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave'], ['odsotnosti', 'Bolniška'],
   ['statistika', 'Statistika in pravičnost'], ['izvozi', 'Izvozi'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave'], ['odsotnosti', 'Odsotnosti'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave'], ['odsotnosti', 'Bolniška'],
   ['statistika', 'Statistika'], ['izvozi', 'Izvozi'], ['urniki-enot', 'Urniki enot'], ['profil', 'Profil'],
 ];
 

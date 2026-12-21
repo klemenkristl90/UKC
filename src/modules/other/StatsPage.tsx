@@ -1,8 +1,11 @@
-// Statistika: my numbers per month and year with an anonymous category comparison; fairness overview for admin and head.
+// Statistika: my numbers per month (the whole month of one person) and per year with an anonymous category comparison;
+// fairness overview for admin and head.
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { formatMonth } from '@/domain/dates';
+import { defaultStatsMonth } from '@/domain/stats';
+import { MonthView } from './StatsMonth';
 import {
   DEFAULT_OUTLIER_FACTOR, fairness, FAIRNESS_METRICS, leaveBalance, OUTLIER_MIN_COUNT, personPeriodStats,
   type FairnessMetric, type FairnessRow,
@@ -12,8 +15,8 @@ import { isRostered } from '@/domain/persons';
 import { publishedMonths, today } from './published';
 import { CATEGORY_LABEL, Empty, Field, num, Segments, signed, usePublished } from './ui';
 
-const METRIC_LABEL: Record<FairnessMetric, string> = { nights: 'Nočne', weekendShifts: 'Vikendi', holidayShifts: 'Prazniki' };
-const UNIT_LABEL: Record<string, string> = { EZB: 'EzB', EZP: 'EzP', MK: 'MK', POD: 'Opazovalnica', PRIP: 'Pripravniki', '–': 'Brez enote (ADM, V …)' };
+export const METRIC_LABEL: Record<FairnessMetric, string> = { nights: 'Nočne', weekendShifts: 'Vikendi', holidayShifts: 'Prazniki' };
+export const UNIT_LABEL: Record<string, string> = { EZB: 'EzB', EZP: 'EzP', MK: 'MK', POD: 'Opazovalnica', PRIP: 'Pripravniki', '–': 'Brez enote (ADM, V …)' };
 const ABSENCE_COLS = ['LD', 'BS', 'SI', 'ŠD', 'KU'];
 
 export function StatsPage() {
@@ -53,6 +56,12 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   const person = (canPick && persons.find((p) => p.id === personId)) || me;
   const months = useMemo(() => publishedMonths(versions, year), [versions, year]);
   const mine = useMemo(() => assignments.filter((a) => a.personId === person.id), [assignments, person.id]);
+  const [mode, setMode] = useState<'month' | 'year'>('month');
+  const allMonths = useMemo(() => publishedMonths(versions), [versions]);
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  // Opens on the current month when it is published (December 2026 in the demo), else the latest published month before it.
+  const month = pickedMonth && allMonths.includes(pickedMonth) ? pickedMonth
+    : defaultStatsMonth(allMonths, today().slice(0, 7), (m) => mine.some((a) => a.date.startsWith(m))) ?? '';
   const stats = useMemo(() => personPeriodStats(person, months, mine, types, holidays), [person, months, mine, types, holidays]);
   const fair = useMemo(() => fairness(persons, months, assignments, types, holidays), [persons, months, assignments, types, holidays]);
   const myRow = fair.rows.find((r) => r.personId === person.id);
@@ -60,10 +69,12 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   const leave = leaveBalance(person, year, mine);
   const t = stats.total;
 
-  if (!months.length) return <Empty>Za leto {year} še ni objavljenega urnika.</Empty>;
+  if (mode === 'year' && !months.length) return <Empty>Za leto {year} še ni objavljenega urnika.</Empty>;
+  if (!allMonths.length) return <Empty>Ni objavljenih urnikov.</Empty>;
   return (
     <div>
       <div className="row ot-filters">
+        <Segments label="Obdobje" value={mode} onChange={setMode} options={[['month', 'Mesec'], ['year', 'Leto']]} />
         {canPick && (
           <Field label="Oseba">
             <select value={person.id} onChange={(e) => setPersonId(e.target.value)}>
@@ -71,16 +82,26 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
             </select>
           </Field>
         )}
-        <Field label="Leto">
-          <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-        </Field>
+        {mode === 'year' ? (
+          <Field label="Leto">
+            <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Mesec">
+            <select value={month} onChange={(e) => setPickedMonth(e.target.value)}>
+              {allMonths.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+            </select>
+          </Field>
+        )}
         <p className="note ot-grow">
           {person.displayName}, {CATEGORY_LABEL[person.category]}, {person.employmentPct} % zaposlitve.
-          Upoštevani so objavljeni urniki: {months.map(formatMonth).join(', ')} ({months.length} od 12 mesecev).
+          {mode === 'year' && <> Upoštevani so objavljeni urniki: {months.map(formatMonth).join(', ')} ({months.length} od 12 mesecev).</>}
         </p>
       </div>
+      {mode === 'month' && <MonthView person={person} month={month} isMe={person.id === me.id} />}
+      {mode === 'year' && <>
 
       <div className="ot-tiles">
         <Tile label="Ure" value={num(t.hours)} sub={`obveza ${num(t.obligation)} h`} />
@@ -162,11 +183,12 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
           </div>
         </div>
       </div>
+      </>}
     </div>
   );
 }
 
-function Tile({ label, value, sub, bad }: { label: string; value: string; sub: string; bad?: boolean }) {
+export function Tile({ label, value, sub, bad }: { label: string; value: string; sub: string; bad?: boolean }) {
   return (
     <div className="ot-tile">
       <div className="ot-label">{label}</div>
@@ -180,7 +202,7 @@ function Tile({ label, value, sub, bad }: { label: string; value: string; sub: s
  * Grouped horizontal bars: the person against the category average, per metric.
  * Two series told apart by fill (solid ink / hatched) and by a direct label on every bar, never by colour alone.
  */
-function CompareChart({ me, avg, who }: { me: FairnessRow; avg: Record<FairnessMetric, number>; who: string }) {
+export function CompareChart({ me, avg, who }: { me: FairnessRow; avg: Record<FairnessMetric, number>; who: string }) {
   const max = Math.max(1, ...FAIRNESS_METRICS.flatMap((m) => [me.norm[m], avg[m]]));
   const W = 640, LEFT = 96, RIGHT = 150, BAR = 18, GAP = 4, GROUP = 2 * BAR + GAP + 20;
   const scale = (v: number) => (v / max) * (W - LEFT - RIGHT);

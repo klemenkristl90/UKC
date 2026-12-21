@@ -58,6 +58,7 @@ beforeAll(async () => {
   await db.exec(AUTH_STUB);
   await db.exec(read('migrations/0001_schema.sql'));
   await db.exec(read('migrations/0002_rls.sql'));
+  await db.exec(read('migrations/0003_sick_reports.sql'));
   await db.exec(read('seed/seed.sql'));
   for (const u of Object.values(U)) {
     await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [u.id, `${u.p.toLowerCase()}@demo.invalid`]);
@@ -102,9 +103,9 @@ describe('setup', () => {
       where n.nspname = 'public' and c.relkind = 'r' and not (c.relrowsecurity and c.relforcerowsecurity)`);
     expect(rows).toEqual([]);
   });
-  it('loaded all 18 tables', async () => {
+  it('loaded all 19 tables', async () => {
     const rows = await q<{ n: string }>(`select count(*) n from pg_tables where schemaname = 'public'`);
-    expect(Number(rows[0].n)).toBe(18);
+    expect(Number(rows[0].n)).toBe(19);
     expect(await count('select 1 from assignments')).toBeGreaterThan(1000);
   });
 });
@@ -272,7 +273,7 @@ describe('swaps', () => {
     await db.exec(`delete from swaps where id = 't_sw_y'`);
   });
   it('admin approves and reads the log, outsiders see only the market', async () => {
-    await as('admin', async () => { expect(await count('select 1 from swaps')).toBe(5); });
+    await as('admin', async () => { expect(await count('select 1 from swaps')).toBe(6); });
     await as('editor', async () => {
       expect((await q<{ type: string }>(`select distinct type from swaps`)).map((r) => r.type)).toEqual(['market']);
     });
@@ -376,6 +377,26 @@ describe('persons and accounts', () => {
     });
     await as('admin', async () => { expect(await affected(`update shift_types set color = '#000000' where code = 'BD1'`)).toBe(1); });
   });
+});
+
+describe('sick reports', () => {
+  it('only the person and the superadmin read a report', async () => {
+    await db.exec(`insert into sick_reports (id, person_id, reported_by, date_from, date_to, status) values ('t_sick_a', 'SPEC02', 'SPEC02', '2027-03-04', '2027-03-04', 'reported')`);
+    await as('a', async () => { expect(await count(`select 1 from sick_reports where id = 't_sick_a'`)).toBe(1); });
+    await as('b', async () => { expect(await count(`select 1 from sick_reports where person_id = 'SPEC02'`)).toBe(0); });
+    await as('editor', async () => { expect(await count(`select 1 from sick_reports`)).toBe(0); });
+    await as('admin', async () => { expect(await count(`select 1 from sick_reports where id = 't_sick_a'`)).toBe(1); });
+  });
+  it('a person reports for himself only, cannot decide, but may withdraw an open report', () => as('a', async () => {
+    await q(`insert into sick_reports (id, person_id, reported_by, date_from, date_to, status) values ('t_sick_a2', 'SPEC02', 'SPEC02', '2027-03-09', '2027-03-09', 'reported')`);
+    expect(await denied(`insert into sick_reports (id, person_id, reported_by, date_from, date_to, status) values ('t_sick_x', 'SPEC03', 'SPEC02', '2027-03-09', '2027-03-09', 'reported')`)).not.toBeNull();
+    expect(await denied(`insert into sick_reports (id, person_id, reported_by, date_from, date_to, status) values ('t_sick_y', 'SPEC02', 'SPEC02', '2027-03-10', '2027-03-10', 'confirmed')`)).not.toBeNull();
+    expect(await affected(`update sick_reports set status = 'confirmed' where id = 't_sick_a2'`)).toBe(0);
+    expect(await affected(`delete from sick_reports where id = 't_sick_a2'`)).toBe(1);
+  }));
+  it('the superadmin confirms', () => as('admin', async () => {
+    expect(await affected(`update sick_reports set status = 'confirmed', decided_by = 'SPEC01' where id = 't_sick_a'`)).toBe(1);
+  }));
 });
 
 describe('open shifts and account linking', () => {

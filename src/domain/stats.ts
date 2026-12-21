@@ -1,5 +1,8 @@
 // Aggregations for "Moja statistika" and the fairness overview. Hours come from personMonthStats (hours.ts).
-import type { Assignment, Holiday, Person, PersonCategory, ShiftType, YearMonth } from './types';
+import type { Assignment, Holiday, ISODate, Person, PersonCategory, ShiftType, YearMonth } from './types';
+import { addDays, monthDates, weekday } from './dates';
+import { isHoliday } from './holidays';
+import { shiftTimes } from './mySchedule';
 import { personMonthStats, round1, type PersonMonthStats } from './hours';
 import { shiftTypeMap } from './shiftTypes';
 import { isRostered } from './persons';
@@ -134,4 +137,97 @@ export function fairness(
     }
   }
   return { rows, averages };
+}
+
+// ---------- one month of one person ----------
+
+export interface MonthDay {
+  date: ISODate;
+  /** 0 = Monday. */
+  weekday: number;
+  code: string;
+  name: string;
+  kind: ShiftType['kind'];
+  isNight: boolean;
+  weekend: boolean;
+  holiday: boolean;
+  /** 'hh:mm–hh:mm' of a shift with times, otherwise ''. */
+  time: string;
+  /** Unit of the shift ('' when the code has none). */
+  unit: string;
+}
+
+export interface WeekRow {
+  /** Monday of the week. */
+  start: ISODate;
+  dayShifts: number;
+  nightShifts: number;
+  absenceDays: number;
+}
+
+export interface MonthDetail {
+  month: YearMonth;
+  row: MonthRow;
+  /** Every day of the month with a code, in date order. */
+  days: MonthDay[];
+  /** Calendar weeks (Monday first) that overlap the month; days outside the month are null. */
+  calendar: (ISODate | null)[][];
+  weeks: WeekRow[];
+  /** Number of days per code, most frequent first. */
+  byCode: [string, number][];
+}
+
+/**
+ * The whole picture of one person in one month: the summary row (personMonthStats via personPeriodStats),
+ * every day with a code, the calendar weeks and shifts per week. Assignments are the person's own.
+ */
+export function personMonthDetail(
+  person: Pick<Person, 'employmentPct'>,
+  month: YearMonth,
+  assignments: Pick<Assignment, 'date' | 'code'>[],
+  types: ShiftType[],
+  holidays: Holiday[],
+): MonthDetail {
+  const map = shiftTypeMap(types);
+  const row = personPeriodStats(person, [month], assignments, types, holidays).months[0];
+  const days: MonthDay[] = assignments.filter((a) => a.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date)).map((a) => {
+    const t = map.get(a.code);
+    const times = t?.kind === 'shift' ? shiftTimes(t, a.date, holidays) : null;
+    return {
+      date: a.date, weekday: weekday(a.date), code: a.code, name: t?.name ?? a.code, kind: t?.kind ?? 'other', isNight: !!t?.isNight,
+      weekend: weekday(a.date) >= 5, holiday: isHoliday(a.date, holidays),
+      time: times ? `${times.start}–${times.end}` : '', unit: t?.unit ?? '',
+    };
+  });
+  const dates = monthDates(month);
+  const calendar: (ISODate | null)[][] = [];
+  let week: (ISODate | null)[] = Array.from({ length: weekday(dates[0]) }, () => null);
+  for (const d of dates) {
+    week.push(d);
+    if (week.length === 7) { calendar.push(week); week = []; }
+  }
+  if (week.length) calendar.push([...week, ...Array.from({ length: 7 - week.length }, () => null)]);
+  const weeks: WeekRow[] = calendar.map((w) => {
+    const first = w.find((d): d is ISODate => !!d)!;
+    const mine = days.filter((d) => w.includes(d.date));
+    return {
+      start: addDays(first, -weekday(first)),
+      dayShifts: mine.filter((d) => d.kind === 'shift' && !d.isNight).length,
+      nightShifts: mine.filter((d) => d.kind === 'shift' && d.isNight).length,
+      absenceDays: mine.filter((d) => d.kind === 'absence').length,
+    };
+  });
+  const counts: Record<string, number> = {};
+  for (const d of days) add(counts, d.code);
+  return { month, row, days, calendar, weeks, byCode: Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) };
+}
+
+/**
+ * Month the statistics open on: the current month when it is published and the person has days in it,
+ * otherwise the latest published month up to the current one, otherwise the latest published month.
+ */
+export function defaultStatsMonth(published: YearMonth[], currentMonth: YearMonth, hasDays: (m: YearMonth) => boolean = () => true): YearMonth | undefined {
+  const sorted = [...published].sort();
+  const upTo = sorted.filter((m) => m <= currentMonth);
+  return [...upTo].reverse().find(hasDays) ?? upTo[upTo.length - 1] ?? sorted[sorted.length - 1];
 }

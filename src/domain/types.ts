@@ -244,9 +244,9 @@ export interface SwapRequest {
   status: 'waiting_counterpart' | 'waiting_admin' | 'approved' | 'rejected' | 'cancelled';
   note?: string;
   createdAt: string;
-  /** Why the system did not approve it automatically (shown to the admin). */
+  /** Warnings found by the rule check when the counterpart agreed (shown to the admin). */
   checkNote?: string;
-  /** 'system' for automatic approval, otherwise a person id. */
+  /** Person who decided (the admin; the counterpart when declining). 'system' only in rows of older versions. */
   decidedBy?: Id;
   decidedAt?: string;
   /** Reason given on rejection or approval. */
@@ -307,6 +307,29 @@ export interface OpenShift {
   filledAt?: string;
 }
 
+/**
+ * Unannounced sick leave reported by a person (or entered by the admin for them).
+ * The schedule is not touched until the admin confirms; then the days become BS and the shifts get a replacement.
+ */
+export interface SickReport {
+  id: Id;
+  personId: Id;
+  /** Person who entered the report (the person or the admin). */
+  reportedBy: Id;
+  from: ISODate;
+  to: ISODate;
+  /** The person's shifts in the period at the time of the report (the admin sees them with candidates). */
+  shifts: { date: ISODate; code: string; post?: string }[];
+  status: 'reported' | 'confirmed' | 'rejected';
+  createdAt: string;
+  decidedBy?: Id;
+  decidedAt?: string;
+  /** Reason of a rejection, or a note on confirmation. */
+  decisionNote?: string;
+  /** What the admin decided for every shift when confirming. */
+  resolution?: { date: ISODate; code: string; outcome: 'replaced' | 'offered' | 'open' | 'closed'; replacementId?: Id; offeredTo?: Id[] }[];
+}
+
 /** All tables of the app. Add a table here, then it is available through db. */
 export interface Tables {
   units: Unit;
@@ -327,5 +350,6 @@ export interface Tables {
   audit: AuditEntry;
   posts: WorkPost;
   openShifts: OpenShift;
+  sickReports: SickReport;
 }
 export type TableName = keyof Tables;

@@ -1,5 +1,6 @@
-// Swap, takeover and shift-market logic: simulate the change on a list of assignments,
-// check the rules and decide whether it may be approved automatically. Pure functions only.
+// Swap, takeover and shift-market logic: simulate the change on a list of assignments and check the rules.
+// Every change needs the admin's confirmation (nothing is approved automatically); the check only tells the
+// admin what to look at. Pure functions only.
 import type { Assignment, CoverageRule, Holiday, ISODate, Person, ShiftType, SwapRequest } from './types';
 import { coverage } from './coverage';
 import { checkRules } from './rules';
@@ -41,8 +42,12 @@ export interface SwapEvaluation {
   coverageChanges: { group: string; date: ISODate; before: number; after: number }[];
   /** Coverage groups and days where the number of independent doctors changes (a decrease needs the admin). */
   compositionChanges: { group: string; date: ISODate; before: number; after: number }[];
-  /** auto = approve without the admin, admin = admin decides, blocked = breaks a hard rule. */
-  decision: 'auto' | 'admin' | 'blocked';
+  /**
+   * clean = no warnings, review = coverage or team composition changes (the admin looks at it),
+   * blocked = breaks a hard rule (employees cannot propose it; the admin may still confirm it).
+   * The admin confirms every change whatever the value.
+   */
+  decision: 'clean' | 'review' | 'blocked';
   reasons: string[];
 }
 
@@ -66,6 +71,7 @@ export function simulateSwap(assignments: Assignment[], op: SwapOp): SwapSimulat
   const added = [moved(mine, op.counterpartId)];
   if (op.type === 'swap') {
     if (!op.toDate || !op.toCode) return fail(assignments, 'Manjka izmena nasprotne strani.');
+    if (op.toDate === op.fromDate && op.toCode === op.fromCode) return fail(assignments, 'Obe osebi imata isto izmeno isti dan: menjava ne spremeni ničesar.');
     const theirs = assignments.find((a) => a.personId === op.counterpartId && a.date === op.toDate && a.code === op.toCode);
     if (!theirs) return fail(assignments, `Izmene ${op.toCode} ${formatDate(op.toDate)} ni več v objavljenem urniku nasprotne strani.`);
     removed.push(theirs);
@@ -121,7 +127,7 @@ export function hardViolations(assignments: Assignment[], personIds: string[], d
 
 const key = (v: SwapViolation) => `${v.rule}|${v.rule === 'needs_supervisor' ? v.message : v.personId}|${v.date}`;
 
-/** Check the operation and decide: automatic approval, admin decision, or blocked by a hard rule. */
+/** Check the operation and classify it for the admin: clean, needs a look, or breaking a hard rule. */
 export function evaluateSwap(op: SwapOp, ctx: SwapContext): SwapEvaluation {
   const sim = simulateSwap(ctx.assignments, op);
   if (!sim.ok) {
@@ -148,13 +154,45 @@ export function evaluateSwap(op: SwapOp, ctx: SwapContext): SwapEvaluation {
     }
   });
 
-  // A hard violation is the whole answer; composition details only matter when the admin has to decide.
+  // A hard violation is the whole answer; composition details only matter when the admin has to look closer.
   const reasons = violations.length ? violations.map((v) => v.message) : [
     ...coverageChanges.map((c) => `Pokritost ${c.group} ${formatDate(c.date)}: ${c.before} → ${c.after}`),
     ...compositionChanges.filter((c) => c.after < c.before).map((c) => `Sestava ${c.group} ${formatDate(c.date)}: samostojnih ${c.before} → ${c.after}`),
   ];
   // More independent doctors on a shift is never worse; only a decrease needs the admin.
   const weaker = compositionChanges.some((c) => c.after < c.before);
-  const decision = violations.length ? 'blocked' : coverageChanges.length || weaker ? 'admin' : 'auto';
+  const decision = violations.length ? 'blocked' : coverageChanges.length || weaker ? 'review' : 'clean';
   return { sim, violations, coverageChanges, compositionChanges, decision, reasons };
+}
+
+/** A cell picked in the swap grid: a person on a day, with the code when the cell holds a shift. */
+export interface GridCell { personId: string; date: ISODate; code?: string }
+
+/**
+ * Operation for two picked cells: the first is the shift that changes hands, the second is the other person.
+ * A second cell with a shift = 1:1 swap, an empty second cell = the other person takes over the first shift.
+ */
+export function opFromCells(first: GridCell & { code: string }, second: GridCell): SwapOp {
+  return second.code
+    ? { type: 'swap', requesterId: first.personId, fromDate: first.date, fromCode: first.code, counterpartId: second.personId, toDate: second.date, toCode: second.code }
+    : { type: 'takeover', requesterId: first.personId, fromDate: first.date, fromCode: first.code, counterpartId: second.personId };
+}
+
+export interface SwapChangeLine {
+  personId: string;
+  /** Shift the person gives away (none for the person who only takes over). */
+  gives?: { date: ISODate; code: string };
+  /** Shift the person gets (none for the person who only gives a shift away). */
+  gets?: { date: ISODate; code: string };
+}
+
+/** Who gives which shift and who gets which: one line per person, for the preview before a change. */
+export function changeLines(op: SwapOp): SwapChangeLine[] {
+  if (!op.counterpartId) return [];
+  const mine = { date: op.fromDate, code: op.fromCode };
+  if (op.type === 'swap' && op.toDate && op.toCode) {
+    const theirs = { date: op.toDate, code: op.toCode };
+    return [{ personId: op.requesterId, gives: mine, gets: theirs }, { personId: op.counterpartId, gives: theirs, gets: mine }];
+  }
+  return [{ personId: op.requesterId, gives: mine }, { personId: op.counterpartId, gets: mine }];
 }

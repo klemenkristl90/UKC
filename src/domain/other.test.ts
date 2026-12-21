@@ -6,7 +6,9 @@ import { slovenianHolidays } from './holidays';
 import { evaluateSwap, simulateSwap, type SwapContext } from './swaps';
 import { absenceImpact, dateRange } from './absences';
 import { rankReplacements } from './replacements';
-import { fairness, leaveBalance, personPeriodStats } from './stats';
+import { fairness, leaveBalance, personPeriodStats, personMonthDetail, defaultStatsMonth } from './stats';
+import { changeLines, opFromCells } from './swaps';
+import { hasPendingSick, overlappingReport, shiftKey } from './sick';
 
 const H = slovenianHolidays(2027);
 const person = (id: string, independent = true, pct = 100, extra: Partial<Person> = {}): Person => ({
@@ -36,11 +38,11 @@ describe('swaps', () => {
     expect(simulateSwap(base, { type: 'market', requesterId: 'A', fromDate: d(12), fromCode: 'BD1' }).ok).toBe(false);
     expect(simulateSwap(base, { type: 'swap', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'B', toDate: d(13), toCode: 'BN1' }).ok).toBe(false);
   });
-  it('approves a like-for-like swap automatically', () => {
+  it('reports a like-for-like swap as clean (the admin still confirms it)', () => {
     // C (BD2 on 12 and 13) cannot be used: pick a clean pair. A 12 BD1 <-> B 13 BD1 would put B on the day after a night.
     const clean = [as('A', 12, 'BD1'), as('C', 15, 'BD1')];
     const e = evaluateSwap({ type: 'swap', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'C', toDate: d(15), toCode: 'BD1' }, ctx(clean, persons));
-    expect(e.decision).toBe('auto');
+    expect(e.decision).toBe('clean');
     expect(e.reasons).toEqual([]);
   });
   it('blocks a day shift on the day after a night', () => {
@@ -56,18 +58,18 @@ describe('swaps', () => {
   it('does not count violations that existed before the swap', () => {
     const dirty = [as('A', 12, 'BD1'), as('B', 11, 'BN1'), as('B', 12, 'BD2'), as('C', 20, 'BD1')];
     const e = evaluateSwap({ type: 'swap', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'C', toDate: d(20), toCode: 'BD1' }, ctx(dirty, persons));
-    expect(e.decision).toBe('auto');
+    expect(e.decision).toBe('clean');
   });
-  it('sends a change of team composition to the admin', () => {
+  it('flags a change of team composition for the admin', () => {
     // Z (not independent) takes A's shift on the 12th; C stays as the independent doctor in group BD.
     const e = evaluateSwap({ type: 'takeover', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'Z' }, ctx(base, persons));
-    expect(e.decision).toBe('admin');
+    expect(e.decision).toBe('review');
     expect(e.compositionChanges).toEqual([{ group: 'BD', date: d(12), before: 2, after: 1 }]);
     expect(e.coverageChanges).toEqual([]);
   });
-  it('approves automatically when an independent doctor replaces a non-independent one', () => {
+  it('stays clean when an independent doctor replaces a non-independent one', () => {
     const e = evaluateSwap({ type: 'takeover', requesterId: 'Z', fromDate: d(14), fromCode: 'BD1', counterpartId: 'A' }, ctx(base, persons));
-    expect(e.decision).toBe('auto');
+    expect(e.decision).toBe('clean');
     expect(e.compositionChanges).toEqual([{ group: 'BD', date: d(14), before: 1, after: 2 }]);
   });
   it('blocks a takeover that leaves a non-independent doctor alone', () => {
@@ -198,5 +200,75 @@ describe('period totals', () => {
     const rows = [1, 2, 3].map((n) => ({ date: `2027-0${n}-05`, code: 'BD-8' }));
     const { total } = personPeriodStats({ employmentPct: 100 }, ['2027-01', '2027-02', '2027-03'], rows, types, H);
     expect(total.hours).toBe(24.3);
+  });
+});
+
+describe('swap grid helpers', () => {
+  it('a second cell with a shift is a 1:1 swap, an empty second cell is a takeover', () => {
+    const first = { personId: 'A', date: d(12), code: 'BD1' };
+    const swap = opFromCells(first, { personId: 'C', date: d(15), code: 'BD2' });
+    expect(swap).toMatchObject({ type: 'swap', requesterId: 'A', counterpartId: 'C', toDate: d(15), toCode: 'BD2' });
+    const take = opFromCells(first, { personId: 'C', date: d(12) });
+    expect(take).toMatchObject({ type: 'takeover', requesterId: 'A', counterpartId: 'C' });
+    expect(take.toCode).toBeUndefined();
+  });
+  it('lists who gives and who gets which shift', () => {
+    const lines = changeLines({ type: 'swap', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'C', toDate: d(15), toCode: 'BD2' });
+    expect(lines).toEqual([
+      { personId: 'A', gives: { date: d(12), code: 'BD1' }, gets: { date: d(15), code: 'BD2' } },
+      { personId: 'C', gives: { date: d(15), code: 'BD2' }, gets: { date: d(12), code: 'BD1' } },
+    ]);
+    const take = changeLines({ type: 'takeover', requesterId: 'A', fromDate: d(12), fromCode: 'BD1', counterpartId: 'C' });
+    expect(take).toEqual([{ personId: 'A', gives: { date: d(12), code: 'BD1' } }, { personId: 'C', gets: { date: d(12), code: 'BD1' } }]);
+  });
+});
+
+describe('sick reports', () => {
+  const r = { personId: 'A', from: d(12), to: d(14), status: 'reported' as const };
+  it('marks only days of open reports as pending', () => {
+    expect(hasPendingSick([r], 'A', d(13))).toBe(true);
+    expect(hasPendingSick([r], 'A', d(15))).toBe(false);
+    expect(hasPendingSick([r], 'B', d(13))).toBe(false);
+    expect(hasPendingSick([{ ...r, status: 'confirmed' }], 'A', d(13))).toBe(false);
+  });
+  it('finds an overlapping open report of the same person', () => {
+    expect(overlappingReport([r], 'A', d(14), d(16))).toBe(r);
+    expect(overlappingReport([r], 'A', d(15), d(16))).toBeUndefined();
+  });
+  it('keys a shift by day and code', () => expect(shiftKey({ date: d(12), code: 'BD1' })).toBe(`${d(12)}|BD1`));
+});
+
+describe('one month of one person', () => {
+  // January 2027: Fri 1 is a holiday (New Year), 2 and 3 are the weekend.
+  const mine = [as('A', 1, 'BN1'), as('A', 4, 'BD1'), as('A', 5, 'PA1D'), as('A', 9, 'POD'), as('A', 11, 'LD'), as('A', 12, 'BS'), as('A', 13, 'SV'), as('A', 20, 'BN1'), as('A', 21, 'BN2')];
+  const m = personMonthDetail({ employmentPct: 100 }, '2027-01', [...mine, { date: '2027-02-02', code: 'BD1' }], T, H);
+  it('uses personMonthStats: shift 12 h, absence 8 h', () => {
+    expect(m.row.shifts).toBe(6);
+    expect(m.row.absenceDays).toBe(3);
+    expect(m.row.hours).toBe(6 * 12 + 3 * 8);
+    expect(m.row.nights).toBe(3);
+    expect(m.row.absences).toEqual({ LD: 1, BS: 1, SV: 1 });
+    expect(m.row.balance).toBe(m.row.hours - m.row.obligation);
+  });
+  it('lists the days of the month only, with weekday, times and unit', () => {
+    expect(m.days).toHaveLength(9);
+    expect(m.days[0]).toMatchObject({ date: '2027-01-01', weekday: 4, holiday: true, isNight: true, time: '19:00–07:00', unit: 'EZB' });
+    expect(m.days.find((x) => x.code === 'BS')).toMatchObject({ kind: 'absence', time: '' });
+    expect(m.days.find((x) => x.code === 'BD1')).toMatchObject({ weekday: 0, weekend: false });
+  });
+  it('builds Monday-first calendar weeks and shifts per week', () => {
+    expect(m.calendar[0]).toEqual([null, null, null, null, '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(m.calendar.every((w) => w.length === 7)).toBe(true);
+    expect(m.calendar.flat().filter(Boolean)).toHaveLength(31);
+    expect(m.weeks.reduce((n, w) => n + w.dayShifts + w.nightShifts, 0)).toBe(6);
+    expect(m.weeks.reduce((n, w) => n + w.absenceDays, 0)).toBe(3);
+    expect(m.weeks[0]).toMatchObject({ start: '2026-12-28', nightShifts: 1 });
+    expect(m.byCode[0]).toEqual(['BN1', 2]);
+  });
+  it('opens on the current month when published, else the latest published month before it', () => {
+    expect(defaultStatsMonth(['2026-12', '2027-01'], '2026-12')).toBe('2026-12');
+    expect(defaultStatsMonth(['2026-12', '2027-01'], '2027-01', (x) => x !== '2027-01')).toBe('2026-12');
+    expect(defaultStatsMonth(['2026-12', '2027-01'], '2026-11')).toBe('2027-01');
+    expect(defaultStatsMonth([], '2026-12')).toBeUndefined();
   });
 });

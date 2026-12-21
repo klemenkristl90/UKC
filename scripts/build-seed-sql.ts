@@ -13,12 +13,13 @@ export const TABLE_ORDER: [TableName, string][] = [
   ['coverageRules', 'coverage_rules'], ['holidays', 'holidays'], ['periods', 'periods'], ['posts', 'posts'],
   ['wishes', 'wishes'], ['standingWishes', 'standing_wishes'], ['wishSubmissions', 'wish_submissions'],
   ['versions', 'versions'], ['assignments', 'assignments'], ['absences', 'absences'], ['swaps', 'swaps'],
-  ['openShifts', 'open_shifts'], ['notifications', 'notifications'], ['audit', 'audit'],
+  ['openShifts', 'open_shifts'], ['sickReports', 'sick_reports'], ['notifications', 'notifications'], ['audit', 'audit'],
 ];
 
 /** Per-table renames for fields whose snake_case form is an SQL keyword (see 0001_schema.sql). */
 const RENAMES: Partial<Record<TableName, Record<string, string>>> = {
   absences: { from: 'date_from', to: 'date_to' },
+  sickReports: { from: 'date_from', to: 'date_to' },
   wishes: { from: 'time_from', to: 'time_to' },
   shiftTypes: { start: 'start_time', end: 'end_time', weekendStart: 'weekend_start_time', weekendEnd: 'weekend_end_time', group: 'coverage_group' },
   posts: { start: 'start_time', end: 'end_time' },

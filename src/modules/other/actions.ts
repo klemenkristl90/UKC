@@ -1,10 +1,11 @@
-// All writes of this module: swap flow, absences, sick leave and replacements, notifications, audit.
+// All writes of this module: swap flow, sick leave reports and replacements, notifications, audit.
 // Components call these; every function re-reads the tables, checks again and returns a message for the user.
 import { db, newId } from '@/data/db';
-import type { Absence, Assignment, ISODate, OpenShift, Role, SwapRequest } from '@/domain/types';
+import type { Absence, Assignment, ISODate, OpenShift, Role, SickReport, SwapRequest } from '@/domain/types';
 import { formatDate } from '@/domain/dates';
 import { evaluateSwap, simulateSwap, type SwapContext, type SwapOp } from '@/domain/swaps';
-import { ABSENCE_CODE, absenceImpact } from '@/domain/absences';
+import { absenceImpact } from '@/domain/absences';
+import { overlappingReport, shiftKey } from '@/domain/sick';
 import { rankReplacements, type ReplacementCandidate } from '@/domain/replacements';
 import { latestPublished, nowIso, publishedAssignments, today, versionForDate } from './published';
 
@@ -12,10 +13,8 @@ export interface Result { ok: boolean; message: string; id?: string }
 const ok = (message: string, id?: string): Result => ({ ok: true, message, id });
 const err = (message: string): Result => ({ ok: false, message });
 
-export const ABSENCE_LABEL: Record<Absence['type'], string> = {
-  LD: 'Letni dopust (LD)', SI: 'Strokovno izobraževanje (SI)', 'ŠD': 'Študijski dopust (ŠD)',
-  KU: 'Koriščenje ur (KU)', BS: 'Bolniški stalež (BS)', OTHER: 'Drugo',
-};
+/** Plain route of the sick leave page (the old route 'odsotnosti' is kept as an alias for the shells). */
+export const SICK_LINK = 'bolniska';
 
 export function context(): SwapContext {
   return {
@@ -118,16 +117,19 @@ export function createSwap(actorId: string, op: SwapOp, note: string): Result {
   return ok(`Prošnja je oddana. Čaka na potrditev: ${personName(row.counterpartId)}.`, row.id);
 }
 
-/** After the counterpart agreed: approve automatically or hand over to the admin. */
+/**
+ * After the counterpart agreed (or took a market shift): the request goes to the admin. Nothing is approved
+ * automatically; the rule check is stored on the request so the admin sees warnings before confirming.
+ */
 function settle(swap: SwapRequest, actorId: string): Result {
   const e = evaluateSwap(swap, context());
-  if (e.decision === 'auto') return applySwap(swap, 'system');
-  const waiting: SwapRequest = { ...swap, status: 'waiting_admin', checkNote: e.reasons.join('; ') };
+  const checkNote = e.reasons.length ? e.reasons.join('; ') : 'Brez opozoril: pravila so upoštevana, pokritost je enaka.';
+  const waiting: SwapRequest = { ...swap, status: 'waiting_admin', checkNote };
   db.upsert('swaps', waiting);
-  log(actorId, 'swap.waiting_admin', `${describeSwap(waiting)}. Razlog: ${waiting.checkNote}`);
-  notify(staff('superadmin'), 'swap_admin', `Prošnja čaka na odobritev: ${describeSwap(waiting)}.`, 'menjave', actorId);
-  notify([swap.requesterId, swap.counterpartId], 'swap_waiting', `Menjava čaka na odobritev admina: ${describeSwap(waiting)}.`, 'menjave', actorId);
-  return ok('Potrjeno. Menjava čaka na odobritev admina, ker ni enakovredna.');
+  log(actorId, 'swap.waiting_admin', `${describeSwap(waiting)}. Preverjanje: ${checkNote}`);
+  notify(staff('superadmin'), 'swap_admin', `Menjava čaka na potrditev: ${describeSwap(waiting)}.`, 'menjave', actorId);
+  notify([swap.requesterId, swap.counterpartId], 'swap_waiting', `Menjava čaka na potrditev admina: ${describeSwap(waiting)}. Urnik se spremeni šele po potrditvi.`, 'menjave', actorId);
+  return ok('Potrjeno. Menjava čaka na potrditev admina, urnik se spremeni šele po njegovi potrditvi.');
 }
 
 function applySwap(swap: SwapRequest, decidedBy: string, decisionNote?: string): Result {
@@ -138,12 +140,40 @@ function applySwap(swap: SwapRequest, decidedBy: string, decisionNote?: string):
   const done: SwapRequest = { ...swap, status: 'approved', decidedBy, decidedAt: nowIso(), decisionNote: decisionNote || undefined };
   db.upsert('swaps', done);
   const lines = sim.added.map((a) => `${formatDate(a.date)} ${a.code}: ${personName(a.personId)} (namesto: ${personName(a.personId === swap.requesterId ? swap.counterpartId : swap.requesterId)})`);
-  const how = decidedBy === 'system' ? 'samodejno odobreno' : `odobril(a) ${personName(decidedBy)}`;
   const kind = swap.type === 'swap' ? 'Menjava' : swap.type === 'takeover' ? 'Prevzem' : 'Prevzem z borze';
-  log(decidedBy === 'system' ? swap.counterpartId ?? swap.requesterId : decidedBy, SCHEDULE_CHANGE, `${kind}: ${lines.join('; ')} (${how})`);
+  log(decidedBy, SCHEDULE_CHANGE, `${kind}: ${lines.join('; ')} (potrdil(a) ${personName(decidedBy)})`);
   notify([swap.requesterId, swap.counterpartId, ...changeAudience()], 'swap_approved',
-    `Menjava je odobrena in vpisana v urnik: ${lines.join('; ')}.`, 'menjave', decidedBy);
-  return ok(decidedBy === 'system' ? 'Menjava je samodejno odobrena in vpisana v urnik.' : 'Menjava je odobrena in vpisana v urnik.');
+    `Menjava je potrjena in vpisana v urnik: ${lines.join('; ')}.`, 'menjave', decidedBy);
+  return ok('Menjava je potrjena in vpisana v urnik.');
+}
+
+const isAdminId = (id: string) => staff('superadmin').includes(id);
+
+/**
+ * Admin changes the schedule directly from the swap grid: a request that is admin-confirmed at once,
+ * written to the schedule with audit and a notification to both people. A hard-rule violation needs `force`.
+ */
+export function adminSwapNow(actorId: string, op: SwapOp, note: string, force = false): Result {
+  if (!isAdminId(actorId)) return err('Neposredno menjavo lahko izvede samo admin.');
+  const ctx = context();
+  if (op.type === 'market' || !op.counterpartId) return err('Izberi osebo.');
+  if (op.fromDate < today()) return err('Izmena je že mimo.');
+  const e = evaluateSwap(op, ctx);
+  if (!e.sim.ok) return err(e.reasons.join('; '));
+  if (e.decision === 'blocked' && !force) return err(`Menjava krši pravila: ${e.reasons.join('; ')}`);
+  const clash = db.list('swaps').some((s) => ACTIVE.includes(s.status) && (
+    (s.requesterId === op.requesterId && s.fromDate === op.fromDate && s.fromCode === op.fromCode) ||
+    (s.requesterId === op.counterpartId && s.fromDate === op.toDate && s.fromCode === op.toCode)));
+  if (clash) return err('Za eno od izmen že obstaja odprta prošnja. Najprej jo zavrni ali prekliči.');
+  const row: SwapRequest = {
+    id: newId('swp'), type: op.type, requesterId: op.requesterId, fromDate: op.fromDate, fromCode: op.fromCode,
+    counterpartId: op.counterpartId, toDate: op.type === 'swap' ? op.toDate : undefined, toCode: op.type === 'swap' ? op.toCode : undefined,
+    status: 'waiting_admin', note: note.trim() || undefined, createdAt: nowIso(),
+    checkNote: e.reasons.length ? e.reasons.join('; ') : undefined,
+  };
+  db.upsert('swaps', row);
+  log(actorId, 'swap.created', `${describeSwap(row)} (admin, neposredno)`);
+  return applySwap(row, actorId, note.trim() ? `Admin: ${note.trim()}` : 'Admin je menjavo izvedel neposredno iz urnika.');
 }
 
 export function respondSwap(actorId: string, id: string, accept: boolean): Result {
@@ -181,6 +211,7 @@ export function cancelSwap(actorId: string, id: string): Result {
 }
 
 export function adminDecideSwap(actorId: string, id: string, approve: boolean, reason: string): Result {
+  if (!isAdminId(actorId)) return err('Menjave lahko potrdi samo admin.');
   const s = db.get('swaps', id);
   if (!s || s.status !== 'waiting_admin') return err('Prošnja ne čaka na odločitev.');
   if (approve) return applySwap(s, actorId, reason.trim());
@@ -191,7 +222,7 @@ export function adminDecideSwap(actorId: string, id: string, approve: boolean, r
   return ok('Prošnja je zavrnjena.');
 }
 
-// ---------- absences ----------
+// ---------- sick leave ----------
 
 export function impactOf(a: Pick<Absence, 'personId' | 'type' | 'from' | 'to'>) {
   const ctx = context();
@@ -199,74 +230,139 @@ export function impactOf(a: Pick<Absence, 'personId' | 'type' | 'from' | 'to'>) 
   return absenceImpact(a, ctx.assignments, ctx.types, ctx.rules, ctx.holidays, (d) => versionForDate(versions, d));
 }
 
-export function requestAbsence(actorId: string, draft: Pick<Absence, 'personId' | 'type' | 'from' | 'to' | 'note'>): Result {
-  if (!draft.from || !draft.to) return err('Vpiši datum od in do.');
-  if (draft.to < draft.from) return err('Datum "do" je pred datumom "od".');
-  if (draft.from < today()) return err('Odsotnost se ne more začeti v preteklosti.');
-  const clash = db.list('absences').some((a) => a.personId === draft.personId && a.status !== 'rejected' && a.from <= draft.to && a.to >= draft.from);
-  if (clash) return err('Za te dni že obstaja prošnja ali odobrena odsotnost.');
-  const row: Absence = {
-    id: newId('abs'), ...draft, note: draft.note?.trim() || undefined, status: 'requested', createdAt: nowIso(),
-    enteredBy: actorId !== draft.personId ? actorId : undefined,
+/** Shifts of a person in a period of the published schedule (what a sick report would take away). */
+export function shiftsInPeriod(personId: string, from: ISODate, to: ISODate): SickReport['shifts'] {
+  return impactOf({ personId, type: 'BS', from, to }).dropped.map((a) => ({ date: a.date, code: a.code, post: a.post }));
+}
+
+const periodLabel = (from: ISODate, to: ISODate) => (from === to ? formatDate(from) : `${formatDate(from)}–${formatDate(to)}`);
+
+/**
+ * Unannounced sick leave goes to the admin at once. The schedule of the person stays as it is until the admin
+ * confirms. The reason is never asked for, and nothing about health goes into the audit or notifications.
+ */
+export function reportSick(actorId: string, personId: string, from: ISODate, to: ISODate): Result {
+  if (!from || !to) return err('Izberi dan ali obdobje.');
+  if (to < from) return err('Datum "do" je pred datumom "od".');
+  if (from < today()) return err('Bolniško lahko prijaviš od danes naprej. Za pretekle dni se obrni na admina.');
+  if (to > addDaysIso(from, 60)) return err('Obdobje je predolgo (največ 60 dni).');
+  if (overlappingReport(db.list('sickReports'), personId, from, to)) return err('Za te dni je prijava že oddana in čaka na admina.');
+  const shifts = shiftsInPeriod(personId, from, to);
+  const row: SickReport = {
+    id: newId('sick'), personId, reportedBy: actorId, from, to, shifts, status: 'reported', createdAt: nowIso(),
   };
-  db.upsert('absences', row);
-  // The reason (note) is private: it never goes into the audit text or notifications.
-  log(actorId, 'absence.requested', `${personName(row.personId)}: ${row.type} ${formatDate(row.from)}–${formatDate(row.to)}`);
-  notify(staff('superadmin'), 'absence_request', `Nova prošnja za odsotnost: ${personName(row.personId)}, ${row.type} ${formatDate(row.from)}–${formatDate(row.to)}.`, 'odsotnosti', actorId);
-  return ok('Prošnja je oddana in čaka na odobritev.', row.id);
+  db.upsert('sickReports', row);
+  const what = shifts.length ? `Izmene: ${shifts.map((x) => shift(x.date, x.code)).join(', ')}.` : 'V obdobju nima izmen.';
+  log(actorId, 'sick.reported', `${personName(personId)}: bolniška ${periodLabel(from, to)}`);
+  notify(staff('superadmin'), 'sick_reported', `Prijava bolniške: ${personName(personId)}, ${periodLabel(from, to)}. ${what} Potrebna je potrditev in zamenjava.`, SICK_LINK, actorId);
+  if (actorId !== personId) notify([personId], 'sick_reported', `Admin je vpisal prijavo bolniške ${periodLabel(from, to)}.`, SICK_LINK);
+  return ok('Prijava je poslana adminu. Tvoj urnik se spremeni, ko admin potrdi bolniško.', row.id);
 }
 
-function openShiftsFor(dropped: Assignment[], reason: OpenShift['reason'], absenceId: string): OpenShift[] {
+const addDaysIso = (d: ISODate, n: number): ISODate => {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
+/** What the admin decides for one shift of the sick person. */
+export type SickChoice =
+  | { kind: 'assign'; personId: string }
+  | { kind: 'offer'; personIds: string[] }
+  | { kind: 'open' }
+  | { kind: 'close' };
+
+function openShiftsFor(dropped: Assignment[], absenceId: string): Map<string, OpenShift> {
   const createdAt = nowIso();
-  return dropped.map((a) => ({
+  return new Map(dropped.map((a) => [shiftKey(a), {
     id: newId('open'), versionId: a.versionId, date: a.date, code: a.code, post: a.post, fromPersonId: a.personId,
-    reason, absenceId, status: 'open', offeredTo: [], createdAt,
-  }));
+    reason: 'sick' as const, absenceId, status: 'open' as const, offeredTo: [], createdAt,
+  }]));
 }
 
-function writeAbsence(absence: Absence): OpenShift[] {
-  const impact = impactOf(absence);
-  writePublishedChange(impact.dropped, impact.added);
-  const open = openShiftsFor(impact.dropped, absence.type === 'BS' ? 'sick' : 'absence', absence.id);
-  if (open.length) db.upsert('openShifts', ...open);
-  return open;
-}
-
-export function decideAbsence(actorId: string, id: string, approve: boolean, reason: string): Result {
-  const a = db.get('absences', id);
-  if (!a || a.status !== 'requested') return err('Prošnja ne čaka na odločitev.');
-  const period = `${ABSENCE_CODE[a.type]} ${formatDate(a.from)}–${formatDate(a.to)}`;
-  if (!approve) {
-    if (!reason.trim()) return err('Za zavrnitev vpiši razlog.');
-    db.upsert('absences', { ...a, status: 'rejected', decidedBy: actorId, decidedAt: nowIso(), decisionNote: reason.trim() });
-    log(actorId, 'absence.rejected', `${personName(a.personId)}: ${period}`);
-    notify([a.personId], 'absence_rejected', `Odsotnost ${period} je zavrnjena. Razlog: ${reason.trim()}`, 'odsotnosti');
-    return ok('Prošnja je zavrnjena.');
+/**
+ * Admin confirms a report: the days of the person become BS, every dropped shift is handled as chosen
+ * (assigned, offered to several people, left open or closed without a replacement). The candidate gets the shift in the
+ * same step, then the person's own schedule has changed too. Shifts without a choice stay open.
+ */
+export function confirmSick(actorId: string, id: string, choices: Record<string, SickChoice>, note = ''): Result {
+  if (!isAdminId(actorId)) return err('Bolniško lahko potrdi samo admin.');
+  const r = db.get('sickReports', id);
+  if (!r || r.status !== 'reported') return err('Prijava ne čaka na odločitev.');
+  const impact = impactOf({ personId: r.personId, type: 'BS', from: r.from, to: r.to });
+  // Check all chosen candidates before anything is written.
+  for (const a of impact.dropped) {
+    const c = choices[shiftKey(a)];
+    if (c?.kind === 'assign') {
+      const cand = candidatesFor({ date: a.date, code: a.code, fromPersonId: r.personId }).find((x) => x.personId === c.personId);
+      if (!cand?.eligible) return err(`${personName(c.personId)} izmene ${shift(a.date, a.code)} ne more prevzeti: ${cand?.blockers.join('; ') ?? 'ni med kandidati'}.`);
+    }
   }
-  const open = writeAbsence(a);
-  db.upsert('absences', { ...a, status: 'approved', decidedBy: actorId, decidedAt: nowIso(), decisionNote: reason.trim() || undefined });
-  const gaps = open.length ? ` Odpadejo izmene: ${open.map((o) => shift(o.date, o.code)).join(', ')}.` : '';
-  log(actorId, SCHEDULE_CHANGE, `Odsotnost: ${personName(a.personId)}, ${period}.${gaps}`);
-  notify([a.personId], 'absence_approved', `Odsotnost ${period} je odobrena in vpisana v urnik.`, 'odsotnosti');
-  notify(changeAudience(), 'schedule_change', `Odsotnost v urniku: ${personName(a.personId)}, ${period}.${gaps}`, 'odsotnosti', actorId);
-  return ok(open.length ? `Odobreno. Odprtih izmen za zapolnitev: ${open.length}.` : 'Odobreno in vpisano v urnik.');
-}
-
-/** "Zbolel sem": the shift becomes BS at once and an open shift is created for the replacement. */
-export function reportSick(actorId: string, personId: string, date: ISODate, code: string): Result {
-  const ctx = context();
-  if (!ctx.assignments.some((a) => a.personId === personId && a.date === date && a.code === code)) return err('Izbrane izmene ni v objavljenem urniku.');
-  if (date < today()) return err('Izmena je že mimo.');
   const absence: Absence = {
-    id: newId('abs'), personId, type: 'BS', from: date, to: date, status: 'approved', createdAt: nowIso(),
-    enteredBy: actorId !== personId ? actorId : undefined, decidedBy: actorId, decidedAt: nowIso(),
+    id: newId('abs'), personId: r.personId, type: 'BS', from: r.from, to: r.to, status: 'approved', createdAt: r.createdAt,
+    enteredBy: r.reportedBy !== r.personId ? r.reportedBy : undefined, decidedBy: actorId, decidedAt: nowIso(),
   };
   db.upsert('absences', absence);
-  const open = writeAbsence(absence);
-  log(actorId, SCHEDULE_CHANGE, `Bolniška: ${personName(personId)}, ${shift(date, code)} → BS. Izmena je odprta za zamenjavo.`);
-  notify(changeAudience(), 'sick', `Bolniška: ${personName(personId)}, ${shift(date, code)}. Potrebna je zamenjava.`, 'odsotnosti', actorId);
-  if (actorId !== personId) notify([personId], 'sick', `Vpisana je bolniška za izmeno ${shift(date, code)}.`, 'odsotnosti');
-  return ok('Bolniška je vpisana. Spodaj so kandidati za zamenjavo.', open[0]?.id);
+  writePublishedChange(impact.dropped, impact.added);
+  const open = openShiftsFor(impact.dropped, absence.id);
+  const resolution: NonNullable<SickReport['resolution']> = [];
+  const taken: Assignment[] = [];
+  const lines: string[] = [];
+  const rows: OpenShift[] = [];
+  for (const a of impact.dropped) {
+    const key = shiftKey(a);
+    const c = choices[key] ?? { kind: 'open' as const };
+    const o = open.get(key)!;
+    if (c.kind === 'assign') {
+      taken.push({ id: newId('as'), versionId: currentPublishedId(a.versionId), personId: c.personId, date: a.date, code: a.code, post: a.post, source: 'swap' });
+      rows.push({ ...o, status: 'filled', filledBy: c.personId, filledAt: nowIso() });
+      resolution.push({ date: a.date, code: a.code, outcome: 'replaced', replacementId: c.personId });
+      lines.push(`${shift(a.date, a.code)}: ${personName(c.personId)}`);
+    } else if (c.kind === 'offer' && c.personIds.length) {
+      rows.push({ ...o, offeredTo: c.personIds });
+      resolution.push({ date: a.date, code: a.code, outcome: 'offered', offeredTo: c.personIds });
+      lines.push(`${shift(a.date, a.code)}: ponudba ${c.personIds.length} osebam`);
+      notify(c.personIds, 'replacement_offer', `Nujna zamenjava: lahko prevzameš ${shift(a.date, a.code)}? Prvi, ki sprejme, dobi izmeno.`, SICK_LINK, actorId);
+    } else if (c.kind === 'close') {
+      resolution.push({ date: a.date, code: a.code, outcome: 'closed' });
+      lines.push(`${shift(a.date, a.code)}: ostane nezasedena`);
+    } else {
+      rows.push(o);
+      resolution.push({ date: a.date, code: a.code, outcome: 'open' });
+      lines.push(`${shift(a.date, a.code)}: odprta izmena`);
+    }
+  }
+  if (taken.length) writePublishedChange([], taken);
+  if (rows.length) db.upsert('openShifts', ...rows);
+  db.upsert('sickReports', { ...r, status: 'confirmed', decidedBy: actorId, decidedAt: nowIso(), decisionNote: note.trim() || undefined, resolution });
+  const detail = lines.length ? ` ${lines.join('; ')}.` : '';
+  log(actorId, SCHEDULE_CHANGE, `Bolniška: ${personName(r.personId)}, ${periodLabel(r.from, r.to)} → BS.${detail}`);
+  notify([r.personId], 'sick_confirmed', `Bolniška ${periodLabel(r.from, r.to)} je potrjena, tvoj urnik je spremenjen (BS).`, SICK_LINK, actorId);
+  for (const t of taken) notify([t.personId], 'schedule_change', `Prevzel(a) si izmeno ${shift(t.date, t.code)} (namesto: ${personName(r.personId)}). Urnik je spremenjen.`, 'moj-urnik', actorId);
+  notify(changeAudience(), 'schedule_change', `Bolniška v urniku: ${personName(r.personId)}, ${periodLabel(r.from, r.to)}.${detail}`, SICK_LINK, actorId);
+  const openCount = rows.filter((x) => x.status === 'open').length;
+  return ok(openCount ? `Bolniška je potrjena. Odprtih izmen za zapolnitev: ${openCount}.` : 'Bolniška je potrjena in vpisana v urnik.', r.id);
+}
+
+export function rejectSick(actorId: string, id: string, reason: string): Result {
+  if (!isAdminId(actorId)) return err('Bolniško lahko zavrne samo admin.');
+  const r = db.get('sickReports', id);
+  if (!r || r.status !== 'reported') return err('Prijava ne čaka na odločitev.');
+  if (!reason.trim()) return err('Za zavrnitev vpiši razlog.');
+  db.upsert('sickReports', { ...r, status: 'rejected', decidedBy: actorId, decidedAt: nowIso(), decisionNote: reason.trim() });
+  log(actorId, 'sick.rejected', `${personName(r.personId)}: bolniška ${periodLabel(r.from, r.to)}`);
+  notify([r.personId], 'sick_rejected', `Prijava bolniške ${periodLabel(r.from, r.to)} je zavrnjena. Razlog: ${reason.trim()}`, SICK_LINK, actorId);
+  return ok('Prijava je zavrnjena.');
+}
+
+/** The reporter withdraws a report the admin has not decided yet. */
+export function withdrawSick(actorId: string, id: string): Result {
+  const r = db.get('sickReports', id);
+  if (!r || r.status !== 'reported' || (r.reportedBy !== actorId && r.personId !== actorId)) return err('Prijave ni mogoče umakniti.');
+  db.remove('sickReports', id);
+  log(actorId, 'sick.withdrawn', `${personName(r.personId)}: bolniška ${periodLabel(r.from, r.to)}`);
+  notify(staff('superadmin'), 'sick_withdrawn', `Prijava bolniške je umaknjena: ${personName(r.personId)}, ${periodLabel(r.from, r.to)}.`, SICK_LINK, actorId);
+  return ok('Prijava je umaknjena.');
 }
 
 export function candidatesFor(o: Pick<OpenShift, 'date' | 'code' | 'fromPersonId'>): ReplacementCandidate[] {
@@ -281,7 +377,7 @@ export function sendOffers(actorId: string, openId: string, personIds: string[])
   if (!fresh.length) return err('Izberi vsaj eno osebo, ki ponudbe še ni dobila.');
   db.upsert('openShifts', { ...o, offeredTo: [...o.offeredTo, ...fresh] });
   log(actorId, 'replacement.offered', `${shift(o.date, o.code)}: ponudba poslana ${fresh.length} osebam (${fresh.map(personName).join(', ')})`);
-  notify(fresh, 'replacement_offer', `Nujna zamenjava: lahko prevzameš ${shift(o.date, o.code)}? Prvi, ki sprejme, dobi izmeno.`, 'odsotnosti');
+  notify(fresh, 'replacement_offer', `Nujna zamenjava: lahko prevzameš ${shift(o.date, o.code)}? Prvi, ki sprejme, dobi izmeno.`, SICK_LINK);
   return ok(`Ponudba je poslana: ${fresh.length}. Prvi, ki sprejme, dobi izmeno.`);
 }
 
@@ -302,8 +398,8 @@ export function acceptOffer(actorId: string, openId: string): Result {
   db.upsert('openShifts', { ...o, status: 'filled', filledBy: actorId, filledAt: nowIso() });
   const why = o.reason === 'sick' ? 'BS' : 'odsotnost';
   log(actorId, SCHEDULE_CHANGE, `Zamenjava: ${formatDate(o.date)} ${o.code}: ${personName(actorId)} (namesto: ${personName(o.fromPersonId)}, ${why})`);
-  notify(o.offeredTo, 'replacement_filled', `Izmena ${shift(o.date, o.code)} je že zapolnjena. Hvala za pripravljenost.`, 'odsotnosti', actorId);
-  notify([o.fromPersonId, ...changeAudience()], 'schedule_change', `Zamenjava: ${shift(o.date, o.code)} prevzame ${personName(actorId)} (namesto: ${personName(o.fromPersonId)}).`, 'odsotnosti', actorId);
+  notify(o.offeredTo, 'replacement_filled', `Izmena ${shift(o.date, o.code)} je že zapolnjena. Hvala za pripravljenost.`, SICK_LINK, actorId);
+  notify([o.fromPersonId, ...changeAudience()], 'schedule_change', `Zamenjava: ${shift(o.date, o.code)} prevzame ${personName(actorId)} (namesto: ${personName(o.fromPersonId)}).`, SICK_LINK, actorId);
   return ok(`Izmena ${shift(o.date, o.code)} je tvoja in vpisana v urnik.`);
 }
 
@@ -324,7 +420,7 @@ export function assignOpenShift(actorId: string, openId: string, personId: strin
   writePublishedChange([], [{ id: newId('as'), versionId: currentPublishedId(o.versionId), personId, date: o.date, code: o.code, post: o.post, source: 'swap' }]);
   db.upsert('openShifts', { ...o, status: 'filled', filledBy: personId, filledAt: nowIso() });
   log(actorId, SCHEDULE_CHANGE, `Zamenjava: ${formatDate(o.date)} ${o.code}: ${personName(personId)} (namesto: ${personName(o.fromPersonId)}; vpisal(a) ${personName(actorId)})`);
-  notify([personId, o.fromPersonId, ...changeAudience()], 'schedule_change', `Zamenjava: ${shift(o.date, o.code)} prevzame ${personName(personId)}.`, 'odsotnosti', actorId);
+  notify([personId, o.fromPersonId, ...changeAudience()], 'schedule_change', `Zamenjava: ${shift(o.date, o.code)} prevzame ${personName(personId)}.`, SICK_LINK, actorId);
   return ok('Izmena je dodeljena in vpisana v urnik.');
 }
 

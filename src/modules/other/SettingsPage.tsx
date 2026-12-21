@@ -378,9 +378,10 @@ function RestRules() {
     ['Po nočni ni dnevne', 'Dan po nočni izmeni (BN, PAN, N, MK) oseba ne sme imeti dnevne izmene. Nočna za nočno in odsotnost sta dovoljeni.', true],
     ['Ena izmena na dan', 'Oseba ne more imeti dveh vpisov isti dan, tudi ne v različnih enotah ali izmene na dan odsotnosti.', true],
     ['BN: točno 2 na noč', 'Pokritost nočne na EzB; nastavljivo v zavihku Pokritost.', true],
-    ['Samostojnost', 'Nesamostojen zdravnik (specializant) ne sme ostati brez samostojnega v isti skupini izmen tisti dan. Menjava, ki zmanjša število samostojnih, gre v odobritev adminu.', false],
+    ['Samostojnost', 'Nesamostojen zdravnik (specializant) ne sme ostati brez samostojnega v isti skupini izmen tisti dan. Menjava, ki zmanjša število samostojnih, je za admina označena z opozorilom.', false],
     ['Enota', 'Oseba lahko prevzame samo izmeno v enoti, v katero je razporejena.', false],
-    ['Menjave 1:1', 'Enakovredna menjava brez kršitev in brez spremembe pokritosti je odobrena samodejno; obveščen je admin, predstojnik ne.', true],
+    ['Potrditev menjav', 'Vsako menjavo, prevzem in prevzem z borze potrdi admin, tudi ko sta oba sprejela; urnik se spremeni šele po potrditvi. Kršitve in vpliv na pokritost vidi admin ob potrditvi (sme potrditi tudi z opozorilom). Predstojnik o menjavah ni obveščen.', true],
+    ['Bolniška', 'Nenapovedana bolniška gre takoj adminu; urnik osebe se spremeni (BS) šele po potrditvi admina, ki hkrati določi zamenjavo.', true],
     ['Odsotnost v urniku', 'Koda odsotnosti se vpiše na delovne dni in na dni z razpisano izmeno; vsak tak dan šteje 12 ur kot v Excelu.', false],
   ];
   return (

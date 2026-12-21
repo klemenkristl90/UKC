@@ -5,12 +5,13 @@ Temelj za priklop aplikacije na strežnik. Aplikacija zaenkrat še teče na `loc
 ## Datoteke
 - `migrations/0001_schema.sql` – tabele, omejitve, indeksi, funkcije `app.current_person_id()`, `app.has_role()`, `app.is_superadmin()`, `app.editor_of()`.
 - `migrations/0002_rls.sql` – RLS (`enable` + `force`) na vseh tabelah, pogledi, funkcije `claim_account()`, `register_self()`, `audit_log()`.
+- `migrations/0003_sick_reports.sql` – tabela `sick_reports` (prijave nenapovedane bolniške; bereta samo oseba in superadmin) z RLS.
 - `seed/seed.sql` – anonimizirani demo podatki, **generiran**: `npx tsx scripts/build-seed-sql.ts` (test preveri, da ni zastarel).
 - `tests/rls.test.ts` – testi pravil na PGlite (`npm test`).
 
 ## Postopek
 1. Na supabase.com ustvari projekt, **regija EU** (npr. Frankfurt).
-2. Migracije: `supabase link --project-ref <ref>` in `supabase db push`, ali po vrsti prilepi `0001` in `0002` v SQL editor.
+2. Migracije: `supabase link --project-ref <ref>` in `supabase db push`, ali po vrsti prilepi `0001`, `0002` in `0003` v SQL editor.
 3. Seed (samo demo, ne za produkcijo): prilepi `seed/seed.sql` v SQL editor (teče kot `postgres`, ki obide RLS).
 4. Spremenljivke okolja aplikacije: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Ključ `service_role` se **nikoli** ne da v aplikacijo ali repozitorij.
 
