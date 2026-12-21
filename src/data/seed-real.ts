@@ -13,7 +13,7 @@ const data = real as unknown as { persons: RawPerson[]; months: Record<string, R
 type State = { [K in TableName]: Tables[K][] };
 
 /** Dragana Stojnić prepares the schedule ("Urnik pripravila") = superadmin; Jasmina (Mina) Golc is the employee view. */
-export const REAL_ADMIN_ID = 'stojnic_dragana';
+export const REAL_ADMIN_ID = 'dragana_stojnic';
 export const REAL_EMPLOYEE_ID = 'golc_jasmina';
 export const REAL_MONTHS = Object.keys(data.months).sort();
 export const REAL_VERSION_ID = (month: string) => `ver_EZB_${month}_1`;

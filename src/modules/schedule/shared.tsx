@@ -1,6 +1,6 @@
 // Small pieces shared by the grids of the schedule module.
 import { useEffect, useRef } from 'react';
-import type { ShiftType } from '@/domain/types';
+import type { Person, PersonCategory, ShiftType } from '@/domain/types';
 
 export function cellClass(t: ShiftType | undefined): string {
   if (!t) return '';
@@ -93,6 +93,29 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
         </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** The schedule is never shown whole: always one group of people (default = the viewer's own type). */
+export type PersonGroup = 'specialist' | 'specializant' | 'guest';
+export const PERSON_GROUPS: { id: PersonGroup; label: string; cats: PersonCategory[] }[] = [
+  { id: 'specialist', label: 'Specialisti', cats: ['specialist'] },
+  { id: 'specializant', label: 'Specializanti in pripravniki', cats: ['specializant', 'sekundarij', 'pripravnik'] },
+  { id: 'guest', label: 'Gostujoči', cats: ['rotating_specializant', 'guest'] },
+];
+export const groupOfCategory = (c: PersonCategory | undefined): PersonGroup =>
+  PERSON_GROUPS.find((g) => c && g.cats.includes(c))?.id ?? 'specialist';
+export const inGroup = (p: Pick<Person, 'category'>, g: PersonGroup) => !!PERSON_GROUPS.find((x) => x.id === g)?.cats.includes(p.category);
+
+export function GroupFilter({ value, onChange, counts }: { value: PersonGroup; onChange: (g: PersonGroup) => void; counts?: Partial<Record<PersonGroup, number>> }) {
+  return (
+    <div className="seg" role="group" aria-label="Filter oseb">
+      {PERSON_GROUPS.map((g) => (
+        <button key={g.id} type="button" className={g.id === value ? 'active' : ''} aria-pressed={g.id === value} onClick={() => onChange(g.id)}>
+          {g.label}{counts?.[g.id] !== undefined ? ` (${counts[g.id]})` : ''}
+        </button>
+      ))}
     </div>
   );
 }

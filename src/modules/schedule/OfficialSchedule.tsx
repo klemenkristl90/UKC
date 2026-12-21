@@ -7,7 +7,7 @@ import { dayOf, formatDate, formatMonth, isWeekend, monthDates, weekday, WEEKDAY
 import { sortedPosts } from '@/domain/posts';
 import { BOARDS, boardPersons, latestPublished, type Board, type BoardId } from '@/domain/schedule';
 import type { Assignment, Person, ShiftType, WorkPost } from '@/domain/types';
-import { cellClass } from './shared';
+import { cellClass, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today as getToday } from './today';
 
 const UNIT_LABEL: Record<BoardId, string> = { EZB: 'EzB in POD', EZP: 'EzP in MK', PRIP: 'Pripravniki' };
@@ -40,6 +40,8 @@ export function OfficialSchedule() {
   const [monthPick, setMonth] = useState<string | null>(null);
   const month = monthPick && months.includes(monthPick) ? monthPick : months.includes(today.slice(0, 7)) ? today.slice(0, 7) : months[months.length - 1] ?? today.slice(0, 7);
   const [day, setDay] = useState<string | null>(null);
+  const [groupPick, setGroupPick] = useState<PersonGroup | null>(null);
+  const group = groupPick ?? groupOfCategory(person?.category);
   useEffect(() => setDay(null), [month, boardId]);
 
   const version = latestPublished(versions, month, board.unit);
@@ -83,7 +85,7 @@ export function OfficialSchedule() {
             {version.publishedAt && <span className="note">objavljeno {formatDate(version.publishedAt.slice(0, 10))}</span>}
           </div>
           {board.layout === 'people'
-            ? <PeopleTable board={board} persons={persons} assignments={assignments} days={days} tmap={tmap} me={me} today={today} day={day} onDay={setDay} />
+            ? <PeopleTable board={board} persons={persons} group={group} setGroup={setGroupPick} assignments={assignments} days={days} tmap={tmap} me={me} today={today} day={day} onDay={setDay} />
             : <PostsTable board={board} posts={sortedPosts(allPosts, board.unit)} assignments={assignments} days={days} names={names} me={me} today={today} day={day} onDay={setDay} />}
           <DayList board={board} day={day} assignments={assignments} tmap={tmap} names={names} posts={allPosts} hol={hol} onClose={() => setDay(null)} />
           <Legend assignments={assignments} types={types} layout={board.layout} />
@@ -103,14 +105,18 @@ function DayHead({ d, today, day, onDay }: { d: DayInfo; today: string; day: str
   );
 }
 
-function PeopleTable({ board, persons, assignments, days, tmap, me, today, day, onDay }: {
+function PeopleTable({ board, persons, group, setGroup, assignments, days, tmap, me, today, day, onDay }: {
+  group: PersonGroup; setGroup: (g: PersonGroup) => void;
   board: Board; persons: Person[]; assignments: Assignment[]; days: DayInfo[]; tmap: Map<string, ShiftType>;
   me: string | undefined; today: string; day: string | null; onDay: (d: string | null) => void;
 }) {
   const byCell = useMemo(() => new Map(assignments.map((a) => [`${a.personId}|${a.date}`, a])), [assignments]);
-  const rows = useMemo(() => boardPersons(persons, board, assignments.map((a) => a.personId)), [persons, board, assignments]);
+  const used = useMemo(() => new Set(assignments.map((a) => a.personId)), [assignments]);
+  const rows = useMemo(() => boardPersons(persons, board, assignments.map((a) => a.personId)).filter((p) => used.has(p.id) && inGroup(p, group)), [persons, board, assignments, used, group]);
   const sections = GROUPS.map(([label, cats]) => ({ label, rows: rows.filter((p) => cats.includes(p.category)).sort((a, b) => a.displayName.localeCompare(b.displayName, 'sl')) })).filter((s) => s.rows.length);
   return (
+    <>
+    <GroupFilter value={group} onChange={setGroup} />
     <div className="grid-wrap off-wrap" tabIndex={0} role="region" aria-label={`Urnik ${UNIT_LABEL[board.id]}, vodoravno drsenje`}>
       <table className="grid off-grid">
         <thead>
@@ -137,6 +143,7 @@ function PeopleTable({ board, persons, assignments, days, tmap, me, today, day, 
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

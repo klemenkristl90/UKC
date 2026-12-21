@@ -12,9 +12,22 @@ def norm(n): return re.sub(r'\s+',' ',str(n).strip()).casefold()
 def slug(n):
     t=norm(n).translate(str.maketrans('čšžćđ','cszcd'))
     return re.sub(r'[^a-z0-9]+','_',t).strip('_')
+TITLES={'dr','doc','prof','asist','izr','red','mag','(s)','s','dr.','prof.'}
+ALIAS={'trneska':'treneska'}
+def toks(n):
+    t=[x for x in re.sub(r'\s+',' ',str(n).replace(',',' ').strip()).split(' ') if x and not x.endswith('.') and x.lower() not in TITLES]
+    return [ALIAS.get(x.lower().translate(str.maketrans('čšžćđ','cszcd')),x.lower().translate(str.maketrans('čšžćđ','cszcd'))) for x in t]
 def swap(n):
-    p=[t for t in re.sub(r'\s+',' ',str(n).replace(',',' ').strip()).split(' ') if t and not t.lower().endswith('.')]
+    p=[t for t in re.sub(r'\s+',' ',str(n).replace(',',' ').strip()).split(' ') if t and not t.lower().endswith('.') and t.lower()!='(s)']
     return ' '.join(p[1:]+p[:1]) if len(p)>1 else p[0]
+ids=[]  # list of token frozensets seen so far, merged when one is a subset of another with >=2 shared tokens
+def canon(n):
+    t=frozenset(toks(n))
+    for e in ids:
+        if t==e[0] or (len(t&e[0])>=2 and (t<=e[0] or e[0]<=t)):
+            if len(t)>len(e[0]): e[0]=t; e[1]='_'.join(sorted(t))
+            return e[1]
+    ids.append([t,'_'.join(sorted(t))]); return ids[-1][1]
 persons={}; months={}; dropped=collections.Counter()
 for ym,f in FILES.items():
     wb=openpyxl.load_workbook(f,data_only=True); months[ym]={}
@@ -27,7 +40,7 @@ for ym,f in FILES.items():
                 break
             n=str(v).strip()
             if n.upper().startswith(('ŠTEV','LEGEND','PREDSTOJNIK')): break
-            k=slug(n); cells={}
+            k=canon(n); cells={}
             for d in range(1,32):
                 c=ws.cell(r,2+d).value
                 if c is None: continue

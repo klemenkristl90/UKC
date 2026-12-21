@@ -733,3 +733,8 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
   table.off-grid th.name{min-width:96px;max-width:96px;padding:0 4px}
   .off-wrap{max-height:62vh}
 }
+
+/* Person-group filter of the schedule grids */
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.seg button{padding:6px 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer}
+.seg button.active{background:var(--brand);border-color:var(--brand);color:#fff}

@@ -18,7 +18,7 @@ import { JointView } from './JointView';
 import { PeopleGrid } from './PeopleGrid';
 import { PersonPanel } from './PersonPanel';
 import { PostsGrid } from './PostsGrid';
-import { Dialog } from './shared';
+import { Dialog, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today } from './today';
 import { isRostered } from '@/domain/persons';
 import { canSeeBalance } from '@/domain/permissions';
@@ -114,6 +114,21 @@ export function SchedulePage() {
     const have = new Set(rowPersons.map((p) => p.id));
     return persons.filter((p) => isRostered(p) && !have.has(p.id) && p.category !== 'pripravnik');
   }, [persons, rowPersons]);
+
+  const [groupPick, setGroupPick] = useState<PersonGroup | null>(null);
+  const group = groupPick ?? groupOfCategory(person?.category);
+  // Never the whole schedule: one group of people; people with no entries in this version are not shown (unless added by hand).
+  const shownPersons = useMemo(() => {
+    const used = new Set(assignments.map((a) => a.personId));
+    const manual = new Set(extra[key] ?? []);
+    return rowPersons.filter((p) => inGroup(p, group) && (used.has(p.id) || manual.has(p.id)));
+  }, [rowPersons, assignments, extra, key, group]);
+  const groupCounts = useMemo(() => {
+    const used = new Set(assignments.map((a) => a.personId));
+    const c: Partial<Record<PersonGroup, number>> = {};
+    for (const g of ['specialist', 'specializant', 'guest'] as PersonGroup[]) c[g] = rowPersons.filter((p) => inGroup(p, g) && used.has(p.id)).length;
+    return c;
+  }, [rowPersons, assignments]);
 
   const postPersons = useMemo(() => {
     const used = new Set(assignments.map((a) => a.personId));
@@ -253,7 +268,7 @@ export function SchedulePage() {
           {canEdit && <button type="button" className="pri" onClick={() => setDialog('new')}>Nov osnutek</button>}
         </div>
       )}
-      {gridProps && board!.layout === 'people' && <PeopleGrid {...gridProps} persons={rowPersons} showWishes={showWishes} />}
+      {gridProps && board!.layout === 'people' && <><GroupFilter value={group} onChange={setGroupPick} counts={groupCounts} /><PeopleGrid {...gridProps} persons={shownPersons} showWishes={showWishes} /></>}
       {gridProps && board!.layout === 'posts' && <PostsGrid {...gridProps} persons={postPersons} />}
 
       {panel && (
