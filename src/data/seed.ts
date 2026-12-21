@@ -1,5 +1,6 @@
 // Anonymised demo data. Never put real names or e-mails here.
 import raw from './seed-uc-2027-01.json';
+import rawDec from './seed-uc-2026-12.json';
 import type { Assignment, Person, Tables, TableName, UserAccount } from '@/domain/types';
 import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
 import { DEFAULT_COVERAGE_RULES } from '@/domain/coverage';
@@ -9,6 +10,10 @@ import { moduleSeeds } from '@/modules';
 
 interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
 const seed = raw as unknown as { mesec: string; osebe: RawPerson[] };
+// December 2026: the published schedule of the month before, anonymised from the real sheet (persons are matched to January ids).
+const dec = rawDec as unknown as { mesec: string; novi: Omit<RawPerson, 'izmene'>[]; osebe: { id: string; izmene: Record<string, string> }[] };
+export const DEC_MONTH = dec.mesec; // '2026-12'
+export const DEC_VERSION_ID = 'ver_EZB_2026-12_1';
 
 export const SEED_MONTH = seed.mesec; // '2027-01'
 export const SEED_VERSION_ID = 'ver_EZB_2027-01_1';
@@ -40,6 +45,15 @@ function baseSeed(): State {
       employmentPct: pct, units: ['EZB', 'EZP', 'POD'], independent: o.vloga === 'specialist', active: true,
     };
   });
+  for (const o of dec.novi) {
+    const [first, ...rest] = o.ime.split(' ');
+    const guest = o.vloga === 'guest';
+    persons.push({
+      id: o.id, firstName: first, lastName: rest.join(' '), displayName: o.ime, email: `${o.id.toLowerCase()}@demo.invalid`,
+      category: guest ? 'rotating_specializant' : o.vloga === 'specialist' ? 'specialist' : 'specializant',
+      employmentPct: guest ? 100 : o.zaposlitev_pct, units: ['EZB'], independent: o.vloga === 'specialist', active: true,
+    });
+  }
   const accounts: UserAccount[] = persons.map((p) => ({
     id: `acc_${p.id}`, personId: p.id, email: p.email, status: 'active',
     roles: p.id === ADMIN_PERSON_ID ? ['superadmin', 'employee'] : ['employee'],
@@ -49,6 +63,13 @@ function baseSeed(): State {
     Object.entries(o.izmene).map(([day, code]) => ({
       id: `as_${o.id}_${day}`, versionId: SEED_VERSION_ID, personId: o.id,
       date: iso(year, month, Number(day)), code: normalizeCode(code), source: 'import' as const,
+    })),
+  );
+  const [decYear, decMonth] = DEC_MONTH.split('-').map(Number);
+  const decAssignments: Assignment[] = dec.osebe.flatMap((o) =>
+    Object.entries(o.izmene).map(([day, code]) => ({
+      id: `as_${o.id}_dec${day}`, versionId: DEC_VERSION_ID, personId: o.id,
+      date: iso(decYear, decMonth, Number(day)), code: normalizeCode(code), source: 'import' as const,
     })),
   );
   return {
@@ -66,6 +87,7 @@ function baseSeed(): State {
     // Several years ahead: without them a later month would count holidays as working days (obligation too high).
     holidays: [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date })),
     periods: [
+      { id: '2026-12', month: '2026-12', wishDeadline: '2026-11-15', status: 'published' },
       { id: '2027-01', month: '2027-01', wishDeadline: '2026-12-15', status: 'published' },
       { id: '2027-02', month: '2027-02', wishDeadline: '2027-01-15', status: 'collecting' },
     ],
@@ -73,10 +95,13 @@ function baseSeed(): State {
     standingWishes: [],
     wishSubmissions: [],
     versions: [{
+      id: DEC_VERSION_ID, month: DEC_MONTH, unit: 'EZB', status: 'published', number: 1,
+      createdBy: ADMIN_PERSON_ID, createdAt: '2026-11-20T10:00:00Z', publishedAt: '2026-11-25T10:00:00Z',
+    }, {
       id: SEED_VERSION_ID, month: SEED_MONTH, unit: 'EZB', status: 'published', number: 1,
       createdBy: ADMIN_PERSON_ID, createdAt: '2026-12-20T10:00:00Z', publishedAt: '2026-12-22T10:00:00Z',
     }],
-    assignments,
+    assignments: [...decAssignments, ...assignments],
     absences: [],
     swaps: [],
     notifications: [],

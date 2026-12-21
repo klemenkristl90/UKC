@@ -169,7 +169,7 @@ describe('wishes and submissions', () => {
 describe('schedule versions and assignments', () => {
   it('everyone signed in sees the published schedule', async () => {
     await as('b', async () => {
-      expect(await count(`select 1 from versions where status = 'published'`)).toBe(3);
+      expect(await count(`select 1 from versions where status = 'published'`)).toBe(4);
       expect(await count(`select 1 from assignments where version_id = 'ver_EZB_2027-01_1'`)).toBeGreaterThan(300);
     });
   });
@@ -183,7 +183,7 @@ describe('schedule versions and assignments', () => {
     expect(await count(`select 1 from assignments where id = 't_as_ezb'`)).toBe(0);
   }));
   it('admin sees everything', () => as('admin', async () => {
-    expect(await count('select 1 from versions')).toBe(7);
+    expect(await count('select 1 from versions')).toBe(8);
     expect(await count(`select 1 from assignments where id like 't_as_%'`)).toBe(3);
   }));
   it('EZP editor sees and writes EZP drafts, not EZB ones', () => as('editor', async () => {

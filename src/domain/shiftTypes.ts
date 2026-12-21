@@ -33,6 +33,7 @@ export const DEFAULT_SHIFT_TYPES: ShiftType[] = [
   { code: 'SI', name: 'Strokovno izobraževanje', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SI', color: abs },
   { code: 'KU', name: 'Koriščenje ur', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'KU', color: abs },
   { code: 'BS', name: 'Bolniški stalež', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'BS', color: abs },
+  { code: 'SV', name: 'SV (odsotnost, pomen ni potrjen)', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SV', color: abs, assumption: true },
   { code: 'PT', name: 'PT (posebna odsotnost)', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'PT', color: abs, assumption: true },
   { code: 'ŠD', name: 'Študijski dopust', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'ŠD', color: abs, assumption: true },
 ];
