@@ -50,3 +50,15 @@ describe('coverage', () => {
     expect(c.BN[1].ok).toBe(false);
   });
 });
+
+import { checkRules } from './rules';
+describe('rules', () => {
+  it('finds a day shift after a night and double booking', () => {
+    const v = checkRules([
+      { personId: 'p', date: '2027-01-05', code: 'BN1' }, { personId: 'p', date: '2027-01-06', code: 'BD1' },
+      { personId: 'p', date: '2027-01-10', code: 'BD1' }, { personId: 'p', date: '2027-01-10', code: 'PA1D' },
+      { personId: 'q', date: '2027-01-05', code: 'BN1' }, { personId: 'q', date: '2027-01-06', code: 'LD' },
+    ], DEFAULT_SHIFT_TYPES);
+    expect(v.map((x) => x.rule)).toEqual(['rest_after_night', 'double_booking']);
+  });
+});

@@ -5,6 +5,7 @@ import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
 import { DEFAULT_COVERAGE_RULES } from '@/domain/coverage';
 import { slovenianHolidays } from '@/domain/holidays';
 import { iso } from '@/domain/dates';
+import { moduleSeeds } from '@/modules';
 
 interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
 const seed = raw as unknown as { mesec: string; osebe: RawPerson[] };
@@ -13,7 +14,20 @@ export const SEED_MONTH = seed.mesec; // '2027-01'
 export const SEED_VERSION_ID = 'ver_EZB_2027-01_1';
 export const ADMIN_PERSON_ID = 'SPEC01';
 
-export function buildSeed(): { [K in TableName]: Tables[K][] } {
+type State = { [K in TableName]: Tables[K][] };
+
+/** Base seed plus the rows each module adds (src/modules/<m>/index.tsx -> seed()). */
+export function buildSeed(): State {
+  const base = baseSeed();
+  for (const extra of moduleSeeds()) {
+    for (const k of Object.keys(extra) as TableName[]) {
+      (base[k] as unknown[]) = [...base[k], ...(extra[k] as unknown[])];
+    }
+  }
+  return base;
+}
+
+function baseSeed(): State {
   const [year, month] = SEED_MONTH.split('-').map(Number);
   const persons: Person[] = seed.osebe.map((o) => {
     // The source sheet has junk in the percent column for some rows (0–6): treat as 100 %.
