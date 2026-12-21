@@ -377,3 +377,38 @@ button.sch-cal-day{cursor:pointer}
   .sch-units{width:100%}.sch-units button{flex:1 1 auto}
 }
 @media(max-height:620px){table.sch-grid tfoot th,table.sch-grid tfoot td{position:static}table.sch-grid tfoot th.name{position:sticky;left:0;bottom:auto}}
+/* exports */
+.exports-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--ink);margin:14px 0 12px}
+.exports-tabs button{border-bottom:0;margin-bottom:-2px}
+.exports-tabs button.active{background:var(--ink);color:var(--bg)}
+.exports-controls{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:end;margin:10px 0}
+.exports-pick{margin-bottom:18px}
+.exports-field{display:grid;gap:2px}
+.exports-field label{font-size:13px;font-weight:700}
+.exports-check{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;cursor:pointer}
+.exports-check input{min-height:0;width:22px;height:22px;padding:0;accent-color:var(--red)}
+.exports-status{min-height:1.5em;margin:6px 0;font-weight:600}
+.exports-status.ok{color:var(--ok)}
+.exports-status.warn{border-left:4px solid var(--red);padding:6px 10px;background:var(--no)}
+.exports-preview{background:var(--soft);border:2px solid var(--ink);padding:14px;max-height:80vh;overflow:auto;display:grid;gap:14px;justify-items:center}
+.exports-sheet{width:min(100%,620px)}
+.exports-sheet.wide{width:100%;min-width:900px;max-width:1500px}
+.exports-page{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35);font-family:"DejaVu Sans",Verdana,"Segoe UI",sans-serif}
+.exports-xl-wrap{overflow:auto;border:2px solid var(--ink);max-height:70vh;background:#fff}
+table.exports-xl{border-collapse:collapse;table-layout:fixed;font:12px/1.2 Arial,sans-serif;color:#111;background:#fff}
+table.exports-xl td,table.exports-xl th{border:1px solid #cfcfcf;padding:2px 3px;height:22px;white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis}
+table.exports-xl th{background:#ececec;color:#555;font-weight:400;position:sticky;top:0;z-index:1}
+table.exports-xl tbody th{left:0;z-index:2}
+table.exports-xl thead th:first-child{left:0;z-index:3}
+table.exports-xl td.l{text-align:left}
+table.exports-xl td.b{font-weight:700}
+table.exports-xl td.f{border-bottom:1px dotted #111}
+.exports-sub{border-left:4px solid var(--ink);padding:2px 12px;margin:14px 0}
+.exports-sub p{margin:4px 0}
+.exports-url{display:block;padding:8px 10px;border:2px dashed var(--line);color:var(--mute);overflow-wrap:anywhere;font-size:14px}
+.exports-events{overflow:auto;max-height:50vh;border:2px solid var(--ink)}
+.exports-events table.plain th{position:sticky;top:0;background:var(--bg)}
+.exports-events table.plain td,.exports-events table.plain th{white-space:nowrap;padding:6px 10px}
+.exports-raw{width:100%;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto}
+.exports .panel h3{margin-top:6px}
+@media(max-width:700px){.exports-controls>button,.exports-field,.exports-field select{width:100%}}
