@@ -66,7 +66,11 @@ export function HeaderUser() {
   const switcher = (
     <select
       id="auth-switch" className="small auth-switch" aria-label="Demo: preklopi osebo" title="Demo: preklopi osebo"
-      value={person?.id ?? ''} onChange={(e) => { if (e.target.value) signInAs(e.target.value); }}
+      value={person?.id ?? ''} onChange={(e) => {
+        if (!e.target.value) return;
+        signInAs(e.target.value);
+        if (['#prijava', '#registracija'].includes(window.location.hash)) navigate('urnik');
+      }}
     >
       {!person && <option value="">Demo: preklopi osebo</option>}
       {active.map(({ a, p }) => {

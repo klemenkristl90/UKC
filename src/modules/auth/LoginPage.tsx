@@ -50,7 +50,9 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
     if (account.status === 'invited') acceptInvitation(account);
     signInAs(account.personId);
     // Inside AuthGate the content appears by itself; on the sign-in route go to the profile.
+    // After a sign-out the hash is still #prijava (or #registracija): go to the start page, not to "already signed in".
     if (!embedded) navigate('profil');
+    else if (['#prijava', '#registracija'].includes(window.location.hash)) navigate('urnik');
   };
 
   const back = <button type="button" onClick={() => setStep({ kind: 'form' })}>Nazaj</button>;
