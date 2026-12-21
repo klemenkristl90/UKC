@@ -227,18 +227,20 @@ export function parsePeopleImport(text: string, existingEmails: string[] = []): 
 
 /** Built-in avatars: a colour from the app palette and a short symbol. Drawn in code (src/ui/Avatar.tsx), no image files. */
 export const AVATAR_PRESETS: { id: string; label: string; bg: string; fg: string; symbol: string }[] = [
-  { id: 'kri', label: 'Križ', bg: '#00599c', fg: '#ffffff', symbol: '+' },
-  { id: 'srce', label: 'Srce', bg: '#b80f2f', fg: '#ffffff', symbol: '♥' },
-  { id: 'luna', label: 'Luna', bg: '#22303f', fg: '#fff1bf', symbol: '☾' },
-  { id: 'sonce', label: 'Sonce', bg: '#fff1bf', fg: '#6b4a00', symbol: '☀' },
-  { id: 'zvezda', label: 'Zvezda', bg: '#1b3352', fg: '#dde8fb', symbol: '★' },
-  { id: 'list', label: 'List', bg: '#0b7a3b', fg: '#ffffff', symbol: '❦' },
-  { id: 'val', label: 'Val', bg: '#d4f0ee', fg: '#0b4f52', symbol: '≈' },
-  { id: 'gora', label: 'Gora', bg: '#566475', fg: '#ffffff', symbol: '▲' },
-  { id: 'kvadrat', label: 'Kvadrat', bg: '#dde8fb', fg: '#00599c', symbol: '■' },
-  { id: 'krog', label: 'Krog', bg: '#003b68', fg: '#ffffff', symbol: '●' },
-  { id: 'utrip', label: 'Utrip', bg: '#fdecef', fg: '#b80f2f', symbol: '∿' },
-  { id: 'kamen', label: 'Kamen', bg: '#eef2f6', fg: '#16212d', symbol: '◆' },
+  { id: 'kri', label: 'Zdravniški križ', bg: '#00599c', fg: '#ffffff', symbol: '✚' },
+  { id: 'steto', label: 'Stetoskop', bg: '#dde8fb', fg: '#00599c', symbol: '🩺' },
+  { id: 'resilec', label: 'Reševalno vozilo', bg: '#fdecef', fg: '#b80f2f', symbol: '🚑' },
+  { id: 'srce', label: 'Srce', bg: '#b80f2f', fg: '#ffffff', symbol: '🫀' },
+  { id: 'pljuca', label: 'Pljuča', bg: '#fde3e8', fg: '#b80f2f', symbol: '🫁' },
+  { id: 'mozgani', label: 'Možgani', bg: '#eadcf7', fg: '#4a2c7a', symbol: '🧠' },
+  { id: 'kosti', label: 'Kost', bg: '#eef2f6', fg: '#16212d', symbol: '🦴' },
+  { id: 'brizga', label: 'Injekcija', bg: '#d4f0ee', fg: '#0b4f52', symbol: '💉' },
+  { id: 'tableta', label: 'Zdravilo', bg: '#fff1bf', fg: '#6b4a00', symbol: '💊' },
+  { id: 'dnk', label: 'DNK', bg: '#0b7a3b', fg: '#ffffff', symbol: '🧬' },
+  { id: 'mikroskop', label: 'Mikroskop', bg: '#22303f', fg: '#dde8fb', symbol: '🔬' },
+  { id: 'obliz', label: 'Obliž', bg: '#fbe3c4', fg: '#7a4a00', symbol: '🩹' },
+  { id: 'rentgen', label: 'Rentgen', bg: '#1b3352', fg: '#dde8fb', symbol: '🩻' },
+  { id: 'termometer', label: 'Termometer', bg: '#d8f0f7', fg: '#0b4f52', symbol: '🌡' },
 ];
 export const avatarPreset = (id: string) => AVATAR_PRESETS.find((p) => p.id === id);
 

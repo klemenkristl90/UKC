@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
-import { CATEGORIES, CATEGORY_LABELS, PREFERRED_CONTACT_LABELS } from '@/domain/accounts';
+import { CATEGORIES, CATEGORY_LABELS } from '@/domain/accounts';
 import { canSeeContact } from '@/domain/permissions';
 import { isRostered } from '@/domain/persons';
 import type { Person, PersonCategory } from '@/domain/types';
@@ -41,7 +41,6 @@ function Card({ p, units, seeContact, viewerIsAdmin, me }: { p: Person; units: s
           <div className="dir-contact">
             {p.phone ? <ContactLine kind="tel" value={p.phone} /> : <div className="note">Telefon ni vpisan.</div>}
             <ContactLine kind="mailto" value={p.email} />
-            {p.preferredContact && <div className="note">Najraje: {PREFERRED_CONTACT_LABELS[p.preferredContact].toLowerCase()}</div>}
             {hiddenForOthers && <div className="note dir-hidden">{me ? 'Drugi tega ne vidijo.' : viewerIsAdmin ? 'Skrito drugim zaposlenim, vidiš kot admin.' : ''}</div>}
           </div>
         ) : <div className="dir-contact note">Kontakt ni deljen.</div>}

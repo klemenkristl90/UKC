@@ -738,3 +738,5 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .seg button{padding:6px 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer}
 .seg button.active{background:var(--brand);border-color:var(--brand);color:#fff}
+
+.status-chip{display:inline-flex;gap:6px;align-items:center;margin:4px 0;padding:2px 10px;border-radius:999px;background:var(--brand-soft,#dde8fb);color:var(--brand,#00599c);font-size:.85rem;font-weight:600}

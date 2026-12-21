@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
 import {
-  AVATAR_PRESETS, CATEGORY_LABELS, isRotatingCategory, isValidPhone, PREFERRED_CONTACT_LABELS, ROLE_LABELS, validatePerson, type FieldErrors,
+  AVATAR_PRESETS, CATEGORY_LABELS, isRotatingCategory, isValidPhone, ROLE_LABELS, validatePerson, type FieldErrors,
 } from '@/domain/accounts';
 import { formatDate } from '@/domain/dates';
 import {
@@ -97,6 +97,7 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
         <Avatar person={person} size={72} label="Trenutna slika profila" />
         <div>
           <b>{person.displayName}</b>
+          <div><span className="status-chip"><span aria-hidden="true">{STATUS_ICON[person.category]}</span> {CATEGORY_LABELS[person.category]}</span></div>
           <div className="note">{current?.kind === 'upload' ? 'Naložena slika' : current?.kind === 'preset' ? 'Izbrana vgrajena slika' : 'Začetnici imena (brez slike)'}</div>
         </div>
       </div>
@@ -122,6 +123,8 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
   );
 }
 
+const STATUS_ICON: Record<Person['category'], string> = { specialist: '🩺', specializant: '🎓', rotating_specializant: '🔄', sekundarij: '🎓', pripravnik: '📋', guest: '🤝' };
+
 function ContactForm({ person, takenEmails, onSaved }: { person: Person; takenEmails: string[]; onSaved: (t: string) => void }) {
   const initial = () => ({
     firstName: person.firstName, lastName: person.lastName, email: person.email, phone: person.phone ?? '',
@@ -137,12 +140,11 @@ function ContactForm({ person, takenEmails, onSaved }: { person: Person; takenEm
       { ...form, category: person.category, employmentPct: person.employmentPct }, takenEmails, { ignoreEmail: person.email },
     );
     if (form.phone.trim() && !isValidPhone(form.phone)) errs.phone = 'Telefonska številka ni veljavna.';
-    if (form.title.trim().length > 80) errs.title = 'Naziv je predolg (največ 80 znakov).';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     saveOwnProfile({
       ...person, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email, phone: form.phone.trim() || undefined,
-      title: form.title.trim() || undefined, preferredContact: form.preferredContact || undefined,
+      
       shareContact: form.shareContact ? undefined : false,
     });
     onSaved('Osebni podatki so shranjeni.');
@@ -158,9 +160,6 @@ function ContactForm({ person, takenEmails, onSaved }: { person: Person; takenEm
           {(p) => <input {...p} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} autoComplete="family-name" />}
         </Field>
       </div>
-      <Field label="Naziv ali funkcija (neobvezno)" error={errors.title} hint="Na primer: specialist urgentne medicine, specializant.">
-        {(p) => <input {...p} value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
-      </Field>
       <div className="auth-grid2">
         <Field label="E-naslov" error={errors.email} hint="Na ta naslov dobiš povezavo za prijavo in obvestila.">
           {(p) => <input {...p} type="email" inputMode="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />}
@@ -169,14 +168,6 @@ function ContactForm({ person, takenEmails, onSaved }: { person: Person; takenEm
           {(p) => <input {...p} type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="tel" />}
         </Field>
       </div>
-      <Field label="Najraje me kontaktirajte (neobvezno)">
-        {(p) => (
-          <select {...p} value={form.preferredContact} onChange={(e) => setForm({ ...form, preferredContact: e.target.value as typeof form.preferredContact })}>
-            <option value="">brez želje</option>
-            {Object.entries(PREFERRED_CONTACT_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        )}
-      </Field>
       <label className="auth-check auth-check-line pf-share">
         <input type="checkbox" checked={form.shareContact} onChange={(e) => setForm({ ...form, shareContact: e.target.checked })} />
         <span><b>Pokaži telefon in e-naslov drugim zaposlenim</b></span>
@@ -253,7 +244,7 @@ function NotificationForm({ person, onSaved }: { person: Person; onSaved: (t: st
   return (
     <form className="auth-section" onSubmit={submit} aria-labelledby="auth-notif-h">
       <h3 id="auth-notif-h">Obvestila</h3>
-      <p className="note">Izberi, o čem in kako te obveščamo.</p>
+      <p className="note">Izberi, kako te obveščamo. Pri vsakem dogodku mora biti izbran vsaj en način, lahko tudi oba.</p>
       <table className="plain auth-notif">
         <thead>
           <tr>
@@ -268,7 +259,7 @@ function NotificationForm({ person, onSaved }: { person: Person; onSaved: (t: st
               {NOTIFICATION_CHANNELS.map((c) => (
                 <td key={c.id}>
                   <label className="auth-tick">
-                    <input type="checkbox" checked={channelEnabled(prefs, ev.id, c.id)} onChange={(e) => toggle(ev.id, c.id, e.target.checked)} aria-label={`${ev.label}: ${c.label}`} />
+                    <input type="checkbox" checked={channelEnabled(prefs, ev.id, c.id)} disabled={channelEnabled(prefs, ev.id, c.id) && NOTIFICATION_CHANNELS.filter((x) => channelEnabled(prefs, ev.id, x.id)).length === 1} title={channelEnabled(prefs, ev.id, c.id) && NOTIFICATION_CHANNELS.filter((x) => channelEnabled(prefs, ev.id, x.id)).length === 1 ? 'Vsaj en način obveščanja mora ostati izbran.' : undefined} onChange={(e) => toggle(ev.id, c.id, e.target.checked)} aria-label={`${ev.label}: ${c.label}`} />
                   </label>
                 </td>
               ))}
@@ -276,24 +267,6 @@ function NotificationForm({ person, onSaved }: { person: Person; onSaved: (t: st
           ))}
         </tbody>
       </table>
-      <label className="auth-check auth-check-line">
-        <input type="checkbox" checked={prefs.smsUrgent} onChange={(e) => change({ ...prefs, smsUrgent: e.target.checked })} />
-        <span>SMS za nujne zamenjave (potrebna je telefonska številka)</span>
-      </label>
-      <label className="auth-check auth-check-line">
-        <input type="checkbox" checked={prefs.quietEnabled} onChange={(e) => change({ ...prefs, quietEnabled: e.target.checked })} />
-        <span>Tihe ure: brez obvestil, razen nujnih</span>
-      </label>
-      {prefs.quietEnabled && (
-        <div className="auth-grid2 auth-quiet">
-          <Field label="Tihe ure od">
-            {(p) => <input {...p} type="time" value={prefs.quietFrom} onChange={(e) => change({ ...prefs, quietFrom: e.target.value || '22:00' })} />}
-          </Field>
-          <Field label="Tihe ure do">
-            {(p) => <input {...p} type="time" value={prefs.quietTo} onChange={(e) => change({ ...prefs, quietTo: e.target.value || '07:00' })} />}
-          </Field>
-        </div>
-      )}
       <div className="row"><button className="pri" type="submit" disabled={!dirty}>Shrani obvestila</button></div>
       <DemoNote>Nastavitve se shranijo; pošiljanje obvestil v demo različici ni povezano.</DemoNote>
     </form>
