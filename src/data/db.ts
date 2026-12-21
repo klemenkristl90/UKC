@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import type { TableName, Tables } from '@/domain/types';
 import { buildSeed } from './seed';
+import { nowIso } from '@/domain/clock';
 
 type State = { [K in TableName]: Tables[K][] };
 
@@ -65,5 +66,5 @@ export function useTable<K extends TableName>(table: K): Tables[K][] {
 
 /** Append an audit entry (who changed what). */
 export function audit(actorId: string, action: string, detail: string) {
-  db.upsert('audit', { id: newId('aud'), at: new Date().toISOString(), actorId, action, detail });
+  db.upsert('audit', { id: newId('aud'), at: nowIso(), actorId, action, detail });
 }

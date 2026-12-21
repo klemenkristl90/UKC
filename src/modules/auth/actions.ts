@@ -3,12 +3,13 @@ import { audit, db, newId } from '@/data/db';
 import {
   buildPerson, CATEGORY_LABELS, defaultRole, normalizeEmail, ROLE_LABELS, type ImportRow, type PersonInput,
 } from '@/domain/accounts';
+import { nowIso } from '@/domain/clock';
 import { normalizeRoles } from '@/domain/permissions';
 import type { Person, PersonCategory, Role, UnitId, UserAccount } from '@/domain/types';
 
 type NewPerson = PersonInput & { category: PersonCategory };
 
-const now = () => new Date().toISOString();
+const now = nowIso;
 const nameOf = (personId: string) => db.get('persons', personId)?.displayName ?? personId;
 const rolesText = (roles: Role[], editorOf: UnitId[]) =>
   (roles.map((r) => ROLE_LABELS[r]).join(', ') || 'brez vlog') + (editorOf.length ? ` (enote: ${editorOf.join(', ')})` : '');
@@ -23,6 +24,15 @@ export function registerSelf(input: NewPerson): UserAccount {
   db.upsert('persons', person);
   db.upsert('accounts', account);
   audit(person.id, 'user.registered', `${person.displayName} (${CATEGORY_LABELS[person.category]}, ${person.employmentPct} %) čaka na odobritev`);
+  // Tell the admins in the bell; until now a new registration was only visible on the Users page.
+  const admins = db.list('accounts').filter((a) => a.status === 'active' && a.roles.includes('superadmin')).map((a) => a.personId);
+  if (admins.length) {
+    const createdAt = now();
+    db.upsert('notifications', ...admins.map((personId) => ({
+      id: newId('ntf'), personId, kind: 'user_registered', read: false, createdAt, link: 'uporabniki',
+      text: `Nova registracija čaka na odobritev: ${person.displayName} (${CATEGORY_LABELS[person.category]}).`,
+    })));
+  }
   return account;
 }
 

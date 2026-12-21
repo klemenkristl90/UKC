@@ -1,19 +1,8 @@
 // What "the published schedule" means for this module. Pure functions (tested in other.test.ts next to this file).
 import type { Assignment, ISODate, ScheduleVersion } from '@/domain/types';
 
-/**
- * Demo clock. The demo data is January 2027, so "today" is fixed to a day inside that month;
- * otherwise every seeded shift would be in the future or in the past depending on when the demo is opened.
- * Production: replace the body with the real date in Europe/Ljubljana.
- */
-export const DEMO_TODAY: ISODate = '2027-01-08';
-export function today(): ISODate {
-  return DEMO_TODAY;
-}
-/** Timestamp for new rows: demo date with the real time of day, so new entries sort after the seeded ones. */
-export function nowIso(): string {
-  return `${today()}T${new Date().toISOString().slice(11)}`;
-}
+// The module's clock is the app clock (src/domain/clock.ts).
+export { DEMO_TODAY, nowIso, today } from '@/domain/clock';
 
 /** The published version of each (month, unit): status 'published' with the highest number. */
 export function latestPublished(versions: ScheduleVersion[]): ScheduleVersion[] {
