@@ -1,8 +1,8 @@
 // Admin dashboard: who submitted wishes, reminders, lock/unlock, open requests, per-day summary.
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
-import { useTable } from '@/data/db';
-import { dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
+import { audit, db, useTable } from '@/data/db';
+import { addMonths, dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
 import { isHoliday } from '@/domain/holidays';
 import type { Person, YearMonth } from '@/domain/types';
 import { collectState, daySummary, daysUntil, submittedShare, wishInfo, type DaySummary } from '@/domain/wishes';
@@ -52,7 +52,19 @@ export function BoardPage() {
   const share = submittedShare(ids, month, submissions);
   const statusOf = (p: Person) => findSubmission(submissions, p.id, month);
   const missing = persons.filter((p) => statusOf(p)?.status !== 'submitted');
-  const reminders = (id: string) => notifications.filter((n) => n.personId === id && n.kind === KIND_REMINDER && n.text.startsWith(reminderPrefix(month))).length;
+  const reminderList = (id: string) => notifications.filter((n) => n.personId === id && n.kind === KIND_REMINDER && n.text.startsWith(reminderPrefix(month)));
+  const reminders = (id: string) => reminderList(id).length;
+  /** When the last reminder for this person and month was sent (ISO), or null. */
+  const lastReminder = (id: string) => reminderList(id).map((n) => n.createdAt).sort().pop() ?? null;
+  const allReminders = notifications.filter((n) => n.kind === KIND_REMINDER && n.text.startsWith(reminderPrefix(month)));
+  const lastAll = allReminders.map((n) => n.createdAt).sort().pop() ?? null;
+  const lastAllCount = lastAll ? allReminders.filter((n) => n.createdAt.slice(0, 16) === lastAll.slice(0, 16)).length : 0;
+  const openable = Array.from({ length: 12 }, (_, i) => addMonths(today().slice(0, 7), i)).filter((m) => !periods.some((p) => p.month === m));
+  const openMonth = (m: YearMonth) => {
+    db.upsert('periods', { id: m, month: m, wishDeadline: `${addMonths(m, -1)}-15`, status: 'collecting' });
+    audit(me!.id, 'settings.period.create', `Odprto zbiranje želja za ${formatMonth(m)} (rok 15. prejšnjega meseca)`);
+    setPicked(m); setFlash(`Mesec ${formatMonth(m)} je odprt za zbiranje želja. Rok lahko spremeniš v Nastavitve, Obdobja in roki.`);
+  };
   const wishCount = (id: string) => wishes.filter((w) => w.personId === id && w.date.startsWith(month)).length;
   const openSwaps = swaps.filter((s) => s.status === 'waiting_counterpart' || s.status === 'waiting_admin').length;
   const openAbsences = sickReports.filter((a) => a.status === 'reported').length;
@@ -76,6 +88,15 @@ export function BoardPage() {
       <div className="row wi-head">
         <h2>Nadzorna plošča</h2>
         <MonthSelect month={month} onChange={(m) => { setPicked(m); setFlash(''); }} />
+        {openable.length > 0 && (
+          <label className="wi-inline">
+            <span className="note">Odpri mesec</span>
+            <select value="" aria-label="Odpri zbiranje želja za nov mesec" onChange={(e) => { if (e.target.value) openMonth(e.target.value); }}>
+              <option value="">＋ izberi mesec …</option>
+              {openable.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+            </select>
+          </label>
+        )}
       </div>
 
       <div className="wi-tiles">
@@ -112,10 +133,11 @@ export function BoardPage() {
         )}
         <button type="button" className="pri" disabled={!canRemind || missing.length === 0} onClick={() => {
           remind(me.id, missing, period!);
-          setFlash(`Opomnik poslan ${missing.length} osebam, ki še niso oddale.`);
+          setFlash(`Opomnik poslan ${missing.length} osebam, ki še niso oddale, ${formatDateTime(new Date().toISOString())}.`);
         }}>Opomni vse, ki niso oddali ({missing.length})</button>
         {flash && <span className="ok" role="status">{flash}</span>}
       </div>
+      <p className="note" role="status">{lastAll ? `Zadnji opomnik za ${formatMonth(month)}: ${formatDateTime(lastAll)} (${lastAllCount} ${lastAllCount === 1 ? 'oseba' : 'oseb'}).` : `Opomnik za ${formatMonth(month)} še ni bil poslan.`}</p>
 
       {changeRequests.length > 0 && (
         <div className="wi-banner wi-banner-col">
@@ -146,7 +168,7 @@ export function BoardPage() {
             {rows.length === 0 ? <p className="note">Ni zadetkov.</p> : (
               <div className="wi-tablewrap">
                 <table className="plain wi-table">
-                  <thead><tr><th>Oseba</th><th>Stanje</th><th className="wi-num">Želje</th><th className="wi-num">Opomniki</th><th><span className="wi-vh">Dejanja</span></th></tr></thead>
+                  <thead><tr><th>Oseba</th><th>Stanje</th><th className="wi-num">Želje</th><th className="wi-num">Opomniki (zadnji)</th><th><span className="wi-vh">Dejanja</span></th></tr></thead>
                   <tbody>
                     {rows.map((p) => {
                       const s = statusOf(p);
@@ -160,11 +182,11 @@ export function BoardPage() {
                             {done && s?.submittedAt && <span className="note"> {formatDateTime(s.submittedAt)}</span>}
                           </td>
                           <td className="wi-num">{wishCount(p.id)}</td>
-                          <td className="wi-num">{n || '–'}</td>
+                          <td className="wi-num">{n ? <>{n}<br /><span className="note">{formatDateTime(lastReminder(p.id)!)}</span></> : '–'}</td>
                           <td className="wi-rowact">
                             <button type="button" className="small" onClick={() => setOpenId(p.id)} aria-label={`Odpri oddajo: ${p.displayName}`}>Odpri</button>
                             {!done && <button type="button" className="small" disabled={!canRemind} aria-label={`Opomni: ${p.displayName}`}
-                              onClick={() => { remind(me.id, [p], period!); setFlash(`Opomnik poslan: ${p.displayName}.`); }}>Opomni</button>}
+                              onClick={() => { remind(me.id, [p], period!); setFlash(`Opomnik poslan: ${p.displayName}, ${formatDateTime(new Date().toISOString())}.`); }}>Opomni</button>}
                           </td>
                         </tr>
                       );

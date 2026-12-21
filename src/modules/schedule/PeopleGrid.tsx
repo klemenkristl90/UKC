@@ -2,7 +2,7 @@
 import { Avatar } from '@/ui/Avatar';
 import { useSession } from '@/auth/session';
 import { canSeeBalance } from '@/domain/permissions';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
@@ -24,6 +24,9 @@ const GROUPS: [string, Person['category'][]][] = [
   ['Pripravniki', ['pripravnik']],
 ];
 const GRID_ID = 'schp';
+const MARK: Record<string, string> = { X: 'X', XD: 'XD', XN: 'XN', F: 'F', LD: 'LD', SI: 'SI', BS: 'BS', EXT: 'EXT', WD: '+D', WN: '+N', MENTOR: 'M' };
+/** Short text for an empty cell with wishes, so leave, sick leave and "cannot" read without colour. */
+const wishMark = (list: DayWish[]) => [...new Set(list.map((w) => MARK[w.type] ?? w.type))].slice(0, 2).join(' ');
 const SUMS = ['Izmene', 'Ure', 'Obveza', 'Saldo', 'Nočne', 'Vikendi', 'Prazniki'];
 
 interface DayInfo { date: string; we: boolean; hol: string | null }
@@ -48,12 +51,17 @@ interface RowProps {
   onName: (id: string) => void;
   /** Hours, obligation and balance of this row visible (owner or superadmin). */
   seeBalance: boolean;
+  /** Whole-month cells for the sums (the grid may show only one week). */
+  statCells: Cells;
+  editable: boolean;
+  dnd: { start: (r: number, c: number) => void; drop: (r: number, c: number, copy: boolean) => void };
+  onClearRow: (id: string) => void;
 }
 
 const Row = memo(function Row(p: RowProps) {
   const stats = useMemo(
-    () => personMonthStats(p.person, p.month, p.cells.filter((a): a is Assignment => !!a), p.types, p.holidays),
-    [p.person, p.month, p.cells, p.types, p.holidays],
+    () => personMonthStats(p.person, p.month, p.statCells.filter((a): a is Assignment => !!a), p.types, p.holidays),
+    [p.person, p.month, p.statCells, p.types, p.holidays],
   );
   return (
     <tr role="row">
@@ -62,6 +70,7 @@ const Row = memo(function Row(p: RowProps) {
           <Avatar person={p.person} size={20} /> {p.person.displayName}
         </button>
         {p.person.employmentPct !== 100 && <span className="note"> {p.person.employmentPct} %</span>}
+        {p.editable && p.statCells.some(Boolean) && <button type="button" className="sch-rowclear" onClick={() => p.onClearRow(p.person.id)} title="Izprazni vso vrstico te osebe (razveljavljivo)" aria-label={`Izprazni vrstico: ${p.person.displayName}`}>✕</button>}
       </th>
       {p.days.map((d, c) => {
         const a = p.cells[c];
@@ -87,7 +96,10 @@ const Row = memo(function Row(p: RowProps) {
         if (flags) tip.push(...flags);
         return (
           <td key={d.date} id={`${GRID_ID}-${p.r}-${c}`} role="gridcell" data-r={p.r} data-c={c} className={cls}
-            aria-selected={selected || undefined} title={tip.length ? tip.join('\n') : undefined}>
+            aria-selected={selected || undefined} title={tip.length ? tip.join('\n') : undefined}
+            draggable={p.editable && !!a && !a.locked && !(active && p.buf !== null)} onDragStart={(e) => { e.dataTransfer.setData('text/plain', `${p.r},${c}`); e.dataTransfer.effectAllowed = 'copyMove'; p.dnd.start(p.r, c); }}
+            onDragOver={p.editable ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = e.ctrlKey || e.altKey ? 'copy' : 'move'; } : undefined}
+            onDrop={p.editable ? (e) => { e.preventDefault(); p.dnd.drop(p.r, c, e.ctrlKey || e.altKey || e.metaKey); } : undefined}>
             {active && p.buf !== null ? (
               <>
                 <span className="sch-buf">{p.buf}</span>
@@ -95,7 +107,7 @@ const Row = memo(function Row(p: RowProps) {
                   <span className="sch-hints" aria-hidden="true">{p.hints.map((h, i) => <span key={h} className={i === 0 ? 'first' : ''}>{h}</span>)}</span>
                 )}
               </>
-            ) : a?.code ?? ''}
+            ) : a?.code ?? (wl && wl.length ? <span className="sch-wl" aria-hidden="true">{wishMark(wl)}</span> : '')}
           </td>
         );
       })}
@@ -129,6 +141,8 @@ export interface PeopleGridProps {
   onPerson: (id: string) => void;
   notify: (message: string, tone?: 'err' | 'info') => void;
   focus: { rowId: string; colId: string; n: number } | null;
+  /** All dates of the month for the sums when `dates` is only one week. */
+  monthDates?: string[];
 }
 
 export function PeopleGrid(props: PeopleGridProps) {
@@ -168,6 +182,42 @@ export function PeopleGrid(props: PeopleGridProps) {
     }
     return m;
   }, [rows, assignments, dates, colOf]), (cells) => cells.map((a) => (a ? `${a.code}${a.locked ? '!' : ''}` : '')).join(','));
+
+  const statDates = props.monthDates ?? dates;
+  const statCellsByPerson = useStableMap(useMemo(() => {
+    const idx = new Map(statDates.map((d, i) => [d, i]));
+    const m = new Map<string, Cells>(rows.map((p) => [p.id, new Array<Assignment | undefined>(statDates.length).fill(undefined)]));
+    for (const a of assignments) {
+      const c = idx.get(a.date);
+      const row = m.get(a.personId);
+      if (row && c !== undefined) row[c] = a;
+    }
+    return m;
+  }, [rows, assignments, statDates]), (cells) => cells.map((a) => (a ? `${a.code}${a.locked ? '!' : ''}` : '')).join(','));
+
+  // Drag and drop: move a shift to another cell (the target's shift goes back to the source = swap); Ctrl/Alt copies instead.
+  const dragFrom = useRef<{ r: number; c: number } | null>(null);
+  const dnd = useMemo(() => ({
+    start: (r: number, c: number) => { dragFrom.current = { r, c }; },
+    drop: (r: number, c: number, copy: boolean) => {
+      const from = dragFrom.current; dragFrom.current = null;
+      if (!from || (from.r === r && from.c === c)) return;
+      const src = cellsByPerson.get(rows[from.r].id)?.[from.c], dst = cellsByPerson.get(rows[r].id)?.[c];
+      if (!src) return;
+      props.onEdit([
+        { rowId: rows[r].id, colId: dates[c], value: src.code },
+        { rowId: rows[from.r].id, colId: dates[from.c], value: copy ? src.code : dst?.code ?? null },
+      ]);
+      props.notify(copy ? `Kopirano: ${src.code}, ${rows[r].displayName}, ${formatDate(dates[c])}.` : dst ? `Zamenjano: ${src.code} ⇄ ${dst.code}.` : `Premaknjeno: ${src.code} → ${rows[r].displayName}, ${formatDate(dates[c])}.`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [rows, dates, cellsByPerson, props.onEdit, props.notify]);
+  const clearRow = (id: string) => {
+    const mine = assignments.filter((a) => a.personId === id);
+    props.onEdit(mine.map((a) => ({ rowId: id, colId: a.date, value: null })));
+    props.notify(`Izpraznjena vrstica: ${nameOfAll(id)} (${mine.length} vpisov). Razveljavi z Ctrl + Z.`);
+  };
+  const nameOfAll = (id: string) => rows.find((p) => p.id === id)?.displayName ?? id;
 
   const wishMaps = useMemo(() => {
     const m = new Map<string, Map<string, DayWish[]>>();
@@ -325,7 +375,7 @@ export function PeopleGrid(props: PeopleGridProps) {
                     holidays={holidays} wishes={wishMaps.get(p.id)} flags={flagsByPerson.get(p.id)}
                     selFrom={inSel ? b!.c0 : -1} selTo={inSel ? b!.c1 : -1} act={isAct ? sel!.c : -1}
                     buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson}
-                    seeBalance={canSeeBalance(isAdmin, me?.id, p.id)} />
+                    seeBalance={canSeeBalance(isAdmin, me?.id, p.id)} statCells={statCellsByPerson.get(p.id)!} editable={editable} dnd={dnd} onClearRow={clearRow} />
                 );
               }),
             ])}
@@ -366,10 +416,11 @@ export function PeopleGrid(props: PeopleGridProps) {
               <li><i className="sch-w-away" /> dopust, izobraževanje, zunanja obveznost</li>
               <li><i className="sch-viol" /> vpis proti želji (črtkano: zaželeno)</li>
             </>}
+            <li><i className="sch-w-away" /> črke v praznih celicah: X ne more, XD/XN ne dan/noč, F prosto, LD dopust, SI izobraževanje, BS bolniška, EXT zunanja obveznost, +D/+N želi dan/noč</li>
             <li><i className="sch-bad" /> kršitev trdega pravila ali konflikt z drugo enoto</li>
             <li><i className="sch-lock c-day" /> zaklenjena celica</li>
           </ul>
-          {editable && <p className="note">Tipke: puščice, Shift + puščice za obseg, koda + Enter ali Tab, Delete, Ctrl/Cmd + C, V, Z in Shift + Z. Koda ob izbranem obsegu zapolni cel obseg.</p>}
+          {editable && <p className="note">Povleci izmeno v drugo celico za zamenjavo (ob držanju Ctrl ali Alt se kopira). Tipke: puščice, Shift + puščice za obseg, koda + Enter ali Tab, Delete, Ctrl/Cmd + C, V, Z in Shift + Z. Koda ob izbranem obsegu zapolni cel obseg.</p>}
           <p className="note">Vrstice PA1D, PA2D, PAN in POD štejejo vpise iz obeh urnikov (ta različica in zadnja objavljena različica druge enote); enak vpis v obeh šteje enkrat.</p>
         </div>
       </div>

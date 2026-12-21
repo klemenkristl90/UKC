@@ -795,3 +795,14 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
 .auth-or::before,.auth-or::after{content:'';flex:1;border-top:1px solid var(--line)}
 .auth-remember{display:flex;align-items:center;gap:10px;min-height:40px}
 .auth-remember input{width:20px;height:20px}
+/* schedule editor: tools, week view, clear row, wish marks, drag and drop */
+.sch-tools{margin:8px 0}
+.sch-past{margin:0 0 8px;padding:8px 12px;border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:var(--r)}
+.sch-toolrow{gap:8px;align-items:center;flex-wrap:wrap}
+.sch-weeknav{gap:8px;align-items:center}
+.sch-rowclear{margin-left:6px;padding:0 6px;min-height:22px;font-size:11px;line-height:1;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--mute);cursor:pointer;opacity:0}
+tr:hover .sch-rowclear,.sch-rowclear:focus-visible{opacity:1}
+.sch-rowclear:hover{color:var(--red-text);border-color:var(--red)}
+.sch-wl{font-size:10px;font-weight:700;color:var(--mute);letter-spacing:.02em}
+td[draggable=true]{cursor:grab}
+td[draggable=true]:active{cursor:grabbing}

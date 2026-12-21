@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
+import { proposeSchedule, type Proposal } from '@/domain/autoSchedule';
+import { wishesForPerson } from '@/domain/scheduleWishes';
 import { addDays, addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import { checkRules } from '@/domain/rules';
 import {
@@ -23,9 +25,11 @@ import { today } from './today';
 import { isRostered } from '@/domain/persons';
 import { canSeeBalance } from '@/domain/permissions';
 
+/** "v1 (prvotni, objavljen)": the first version is the initial schedule, later ones are changes to compare against it. */
+const verLabel = (v: ScheduleVersion) => `v${v.number}${v.number === 1 ? ' (prvotni)' : ''}, ${STATUS[v.status]}`;
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
-type DialogKind = null | 'new' | 'publish' | 'compare' | 'delete';
+type DialogKind = null | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names';
 interface Toast { text: string; tone: 'err' | 'info'; n: number }
 
 export function SchedulePage() {
@@ -39,6 +43,10 @@ export function SchedulePage() {
   const posts = useTable('posts');
   const types = useTable('shiftTypes');
   const periods = useTable('periods');
+  const wishesT = useTable('wishes');
+  const standingT = useTable('standingWishes');
+  const rulesT = useTable('coverageRules');
+  const holidaysT = useTable('holidays');
 
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [view, setView] = useState<View>('EZB');
@@ -48,6 +56,10 @@ export function SchedulePage() {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [week, setWeek] = useState<number | null>(null);
+  const [pastAck, setPastAck] = useState<Record<string, boolean>>({});
+  const pending = useRef<(() => void) | null>(null);
+  const [proposal, setProposal] = useState<(Proposal & { who: string[] }) | null>(null);
   const [focus, setFocus] = useState<{ rowId: string; colId: string; n: number } | null>(null);
   const stacksRef = useRef(stacks);
   stacksRef.current = stacks;
@@ -64,6 +76,19 @@ export function SchedulePage() {
   const canEditFn = useCallback((b: Board) => canEditBoard(account, b), [account]);
   const dates = useMemo(() => monthDates(month), [month]);
   const key = `${view}|${month}`;
+  // Weeks (Monday to Sunday) of the month, for the week view.
+  const weeks = useMemo(() => {
+    const out: string[][] = [];
+    for (const d of dates) {
+      const wd = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
+      if (wd === 0 || !out.length) out.push([]);
+      out[out.length - 1].push(d);
+    }
+    return out;
+  }, [dates]);
+  const weekIdx = week === null ? null : Math.min(week, weeks.length - 1);
+  const viewDates = weekIdx === null ? dates : weeks[weekIdx];
+  const isPast = month < today().slice(0, 7);
 
   const months = useMemo(() => {
     const set = new Set<string>([...periods.map((p) => p.month), ...versions.map((v) => v.month), month]);
@@ -150,7 +175,13 @@ export function SchedulePage() {
     return next;
   };
 
-  const onEdit = (edits: CellEdit[]) => {
+  /** Past months stay editable, but the first change asks for a confirmation: it changes closed statistics. */
+  const guarded = (fn: () => void) => {
+    if (isPast && !pastAck[key]) { pending.current = fn; setDialog('past'); return; }
+    fn();
+  };
+  const onEdit = (edits: CellEdit[]) => guarded(() => doEdit(edits));
+  const doEdit = (edits: CellEdit[]) => {
     if (!board) return;
     const v = target();
     if (!v) return;
@@ -161,7 +192,8 @@ export function SchedulePage() {
     }
     if (skippedLocked) notify(`${skippedLocked === 1 ? 'Zaklenjena celica ni bila spremenjena' : `Zaklenjenih celic (${skippedLocked}) nisem spreminjal`}. Najprej jo odkleni.`, 'err');
   };
-  const onLock = (cells: { rowId: string; colId: string }[]) => {
+  const onLock = (cells: { rowId: string; colId: string }[]) => guarded(() => doLock(cells));
+  const doLock = (cells: { rowId: string; colId: string }[]) => {
     if (!board) return;
     const v = target();
     if (!v) return;
@@ -187,13 +219,54 @@ export function SchedulePage() {
   };
 
   const nameOf = useMemo(() => new Map(persons.map((p) => [p.id, p.displayName])), [persons]);
+  const clearAll = () => {
+    if (!board) return;
+    const edits: CellEdit[] = assignments.map((a) => (board.layout === 'posts' ? { rowId: a.date, colId: a.post ?? '', value: null } : { rowId: a.personId, colId: a.date, value: null }));
+    setDialog(null);
+    onEdit(edits);
+    notify(`Urnik je izpraznjen (${edits.length} vpisov). Razveljavi z Ctrl + Z.`);
+  };
+  // Candidates of the proposal: rostered specialists and residents of this unit, not guests.
+  const candidates = useMemo(() => {
+    const fit = persons.filter((p) => isRostered(p) && board && p.units.some((u) => board.units.includes(u)) && (p.category === 'specialist' || p.category === 'specializant'));
+    // Prefer the people who worked on this board last month (the active rota); everyone fitting when there is nothing to go by.
+    const prev = board ? latestPublished(versions, addMonths(month, -1), board.unit) : undefined;
+    const active = prev ? new Set(all.filter((a) => a.versionId === prev.id).map((a) => a.personId)) : new Set<string>();
+    const rota = fit.filter((p) => active.has(p.id));
+    return rota.length >= 6 ? rota : fit;
+  }, [persons, board, versions, all, month]);
+  const makeProposal = () => {
+    if (!board || board.layout !== 'people') return;
+    const wishes = new Map(candidates.map((p) => [p.id, wishesForPerson(p.id, dates, wishesT, standingT, { notes: false })]));
+    const existing = [...assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code })), ...others.filter((o) => o.date.startsWith(month)).map((o) => ({ personId: o.personId, date: o.date, code: o.code }))];
+    const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
+    setProposal({ ...res, who: [...new Set(res.edits.map((e) => e.rowId))] });
+    setDialog('auto');
+  };
+  const applyProposal = () => {
+    if (!proposal || !board) return;
+    const who = proposal.who;
+    setDialog(null);
+    onEdit(proposal.edits.map((e) => ({ rowId: e.rowId, colId: e.colId, value: e.value })));
+    setExtra((x) => ({ ...x, [key]: [...new Set([...(x[key] ?? []), ...who])] }));
+    notify(`Predlog uveljavljen: ${proposal.edits.length} vpisov. Razveljavi z Ctrl + Z.`);
+  };
+  const nameIssues = useMemo(() => {
+    const known = new Set(persons.map((p) => p.id));
+    const orphans = [...new Set(all.filter((a) => !known.has(a.personId)).map((a) => a.personId))];
+    const norm = (n: string) => n.toLowerCase().replace(/\b(doc|asist|prof|dr|mag)\.?\b/g, '').split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ');
+    const by = new Map<string, string[]>();
+    for (const p of persons) by.set(norm(p.displayName), [...(by.get(norm(p.displayName)) ?? []), p.displayName]);
+    const dupes = [...by.values()].filter((v) => v.length > 1);
+    return { orphans, dupes, total: persons.length };
+  }, [persons, all]);
   const valueLabel = useCallback(
     (v: string | null) => (v === null ? 'prazno' : board?.layout === 'posts' ? nameOf.get(v) ?? v : v),
     [board, nameOf],
   );
   const showWishes = canEdit;
   const gridProps = board && version ? {
-    board, month, dates, assignments, others, editable, canUndo: stack.past.length > 0, canRedo: stack.future.length > 0,
+    board, month, dates: board?.layout === 'people' ? viewDates : dates, assignments, others, editable, canUndo: stack.past.length > 0, canRedo: stack.future.length > 0,
     onEdit, onLock, onUndo, onRedo, onPerson: setPanel, notify, focus,
   } : null;
 
@@ -224,7 +297,7 @@ export function SchedulePage() {
               <>
                 <label className="note" htmlFor="sch-version">Različica</label>
                 <select id="sch-version" className="small" value={version?.id ?? ''} onChange={(e) => setPicked((p) => ({ ...p, [key]: e.target.value }))}>
-                  {visible.map((v) => <option key={v.id} value={v.id}>v{v.number}, {STATUS[v.status]}</option>)}
+                  {visible.map((v) => <option key={v.id} value={v.id}>{verLabel(v)}</option>)}
                 </select>
               </>
             )}
@@ -261,6 +334,29 @@ export function SchedulePage() {
         <p className="note">Zaposleni trenutno vidijo objavljeno v{published.number}. Ta različica (v{version.number}) jo zamenja ob objavi.</p>
       )}
 
+      {board && version && (
+        <div className="sch-tools">
+          {isPast && <p className="sch-past" role="note"><b>Mesec je zaključen.</b> Urnik lahko popraviš (npr. menjava), vendar to spremeni statistiko in saldo ur za pretekli mesec; pred prvo spremembo te vprašam za potrditev.</p>}
+          <div className="row sch-toolrow">
+            {board.layout === 'people' && (
+              <div className="seg" role="group" aria-label="Obseg prikaza">
+                <button type="button" className={weekIdx === null ? 'active' : ''} aria-pressed={weekIdx === null} onClick={() => setWeek(null)}>Mesec</button>
+                <button type="button" className={weekIdx !== null ? 'active' : ''} aria-pressed={weekIdx !== null} onClick={() => setWeek(weekIdx ?? Math.max(0, weeks.findIndex((w) => w.includes(today()))))}>Teden</button>
+              </div>
+            )}
+            {weekIdx !== null && (
+              <span className="row sch-weeknav">
+                <button type="button" className="small" onClick={() => setWeek(Math.max(0, weekIdx - 1))} disabled={weekIdx === 0} aria-label="Prejšnji teden">‹</button>
+                <b>{formatDate(weeks[weekIdx][0])} – {formatDate(weeks[weekIdx][weeks[weekIdx].length - 1])}</b>
+                <button type="button" className="small" onClick={() => setWeek(Math.min(weeks.length - 1, weekIdx + 1))} disabled={weekIdx >= weeks.length - 1} aria-label="Naslednji teden">›</button>
+              </span>
+            )}
+            {editable && board.layout === 'people' && <button type="button" className="small" onClick={makeProposal} title="Samodejno zapolni prazne celice glede na pokritost, želje, dopuste in pravila počitka">✨ Predlog po željah</button>}
+            {editable && assignments.length > 0 && <button type="button" className="small" onClick={() => setDialog('clear')}>Izprazni urnik</button>}
+            {canEdit && <button type="button" className="small" onClick={() => setDialog('names')} title="Preveri, ali se imena v urniku ujemajo z osebami v bazi">Preveri imena</button>}
+          </div>
+        </div>
+      )}
       {view === 'ALL' && <JointView month={month} dates={dates} canEdit={canEditFn} onPerson={setPanel} />}
       {board && !version && (
         <div className="placeholder">
@@ -268,7 +364,7 @@ export function SchedulePage() {
           {canEdit && <button type="button" className="pri" onClick={() => setDialog('new')}>Nov osnutek</button>}
         </div>
       )}
-      {gridProps && board!.layout === 'people' && <><GroupFilter value={group} onChange={setGroupPick} counts={groupCounts} /><PeopleGrid {...gridProps} persons={shownPersons} showWishes={showWishes} /></>}
+      {gridProps && board!.layout === 'people' && <><GroupFilter value={group} onChange={setGroupPick} counts={groupCounts} /><PeopleGrid {...gridProps} monthDates={dates} persons={shownPersons} showWishes={showWishes} /></>}
       {gridProps && board!.layout === 'posts' && <PostsGrid {...gridProps} persons={postPersons} />}
 
       {panel && (
@@ -308,6 +404,53 @@ export function SchedulePage() {
         <CompareDialog board={board} versions={visible} current={version} all={all} label={valueLabel} names={nameOf}
           postLabel={(id) => posts.find((p) => p.id === id)?.label ?? id} onClose={() => setDialog(null)}
           onJump={(rowId, colId) => { setDialog(null); setFocus({ rowId, colId, n: Date.now() }); }} />
+      )}
+      {dialog === 'past' && (
+        <Dialog title="Mesec je zaključen" onClose={() => { pending.current = null; setDialog(null); }}>
+          <p><b>{formatMonth(month)}</b> je že mimo. Če urnik spremeniš, se spremenijo tudi statistika, saldo ur in dopusti zaposlenih za ta mesec.</p>
+          <p className="note">Menjave in popravki so dovoljeni (npr. izmena, ki je bila v resnici zamenjana). Objavljena različica ostane nespremenjena, popravek gre v novo podrazličico.</p>
+          <div className="row">
+            <button type="button" className="pri" onClick={() => { const fn = pending.current; pending.current = null; setPastAck((a) => ({ ...a, [key]: true })); setDialog(null); fn?.(); }}>Razumem, uredi</button>
+            <button type="button" onClick={() => { pending.current = null; setDialog(null); }}>Prekliči</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog === 'clear' && board && (
+        <Dialog title="Izprazni urnik" onClose={() => setDialog(null)}>
+          <p>Izpraznim vse vpise ({assignments.length}) v {board.label}, {formatMonth(month)}? Zaklenjene celice ostanejo. Spremembo lahko razveljaviš z Ctrl + Z.</p>
+          <div className="row">
+            <button type="button" className="pri" onClick={clearAll}>Izprazni vse</button>
+            <button type="button" onClick={() => setDialog(null)}>Prekliči</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog === 'auto' && proposal && board && (
+        <Dialog title="Predlog urnika po željah" onClose={() => setDialog(null)} wide>
+          <p>Predlog zapolni samo <b>prazne</b> celice ({proposal.edits.length} vpisov, {proposal.who.length} oseb). Obstoječi vpisi in zaklenjene celice ostanejo. Upoštevani so pokritost, želje "ne morem", dopusti, bolniške, zunanje obveznosti, počitek po nočni, največ 4 izmene zapored in delež obveznosti. Ni umetne inteligence: pravila so fiksna in rezultat je vedno enak.</p>
+          {proposal.gaps.length === 0 ? <p className="ok">Pokritost je izpolnjena za vse dni.</p> : (
+            <>
+              <p className="red"><b>Pokritost ni izpolnjena na {proposal.gaps.length} mestih</b> (premalo razpoložljivih oseb):</p>
+              <ul className="sch-checklist">{proposal.gaps.slice(0, 12).map((g) => <li key={`${g.date}${g.group}`} className="red">{formatDate(g.date)}: {g.group}, manjka {g.missing}</li>)}{proposal.gaps.length > 12 && <li>… in še {proposal.gaps.length - 12}</li>}</ul>
+            </>
+          )}
+          <div className="sch-scroll" style={{ maxHeight: '34vh', overflow: 'auto' }}><table className="plain"><thead><tr><th>Oseba</th><th>Vpisov</th><th>Cilj (obveza)</th></tr></thead>
+            <tbody>{proposal.load.filter((l) => l.entries > 0).sort((a, b) => nameOf.get(a.personId)!.localeCompare(nameOf.get(b.personId)!, 'sl')).map((l) => <tr key={l.personId}><td>{nameOf.get(l.personId)}</td><td>{l.entries}</td><td>{l.target}</td></tr>)}</tbody></table></div>
+          <div className="row">
+            <button type="button" className="pri" onClick={applyProposal} disabled={proposal.edits.length === 0}>Uporabi predlog</button>
+            <button type="button" onClick={() => setDialog(null)}>Prekliči</button>
+          </div>
+        </Dialog>
+      )}
+      {dialog === 'names' && (
+        <Dialog title="Imena v urniku in v bazi" onClose={() => setDialog(null)}>
+          {nameIssues.orphans.length === 0 && nameIssues.dupes.length === 0
+            ? <p className="ok">Vsa imena se ujemajo: vsak vpis v urnikih ima osebo v bazi ({nameIssues.total} oseb), podvojenih imen ni.</p>
+            : <>
+              {nameIssues.orphans.length > 0 && <><p className="red"><b>Vpisi brez osebe v bazi ({nameIssues.orphans.length}):</b></p><ul>{nameIssues.orphans.map((o) => <li key={o}>{o}</li>)}</ul></>}
+              {nameIssues.dupes.length > 0 && <><p className="red"><b>Podobna imena (verjetno ista oseba):</b></p><ul>{nameIssues.dupes.map((d) => <li key={d.join()}>{d.join(' = ')}</li>)}</ul></>}
+            </>}
+          <div className="row"><button type="button" onClick={() => setDialog(null)}>Zapri</button></div>
+        </Dialog>
       )}
       <div className="sch-toast-wrap" role="status" aria-live="polite">
         {toast && <div key={toast.n} className={`sch-toast ${toast.tone}`}>{toast.text}</div>}
@@ -390,7 +533,7 @@ function CompareDialog({ board, versions, current, all, label, names, postLabel,
     () => diffAssignments(all.filter((x) => x.versionId === a), all.filter((x) => x.versionId === b), board.layout),
     [all, a, b, board.layout],
   );
-  const opt = versions.map((v) => <option key={v.id} value={v.id}>v{v.number}, {STATUS[v.status]}</option>);
+  const opt = versions.map((v) => <option key={v.id} value={v.id}>{verLabel(v)}</option>);
   return (
     <Dialog title="Primerjava različic" onClose={onClose} wide>
       <div className="row">

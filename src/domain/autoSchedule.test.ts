@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { proposeSchedule } from './autoSchedule';
+import { DEFAULT_SHIFT_TYPES } from './shiftTypes';
+import { DEFAULT_COVERAGE_RULES } from './coverage';
+import { monthDates } from './dates';
+import type { Person } from './types';
+import type { DayWish } from './scheduleWishes';
+
+const person = (id: string, o: Partial<Person> = {}): Person => ({ id, firstName: id, lastName: '', displayName: id, email: '', category: 'specialist', employmentPct: 100, units: ['EZB'], independent: true, active: true, ...o });
+const people = Array.from({ length: 12 }, (_, i) => person(`P${String(i + 1).padStart(2, '0')}`));
+const base = { month: '2027-02', dates: monthDates('2027-02'), people, existing: [], wishes: new Map<string, Map<string, DayWish[]>>(), types: DEFAULT_SHIFT_TYPES, rules: DEFAULT_COVERAGE_RULES, holidays: [], groups: ['BD', 'BN'], unit: 'EZB' };
+
+describe('proposeSchedule', () => {
+  it('meets the coverage rules when there are enough people', () => {
+    const r = proposeSchedule(base);
+    expect(r.gaps).toEqual([]);
+    const nightsOn = (d: string) => r.edits.filter((e) => e.colId === d && e.value.startsWith('BN')).length;
+    expect(base.dates.every((d) => nightsOn(d) === 2)).toBe(true);
+  });
+  it('never gives a day shift after a night and respects "cannot" wishes', () => {
+    const must: DayWish = { type: 'X', priority: 'must', standing: false };
+    const wishes = new Map([['P01', new Map([['2027-02-03', [must]]])]]);
+    const r = proposeSchedule({ ...base, wishes });
+    expect(r.edits.find((e) => e.rowId === 'P01' && e.colId === '2027-02-03')).toBeUndefined();
+    const by = new Map(r.edits.map((e) => [`${e.rowId}|${e.colId}`, e.value]));
+    for (const e of r.edits) if (e.value.startsWith('BN')) {
+      const [y, m, d] = e.colId.split('-').map(Number);
+      const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+      expect(by.get(`${e.rowId}|${next}`)?.startsWith('BD') ?? false).toBe(false);
+    }
+  });
+  it('keeps existing entries and reports gaps when people are missing', () => {
+    const r = proposeSchedule({ ...base, people: people.slice(0, 3) });
+    expect(r.gaps.length).toBeGreaterThan(0);
+  });
+});

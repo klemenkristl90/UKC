@@ -12,7 +12,6 @@ import { adminDecideSwap, cancelSwap, createSwap, describeSwap, respondSwap, SCH
 import { today } from './published';
 import { CopyText, dayLabel, Empty, Feedback, Field, Segments, timeLabel, usePersonNames, usePublished } from './ui';
 import { isRostered } from '@/domain/persons';
-import { SwapGrid } from './SwapGrid';
 
 const STATUS: Record<SwapRequest['status'], string> = {
   waiting_counterpart: 'čaka nasprotno stran', waiting_admin: 'čaka potrditev admina', approved: 'potrjeno', rejected: 'zavrnjeno', cancelled: 'preklicano',
@@ -44,7 +43,7 @@ export function Outcome({ e }: { e: SwapEvaluation }) {
   return <span className="note red">Ni mogoče: {e.reasons.join('; ')}.</span>;
 }
 
-type View = 'mine' | 'sick' | 'grid' | 'all' | 'log';
+type View = 'mine' | 'sick' | 'all' | 'log';
 
 /** One tab for swaps and sick leave (decision of 21. 12. 2026): both end with the admin changing the schedule. */
 export function SwapsPage() {
@@ -59,7 +58,7 @@ export function SwapsPage() {
   const waitingSwaps = swaps.filter((x) => x.status === 'waiting_admin').length;
   const openSick = sickReports.filter((r) => r.status === 'reported').length;
   const options: [View, string][] = [
-    ['mine', 'Moje menjave'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'], ['grid', 'Urnik za menjave'],
+    ['mine', 'Moje menjave'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'],
     ...(isAdmin ? [['all', waitingSwaps ? `Vse prošnje (${waitingSwaps})` : 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : []),
   ];
   const current = options.some(([v]) => v === view) ? view : 'mine';
@@ -72,7 +71,6 @@ export function SwapsPage() {
       <Offers meId={person.id} />
       {current === 'mine' && <Mine key={person.id} meId={person.id} />}
       {current === 'sick' && <SickPanel key={person.id} meId={person.id} isAdmin={isAdmin} />}
-      {current === 'grid' && <SwapGrid key={person.id} meId={person.id} isAdmin={isAdmin} />}
       {current === 'all' && <AdminList meId={person.id} />}
       {current === 'log' && <ChangeLog />}
     </section>

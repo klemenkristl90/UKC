@@ -202,7 +202,9 @@ export function useGridSelection(ops: GridOps) {
     const s = selRef.current;
     if (e.shiftKey && s) setSel({ ...s, r2: cell.r, c2: cell.c }, false);
     else setSel({ r: cell.r, c: cell.c, r2: cell.r, c2: cell.c }, false);
-    if (e.pointerType === 'mouse') { dragging.current = true; e.preventDefault(); }
+    // A filled editable cell is draggable (move / swap): dragging from it moves the shift; range selection starts on empty cells or with Shift.
+    const movable = (e.target as HTMLElement).closest?.('[data-c]')?.getAttribute('draggable') === 'true';
+    if (e.pointerType === 'mouse' && !movable) { dragging.current = true; e.preventDefault(); }
     wrapRef.current?.focus({ preventScroll: true });
   }, [commit, setBuf, setSel]);
 

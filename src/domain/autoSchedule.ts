@@ -1,0 +1,123 @@
+// Rule-based proposal for the people-grid boards (EzB): fills EMPTY cells to meet the coverage rules, keeping what is
+// already entered, and respects wishes ("cannot", leave, sick leave, external duties), rest after a night, a cap of
+// consecutive shifts and each person's share of the monthly obligation. Deterministic; no AI service involved.
+import type { CoverageRule, Holiday, ISODate, Person, ShiftType } from './types';
+import { ruleFor } from './coverage';
+import { addDays } from './dates';
+import { obligationHours } from './hours';
+import type { DayWish } from './scheduleWishes';
+import { shiftTypeMap } from './shiftTypes';
+
+export interface ProposalInput {
+  month: string;
+  dates: ISODate[];
+  /** People who may be placed (rostered, units fit the board, no guests). */
+  people: Person[];
+  /** Entries that already exist (kept as they are): personId, date, code. */
+  existing: { personId: string; date: ISODate; code: string }[];
+  /** Wishes per person and day (see wishesForPerson). */
+  wishes: Map<string, Map<ISODate, DayWish[]>>;
+  types: ShiftType[];
+  rules: CoverageRule[];
+  holidays: Holiday[];
+  /** Coverage groups to fill, in this order (nights first is wiser: they are the hardest). */
+  groups: string[];
+  unit: string;
+  maxConsecutive?: number;
+}
+export interface Proposal {
+  edits: { rowId: string; colId: ISODate; value: string }[];
+  /** Days and groups where the rule could not be met. */
+  gaps: { date: ISODate; group: string; missing: number }[];
+  /** How many entries each person gets (existing + proposed) against the target. */
+  load: { personId: string; entries: number; target: number }[];
+}
+
+const AWAY = new Set(['X', 'LD', 'SI', 'BS', 'EXT', 'F']);
+const entryHours = 12;
+
+export function proposeSchedule(inp: ProposalInput): Proposal {
+  const map = shiftTypeMap(inp.types);
+  const maxRun = inp.maxConsecutive ?? 4;
+  const taken = new Map<string, string>(); // `${pid}|${date}` -> code
+  for (const e of inp.existing) taken.set(`${e.personId}|${e.date}`, e.code);
+  const entries = new Map<string, number>();
+  for (const e of inp.existing) entries.set(e.personId, (entries.get(e.personId) ?? 0) + 1);
+  const nights = new Map<string, number>();
+  for (const e of inp.existing) if (map.get(e.code)?.isNight) nights.set(e.personId, (nights.get(e.personId) ?? 0) + 1);
+  const target = new Map(inp.people.map((p) => [p.id, Math.max(0, Math.round(obligationHours(inp.month, p.employmentPct, inp.holidays) / entryHours))]));
+
+  const wishAt = (pid: string, date: ISODate) => inp.wishes.get(pid)?.get(date) ?? [];
+  const isNightCode = (code: string | undefined) => !!code && !!map.get(code)?.isNight;
+  const codesOf = (group: string) => inp.types.filter((t) => t.group === group && t.kind === 'shift' && (!t.unit || t.unit === inp.unit)).map((t) => t.code).sort();
+
+  const run = (pid: string, date: ISODate): number => {
+    let n = 0;
+    for (let d = addDays(date, -1); taken.has(`${pid}|${d}`) && map.get(taken.get(`${pid}|${d}`)!)?.kind === 'shift' && n < 10; d = addDays(d, -1)) n++;
+    return n;
+  };
+  const allowed = (p: Person, date: ISODate, night: boolean): boolean => {
+    if (taken.has(`${p.id}|${date}`)) return false;
+    for (const w of wishAt(p.id, date)) {
+      if (w.priority !== 'must' && !AWAY.has(w.type)) continue;
+      if (AWAY.has(w.type) && w.priority === 'must') return false;
+      if (w.type === 'XD' && !night) return false;
+      if (w.type === 'XN' && night) return false;
+    }
+    // After a night only a night (or nothing) the next day.
+    const prev = taken.get(`${p.id}|${addDays(date, -1)}`);
+    if (!night && isNightCode(prev)) return false;
+    // Before a night shift the next day may not be a day shift already entered.
+    const next = taken.get(`${p.id}|${addDays(date, 1)}`);
+    if (night && next && map.get(next)?.kind === 'shift' && !isNightCode(next)) return false;
+    return run(p.id, date) < maxRun;
+  };
+  const score = (p: Person, date: ISODate, night: boolean): number => {
+    const t = target.get(p.id) ?? 0, e = entries.get(p.id) ?? 0;
+    let s = (t - e) * 10; // who is furthest from the target goes first
+    for (const w of wishAt(p.id, date)) {
+      if ((w.type === 'WN' && night) || (w.type === 'WD' && !night)) s += 15;
+      if ((w.type === 'WN' && !night) || (w.type === 'WD' && night)) s -= 8;
+      if (w.priority === 'nice' && (AWAY.has(w.type) || w.type === 'XD' && !night || w.type === 'XN' && night)) s -= 25;
+    }
+    if (night) s -= (nights.get(p.id) ?? 0) * 3; // spread the nights
+    const prev = taken.get(`${p.id}|${addDays(date, -1)}`);
+    if (prev && map.get(prev)?.kind === 'shift') s -= 4; // prefer a free day in between
+    s += (p.independent ? 2 : 0);
+    return s;
+  };
+
+  const edits: Proposal['edits'] = [];
+  const gaps: Proposal['gaps'] = [];
+  const groups = [...inp.groups].sort((a, b) => Number(isGroupNight(b, inp.types)) - Number(isGroupNight(a, inp.types)));
+  for (const date of inp.dates) {
+    for (const group of groups) {
+      const rule = ruleFor(inp.rules, group, date, inp.holidays);
+      if (!rule) continue;
+      const codes = codesOf(group);
+      if (!codes.length) continue;
+      const have = [...taken.entries()].filter(([k, c]) => k.endsWith(`|${date}`) && map.get(c)?.group === group).length;
+      const night = isGroupNight(group, inp.types);
+      let need = rule.min - have;
+      const used = new Set([...taken.entries()].filter(([k]) => k.endsWith(`|${date}`)).map(([, c]) => c));
+      while (need > 0) {
+        const pool = inp.people.filter((p) => allowed(p, date, night)).sort((a, b) => score(b, date, night) - score(a, date, night) || a.id.localeCompare(b.id));
+        const pick = pool[0];
+        const code = codes.find((c) => !used.has(c)) ?? codes[0];
+        if (!pick) break;
+        taken.set(`${pick.id}|${date}`, code);
+        used.add(code);
+        entries.set(pick.id, (entries.get(pick.id) ?? 0) + 1);
+        if (night) nights.set(pick.id, (nights.get(pick.id) ?? 0) + 1);
+        edits.push({ rowId: pick.id, colId: date, value: code });
+        need--;
+      }
+      if (need > 0) gaps.push({ date, group, missing: need });
+    }
+  }
+  return { edits, gaps, load: inp.people.map((p) => ({ personId: p.id, entries: entries.get(p.id) ?? 0, target: target.get(p.id) ?? 0 })) };
+}
+
+function isGroupNight(group: string, types: ShiftType[]): boolean {
+  return types.some((t) => t.group === group && t.isNight);
+}
