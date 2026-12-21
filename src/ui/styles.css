@@ -97,3 +97,10 @@ table.grid .neg{color:var(--red)}
 .ot-unread .ot-dot{background:var(--red)}
 .ot-unread .ot-ntf-text{font-weight:700}
 @media(max-width:560px){.ot-bell{position:static}.app-header{position:relative}.ot-pop{left:16px;right:16px;top:auto;width:auto}}
+.ot-big-btn{font-size:20px;min-height:56px;padding:8px 24px}
+.ot-muted td{color:var(--mute)}
+.ot-impact ul{margin:4px 0;padding-left:20px;font-weight:600}
+.ot-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ot-unit{font-size:16px;font-weight:600;color:var(--mute)}
+.ot-summary{cursor:pointer;font-weight:700;padding:10px 0}
+.ot-table .ot-check{min-height:36px}

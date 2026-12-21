@@ -65,6 +65,11 @@ describe('swaps', () => {
     expect(e.compositionChanges).toEqual([{ group: 'BD', date: d(12), before: 2, after: 1 }]);
     expect(e.coverageChanges).toEqual([]);
   });
+  it('approves automatically when an independent doctor replaces a non-independent one', () => {
+    const e = evaluateSwap({ type: 'takeover', requesterId: 'Z', fromDate: d(14), fromCode: 'BD1', counterpartId: 'A' }, ctx(base, persons));
+    expect(e.decision).toBe('auto');
+    expect(e.compositionChanges).toEqual([{ group: 'BD', date: d(14), before: 1, after: 2 }]);
+  });
   it('blocks a takeover that leaves a non-independent doctor alone', () => {
     const solo = [as('A', 16, 'BN1')];
     const e = evaluateSwap({ type: 'takeover', requesterId: 'A', fromDate: d(16), fromCode: 'BN1', counterpartId: 'Z' }, ctx(solo, persons));

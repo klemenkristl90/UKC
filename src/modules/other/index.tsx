@@ -1,11 +1,13 @@
 // Public surface of the module: routes, seed and header widgets. App.tsx only imports from here.
 import type { AppRoute, ModuleSeed } from '@/ui/routes';
 import { SwapsPage } from './SwapsPage';
+import { AbsencesPage } from './AbsencesPage';
 import { Bell, NotificationsPage } from './Notifications';
 import { otherSeed } from './seedData';
 
 export const routes: AppRoute[] = [
   { path: 'menjave', label: 'Menjave', element: <SwapsPage /> },
+  { path: 'odsotnosti', label: 'Odsotnosti', element: <AbsencesPage /> },
   { path: 'obvestila', label: 'Obvestila', hidden: true, element: <NotificationsPage /> },
 ];
 

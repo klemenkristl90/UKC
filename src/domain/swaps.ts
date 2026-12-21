@@ -39,7 +39,7 @@ export interface SwapEvaluation {
   violations: SwapViolation[];
   /** Coverage groups and days where the head count changes. */
   coverageChanges: { group: string; date: ISODate; before: number; after: number }[];
-  /** Coverage groups and days where the number of independent doctors changes. */
+  /** Coverage groups and days where the number of independent doctors changes (a decrease needs the admin). */
   compositionChanges: { group: string; date: ISODate; before: number; after: number }[];
   /** auto = approve without the admin, admin = admin decides, blocked = breaks a hard rule. */
   decision: 'auto' | 'admin' | 'blocked';
@@ -148,11 +148,13 @@ export function evaluateSwap(op: SwapOp, ctx: SwapContext): SwapEvaluation {
     }
   });
 
-  const reasons = [
-    ...violations.map((v) => v.message),
+  // A hard violation is the whole answer; composition details only matter when the admin has to decide.
+  const reasons = violations.length ? violations.map((v) => v.message) : [
     ...coverageChanges.map((c) => `Pokritost ${c.group} ${formatDate(c.date)}: ${c.before} → ${c.after}`),
-    ...compositionChanges.map((c) => `Sestava ${c.group} ${formatDate(c.date)}: samostojnih ${c.before} → ${c.after}`),
+    ...compositionChanges.filter((c) => c.after < c.before).map((c) => `Sestava ${c.group} ${formatDate(c.date)}: samostojnih ${c.before} → ${c.after}`),
   ];
-  const decision = violations.length ? 'blocked' : coverageChanges.length || compositionChanges.length ? 'admin' : 'auto';
+  // More independent doctors on a shift is never worse; only a decrease needs the admin.
+  const weaker = compositionChanges.some((c) => c.after < c.before);
+  const decision = violations.length ? 'blocked' : coverageChanges.length || weaker ? 'admin' : 'auto';
   return { sim, violations, coverageChanges, compositionChanges, decision, reasons };
 }

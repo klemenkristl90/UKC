@@ -48,12 +48,12 @@ export function SwapsPage() {
   const options: ['mine' | 'all' | 'log', string][] = [['mine', 'Moje menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as ['all', string]] : []), ...(seesLog ? [['log', 'Dnevnik sprememb'] as ['log', string]] : [])];
   const current = options.some(([v]) => v === view) ? view : 'mine';
   return (
-    <section className="ot">
+    <section className="ot" key={person.id}>
       <div className="row ot-head">
         <h2>Menjave in prevzemi</h2>
         {options.length > 1 && <Segments label="Pogled" value={current} onChange={setView} options={options} />}
       </div>
-      {current === 'mine' && <Mine meId={person.id} />}
+      {current === 'mine' && <Mine key={person.id} meId={person.id} />}
       {current === 'all' && <AdminList meId={person.id} />}
       {current === 'log' && <ChangeLog />}
     </section>
@@ -204,6 +204,9 @@ function NewRequest({ meId, ctx }: { meId: string; ctx: SwapContext }) {
                 <fieldset className="ot-fieldset">
                   <legend className="ot-label">4. Izmena sodelavca</legend>
                   {theirShifts.length === 0 && <Empty>Oseba nima prihodnjih izmen.</Empty>}
+                  {theirShifts.length > 0 && theirShifts.every((x) => x.e.decision === 'blocked') && (
+                    <p className="note red">Z nobeno izmeno te osebe menjava ni mogoča brez kršitve pravil. Izberi drugo osebo ali drugo svojo izmeno.</p>
+                  )}
                   <div className="ot-options">
                     {theirShifts.map(({ a, e }) => (
                       <label key={a.id} className={`ot-radio ${e.decision === 'blocked' ? 'ot-disabled' : ''}`}>
