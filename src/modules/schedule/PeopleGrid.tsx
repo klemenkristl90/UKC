@@ -174,7 +174,11 @@ export function PeopleGrid(props: PeopleGridProps) {
   }, [props.showWishes, rows, dates, allWishes, standing]);
 
   const own = useMemo<UnitAssignment[]>(() => assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code, unit: board.id })), [assignments, board.id]);
-  const ruleHits = useMemo(() => checkRules(assignments, types), [assignments, types]);
+  // Rest after a night on the last day of the previous month (same board): `others` carries that day.
+  const ruleHits = useMemo(() => {
+    const before = others.filter((o) => o.unit === board.id && o.date < dates[0]);
+    return checkRules([...before, ...assignments], types).filter((v) => v.date.startsWith(month));
+  }, [others, board.id, dates, assignments, types, month]);
   const crossHits = useMemo(
     () => crossUnitConflicts([...own, ...others], types).filter((c) => c.units.includes(board.id) && c.date.startsWith(month)),
     [own, others, types, board.id, month],

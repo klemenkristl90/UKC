@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
-import { addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
+import { addDays, addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import { checkRules } from '@/domain/rules';
 import {
   BOARDS, type Board, type BoardId, boardPersons, canEditBoard, diffAssignments, latestPublished, latestVersion,
@@ -84,16 +84,25 @@ export function SchedulePage() {
   const editable = canEdit && isLatest;
 
   const assignments = useMemo(() => (version ? all.filter((a) => a.versionId === version.id) : []), [all, version]);
-  /** Latest published entries of the other boards in this month. */
+  /**
+   * Latest published entries of the other boards in this month, plus the last day of the previous month
+   * from every board (also this one), so a night on the 31st is checked against a day shift on the 1st.
+   */
   const others = useMemo<UnitAssignment[]>(() => {
     if (!board) return [];
     const unitOf = new Map<string, string>();
+    const prevMonth = addMonths(month, -1);
+    const prevDay = addDays(`${month}-01`, -1);
+    const prevIds = new Set<string>();
     for (const b of BOARDS) {
+      const pv = latestPublished(versions, prevMonth, b.unit);
+      if (pv) { unitOf.set(pv.id, b.id); prevIds.add(pv.id); }
       if (b.id === board.id) continue;
       const v = latestPublished(versions, month, b.unit);
       if (v) unitOf.set(v.id, b.id);
     }
-    return all.filter((a) => unitOf.has(a.versionId)).map((a) => ({ personId: a.personId, date: a.date, code: a.code, post: a.post, unit: unitOf.get(a.versionId)! }));
+    return all.filter((a) => unitOf.has(a.versionId) && (!prevIds.has(a.versionId) || a.date === prevDay))
+      .map((a) => ({ personId: a.personId, date: a.date, code: a.code, post: a.post, unit: unitOf.get(a.versionId)! }));
   }, [all, versions, month, board]);
 
   const rowPersons = useMemo(
@@ -325,7 +334,9 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
   const all = useTable('assignments');
   const check = useMemo(() => {
     const own = assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code, post: a.post, unit: board.id as string }));
-    const hard = checkRules(assignments, types).length
+    // Rest after a night on the last day of the previous month (same board) counts too.
+    const before = others.filter((o) => o.unit === board.id && o.date < dates[0]);
+    const hard = checkRules([...before, ...assignments], types).filter((v) => v.date.startsWith(version.month)).length
       + crossUnitConflicts([...own, ...others], types).filter((c) => c.units.includes(board.id) && c.date.startsWith(version.month)).length;
     const cov = coverage(board.coverageGroups, dates, uniqueAssignments([...own, ...others.filter((o) => !o.post)]), types, rules, holidays);
     const gaps = Object.values(cov).flat().filter((c) => !c.ok).length;

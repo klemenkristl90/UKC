@@ -62,3 +62,35 @@ describe('rules', () => {
     expect(v.map((x) => x.rule)).toEqual(['rest_after_night', 'double_booking']);
   });
 });
+
+describe('edge cases at month and year boundaries', () => {
+  const T = DEFAULT_SHIFT_TYPES;
+  it('credits a night on the 31st to the month it starts in, and ignores other months', () => {
+    const s = personMonthStats({ employmentPct: 100 }, '2027-01', [
+      { date: '2026-12-31', code: 'BN1' }, { date: '2027-01-31', code: 'BN1' }, { date: '2027-02-01', code: 'BD1' },
+    ], T, h27);
+    expect(s.shifts).toBe(1);
+    expect(s.nights).toBe(1);
+    expect(s.weekendShifts).toBe(1); // 31. 1. 2027 is a Sunday
+  });
+  it('flags a day shift on 1 January after a night on 31 December', () => {
+    const v = checkRules([
+      { personId: 'A', date: '2026-12-31', code: 'BN1' }, { personId: 'A', date: '2027-01-01', code: 'BD1' },
+    ], T);
+    expect(v.map((x) => [x.rule, x.date])).toEqual([['rest_after_night', '2027-01-01']]);
+  });
+  it('handles a 0 % share, an empty month and unknown codes without NaN', () => {
+    const s = personMonthStats({ employmentPct: 0 }, '2027-02', [{ date: '2027-02-03', code: ' bd1 ' }], T, h27);
+    expect(s.obligation).toBe(0);
+    expect(s.hours).toBe(0);
+    expect(s.unknownCodes).toEqual([' bd1 ']);
+    expect(Number.isNaN(s.balance)).toBe(false);
+    expect(personMonthStats({ employmentPct: 60 }, '2027-02', [], T, h27).balance).toBe(-91.2); // 19 days × 8 h × 60 %
+  });
+  it('lists 28/29/30/31 days and the Monday-first weekday right across years', () => {
+    expect(monthDates('2028-02')).toHaveLength(29);
+    expect(monthDates('2027-02')).toHaveLength(28);
+    expect(monthDates('2027-12').at(-1)).toBe('2027-12-31');
+    expect(weekday('2027-01-01')).toBe(4); // Friday
+  });
+});
