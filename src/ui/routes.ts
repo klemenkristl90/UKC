@@ -7,6 +7,11 @@ export interface AppRoute {
   label: string;
   /** Visible to superadmin only. */
   admin?: boolean;
+  /**
+   * Which app (build) shows this route in its main navigation. Missing = both. The employee build registers
+   * only routes that include 'employee'; the admin build registers all of them and lists the 'admin' ones.
+   */
+  audience?: ('admin' | 'employee')[];
   /** Reachable but not shown in the tab bar. */
   hidden?: boolean;
   element: ReactNode;

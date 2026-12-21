@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
+import { appMode } from '@/ui/mode';
 import { formatDate, formatMonth, iso, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
 import { buildICalEvents, generateICal, type ICalEntry } from '@/domain/ical';
 import type { Person, ScheduleVersion, UnitId, YearMonth } from '@/domain/types';
@@ -393,8 +394,11 @@ export function ExportsPage() {
     return <section><h2>Izvozi</h2><p className="placeholder">Za izvoze se najprej prijavi.</p></section>;
   }
 
-  const tabs: [Tab, string][] = [['pdf', 'PDF urnika'], ['personal', 'Osebni PDF'], ...(isAdmin ? [['xlsx', 'Excel'] as [Tab, string]] : []), ['ical', 'Koledar (iCal)']];
-  const current = tabs.some(([t]) => t === tab) ? tab : 'pdf';
+  // The employee build offers only the personal PDF and the calendar file.
+  const employeeApp = appMode() === 'employee';
+  const tabs: [Tab, string][] = employeeApp ? [['personal', 'Osebni PDF'], ['ical', 'Koledar (iCal)']]
+    : [['pdf', 'PDF urnika'], ['personal', 'Osebni PDF'], ...(isAdmin ? [['xlsx', 'Excel'] as [Tab, string]] : []), ['ical', 'Koledar (iCal)']];
+  const current = tabs.some(([t]) => t === tab) ? tab : tabs[0][0];
   const unitTab = current === 'pdf' || current === 'xlsx';
 
   return (
@@ -403,7 +407,7 @@ export function ExportsPage() {
       <p className="note">
         {isAdmin
           ? 'Vidiš vse različice, tudi osnutke (ti dobijo žig OSNUTEK). Zaposleni vidijo samo zadnjo objavljeno različico.'
-          : 'Na voljo so objavljeni urniki enot ter tvoj osebni urnik in koledar.'}
+          : employeeApp ? 'Na voljo sta tvoj osebni urnik v PDF in koledarska datoteka.' : 'Na voljo so objavljeni urniki enot ter tvoj osebni urnik in koledar.'}
         {isEmbedded() ? ' Predogled v peskovniku lahko blokira prenose: vsak izvoz ima zato predogled na strani in gumb Kopiraj.' : ''}
       </p>
 

@@ -13,7 +13,7 @@ import { UsersPage } from './UsersPage';
 
 export const routes: AppRoute[] = [
   { path: 'profil', label: 'Profil', element: <ProfilePage /> },
-  { path: 'uporabniki', label: 'Uporabniki', admin: true, element: <UsersPage /> },
+  { path: 'uporabniki', label: 'Uporabniki', admin: true, audience: ['admin'], element: <UsersPage /> },
   { path: 'prijava', label: 'Prijava', hidden: true, element: <LoginPage /> },
   { path: 'registracija', label: 'Registracija', hidden: true, element: <RegisterPage /> },
 ];

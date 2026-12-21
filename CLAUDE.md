@@ -6,7 +6,8 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 - `npm run dev` – razvojni strežnik
 - `npm test` – enotni testi (vitest)
 - `npm run typecheck` – TypeScript
-- `npm run build:single` – ena samostojna `dist/index.html` za ogled
+- `npm run build:single` – ena samostojna `dist/index.html` s polno lupino (razvoj, ogled)
+- `npm run build:admin` → `dist-admin/index.html`, `npm run build:employee` → `dist-employee/index.html`: dve samostojni različici iste kode (admin za namizje, zaposleni za telefon)
 
 ## Pravila
 - Besedilo v vmesniku je v slovenščini, koda, tabele in komentarji v angleščini.
@@ -26,6 +27,6 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 - `src/data/` – podatkovni sloj in seed
 - `src/auth/session.tsx` – trenutni uporabnik in vloge
 - `src/modules/<modul>/` – strani modulov: `auth`, `wishes`, `schedule`, `exports`, `other`
-- `src/App.tsx` – lupina in tabela poti `ROUTES`
+- `src/App.tsx` – po `appMode()` (`src/ui/mode.ts`, iz `import.meta.env.MODE`) izbere lupino: `src/shells/EmployeeShell.tsx`, `src/shells/AdminShell.tsx` ali polno (`full`). Poti so v skupnem `ROUTES`; `audience` na poti pove, v kateri različici je v glavni navigaciji. Moduli se ne podvajajo, razlika je samo v lupini (razredi `emp-` in `adm-` v `src/shells/shells.css`).
 - Demo datum je v `src/domain/clock.ts` (`DEMO_TODAY`, za produkcijo `null`).
 - Osebe izven razporeda (predstojnik, čakajoči računi) izloči `isRostered()` iz `src/domain/persons.ts`; uporabi ga v vseh mrežah, izračunih in izbirnikih.

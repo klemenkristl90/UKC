@@ -5,8 +5,8 @@ import { MyMonthPage } from './MyMonthPage';
 import { wishesSeed } from './seedData';
 
 export const routes: AppRoute[] = [
-  { path: 'moj-mesec', label: 'Moj mesec', element: <MyMonthPage /> },
-  { path: 'plosca', label: 'Plošča', admin: true, element: <BoardPage /> },
+  { path: 'moj-mesec', label: 'Moj mesec', audience: ['employee'], element: <MyMonthPage /> },
+  { path: 'plosca', label: 'Plošča', admin: true, audience: ['admin'], element: <BoardPage /> },
 ];
 
 /** Extra anonymised demo rows for this module's tables (wishes for February 2027). */

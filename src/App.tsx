@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
+import { ADMIN_PERSON_ID } from '@/data/seed';
 import { ROUTES } from '@/modules';
 import { AuthGate, HeaderUser } from '@/modules/auth';
 import { HeaderExtras } from '@/modules/other';
+import { appMode } from '@/ui/mode';
 import { useRoute } from '@/ui/router';
+import { AdminShell } from '@/shells/AdminShell';
+import { EmployeeShell } from '@/shells/EmployeeShell';
 
 const START = 'urnik';
+/** Demo employee of the employee app (an active specialist without the admin role). */
+export const EMPLOYEE_PERSON_ID = 'SPEC02';
 
-function Shell() {
+/** The full shell: one app for everything (dev server and `build:single`). */
+function FullShell() {
   const { isAdmin, account } = useSession();
   const route = useRoute();
   // Bumped by "Ponastavi demo": remounts the pages so no view state (undo stacks, picked versions, open forms)
@@ -61,9 +68,8 @@ function Shell() {
 }
 
 export default function App() {
-  return (
-    <SessionProvider>
-      <Shell />
-    </SessionProvider>
-  );
+  const mode = appMode();
+  if (mode === 'employee') return <SessionProvider fixedPersonId={EMPLOYEE_PERSON_ID} lock><EmployeeShell /></SessionProvider>;
+  if (mode === 'admin') return <SessionProvider fixedPersonId={ADMIN_PERSON_ID}><AdminShell /></SessionProvider>;
+  return <SessionProvider><FullShell /></SessionProvider>;
 }

@@ -1,0 +1,97 @@
+/* Shell styles for the two separate apps. Tokens come from src/ui/styles.css (--brand*, --bg, --line ...).
+   emp-* = employee app (phone first), adm-* = admin app (desktop first). */
+.shell-icon{flex:none;display:block}
+.emp-avatar{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:750;font-size:13px;text-decoration:none;border:1px solid var(--line-strong);flex:none}
+a.emp-avatar:hover{background:var(--hover)}
+
+/* ---------- employee ---------- */
+.emp-app{min-height:100dvh;display:flex;flex-direction:column}
+.emp-top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;background:var(--bg);border-top:4px solid var(--brand-bg);box-shadow:0 1px 0 var(--line);padding:6px max(3vw,14px)}
+.emp-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);flex:none}
+.emp-brand .app-mark{width:34px;height:34px;font-size:13px}
+.emp-brand-text{display:grid;line-height:1.15}
+.emp-brand-text b{font-size:17px;font-weight:750}
+.emp-sub{font-size:12px;color:var(--mute)}
+.emp-top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.emp-tabs{display:none}
+.emp-main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:16px max(3vw,14px) calc(88px + env(safe-area-inset-bottom))}
+.emp-bar{position:fixed;left:0;right:0;bottom:0;z-index:12;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line-strong);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgb(16 24 40/.08)}
+.emp-bar a,.emp-bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;border:0;border-radius:0;background:none;color:var(--mute);text-decoration:none;font-size:12px;font-weight:650;padding:6px 2px;position:relative}
+.emp-bar a:hover,.emp-bar button:hover:not(:disabled){background:var(--soft)}
+.emp-bar .active{color:var(--brand)}
+.emp-bar .active::before{content:'';position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--brand-bg)}
+.emp-sheet[popover]{inset:auto 0 0 0;margin:0;width:100%;max-width:none;border:0;border-top:1px solid var(--line-strong);border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--bg);color:var(--ink);padding:14px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:var(--shadow-pop);max-height:80dvh;overflow:auto}
+.emp-sheet::backdrop{background:rgb(0 0 0/.35)}
+.emp-sheet-title{font-size:18px;margin:0 0 6px}
+.emp-sheet ul{list-style:none;margin:0;padding:0}
+.emp-sheet li a,.emp-demo summary{display:flex;align-items:center;gap:14px;min-height:52px;padding:0 6px;color:var(--ink);text-decoration:none;font-weight:600;border-top:1px solid var(--line);cursor:pointer}
+.emp-sheet li a:hover,.emp-demo summary:hover{background:var(--soft)}
+.emp-sheet li a.active{color:var(--brand)}
+.emp-demo{margin-top:0}
+.emp-demo summary{list-style:none}
+.emp-demo summary::-webkit-details-marker{display:none}
+.emp-demo p{margin:6px 6px 10px}
+.emp-demo button{margin:0 6px 6px}
+@media(min-width:720px){
+  .emp-bar,.emp-sheet{display:none!important}
+  .emp-main{padding-bottom:56px;padding-top:22px}
+  .emp-tabs{display:flex;gap:2px;margin-left:12px;align-self:stretch;overflow-x:auto;scrollbar-width:none}
+  .emp-tabs::-webkit-scrollbar{display:none}
+  .emp-tabs a{position:relative;display:flex;align-items:center;padding:0 12px;min-height:48px;color:var(--mute);text-decoration:none;font-weight:600;white-space:nowrap}
+  .emp-tabs a:hover{color:var(--ink);background:var(--soft)}
+  .emp-tabs a.active{color:var(--brand)}
+  .emp-tabs a.active::after{content:'';position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--brand-bg)}
+}
+@media(min-width:720px) and (max-width:900px){.emp-brand-text .emp-sub{display:none}}
+
+/* ---------- admin ---------- */
+.adm-app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100dvh}
+.adm-side[popover]{position:sticky;top:0;inset:auto;margin:0;height:100dvh;width:auto;border:0;padding:0;overflow:auto;display:flex;flex-direction:column;background:var(--brand-deep);color:#fff}
+.adm-side[popover]:not(:popover-open){display:flex}
+:root[data-theme=dark] .adm-side,:root:not([data-theme=light]) .adm-side{--side-ink:#e6edf4}
+.adm-brand{display:flex;align-items:center;gap:12px;padding:16px 16px 14px;color:#fff;text-decoration:none;border-bottom:1px solid rgb(255 255 255/.14)}
+.adm-brand .app-mark{background:#fff;color:var(--brand-deep)}
+.adm-brand b{display:block;font-size:18px;font-weight:750;line-height:1.1}
+.adm-brand-sub{display:block;font-size:12px;color:rgb(255 255 255/.72)}
+.adm-nav{display:grid;gap:2px;padding:12px 10px;align-content:start;flex:1}
+.adm-nav a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:var(--r);color:rgb(255 255 255/.86);text-decoration:none;font-weight:600;position:relative}
+.adm-nav a:hover{background:rgb(255 255 255/.10);color:#fff}
+.adm-nav a.active{background:rgb(255 255 255/.17);color:#fff}
+.adm-nav a.active::before{content:'';position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 3px 3px 0;background:#fff}
+.adm-nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-count{flex:none;min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:#fff;color:var(--brand-deep);font-size:12.5px;font-weight:750;line-height:22px;text-align:center;font-variant-numeric:tabular-nums}
+.adm-side-foot{display:grid;gap:8px;padding:12px 14px 16px;border-top:1px solid rgb(255 255 255/.14);font-size:13px}
+.adm-viewas-label{color:rgb(255 255 255/.72)}
+.adm-side-foot select,.adm-side-foot button{width:100%;background:rgb(255 255 255/.08);color:#fff;border-color:rgb(255 255 255/.35)}
+.adm-side-foot option{color:#16212d;background:#fff}
+.adm-side-foot button:hover:not(:disabled){background:rgb(255 255 255/.18)}
+.adm-body{min-width:0;display:flex;flex-direction:column}
+.adm-top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;background:var(--bg);box-shadow:0 1px 0 var(--line);padding:8px 24px;min-height:60px}
+.adm-title{font-size:20px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-menu-btn{display:none;width:44px;padding:0;align-items:center;justify-content:center}
+.adm-search-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;min-width:240px;color:var(--mute);font-weight:500;background:var(--soft)}
+.adm-search-btn span{flex:1;text-align:left}
+.adm-search-btn kbd{font:600 11.5px var(--font);border:1px solid var(--line-strong);border-radius:4px;padding:1px 6px;background:var(--bg);color:var(--mute)}
+.adm-user{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:600;min-height:44px}
+.adm-user:hover .adm-user-name{text-decoration:underline}
+.adm-asbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:var(--warn-soft);color:var(--ink);border-bottom:2px solid var(--warn);padding:8px 24px;font-size:14px}
+.adm-main{flex:1;padding:22px 24px 56px;min-width:0}
+.adm-search[open]{margin:12vh auto 0;width:min(560px,calc(100vw - 24px));border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg);color:var(--ink);padding:12px;box-shadow:var(--shadow-pop)}
+.adm-search::backdrop{background:rgb(0 0 0/.4)}
+.adm-search input{width:100%}
+.adm-search ul{list-style:none;margin:8px 0 0;padding:0}
+.adm-search li button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;border:0;background:none;text-align:left;font-weight:600}
+.adm-search li button.on{background:var(--brand-soft);color:var(--brand)}
+.adm-search-empty{padding:10px 8px}
+@media(max-width:959px){
+  .adm-app{grid-template-columns:minmax(0,1fr)}
+  .adm-side[popover]:not(:popover-open){display:none}
+  .adm-side[popover]:popover-open{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);height:100dvh;box-shadow:var(--shadow-pop)}
+  .adm-side::backdrop{background:rgb(0 0 0/.4)}
+  .adm-menu-btn{display:inline-flex}
+  .adm-top{padding:6px 12px;gap:8px}
+  .adm-search-btn{min-width:0;width:44px;padding:0;justify-content:center}
+  .adm-search-btn span,.adm-search-btn kbd,.adm-user-name{display:none}
+  .adm-asbar{padding:8px 14px}
+  .adm-main{padding:16px 14px 48px}
+}

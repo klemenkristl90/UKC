@@ -11,7 +11,7 @@ export const routes: AppRoute[] = [
   { path: 'menjave', label: 'Menjave', element: <SwapsPage /> },
   { path: 'odsotnosti', label: 'Odsotnosti', element: <AbsencesPage /> },
   { path: 'statistika', label: 'Statistika', element: <StatsPage /> },
-  { path: 'nastavitve', label: 'Nastavitve', admin: true, element: <SettingsPage /> },
+  { path: 'nastavitve', label: 'Nastavitve', admin: true, audience: ['admin'], element: <SettingsPage /> },
   { path: 'obvestila', label: 'Obvestila', hidden: true, element: <NotificationsPage /> },
 ];
 
