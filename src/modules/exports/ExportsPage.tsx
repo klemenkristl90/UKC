@@ -7,7 +7,7 @@ import { formatDate, formatMonth, iso, WEEKDAYS_SHORT, weekday } from '@/domain/
 import { buildICalEvents, generateICal, type ICalEntry } from '@/domain/ical';
 import type { Person, ScheduleVersion, UnitId, YearMonth } from '@/domain/types';
 import { DocPreview } from './DocPreview';
-import { copyText, downloadFile, isEmbedded, type ActionResult } from './lib/download';
+import { copyText, isEmbedded, prepareHostDownloads, saveFile, type ActionResult } from './lib/download';
 import type { PageSize } from './lib/draw';
 import {
   allLatestPublished, buildPersonalExport, buildScheduleExport, exportableVersions, UNIT_LABEL, versionLabel,
@@ -77,11 +77,11 @@ function UnitPdfPanel({ data, isAdmin }: { data: ScheduleExport; isAdmin: boolea
     return lib.layoutUnitSchedule(data, { size, showTotals: isAdmin && totals, showBalance: isAdmin && balance, generatedOn: today() }, lib.measureWith(fonts));
   }, [lib, data, size, totals, balance, isAdmin]);
 
-  const save = () => {
+  const save = async () => {
     if (!lib || !doc) return;
     try {
       const bytes = lib.writePdf(doc, lib.loadFonts(), new Date());
-      setResult(downloadFile(bytes, `Urnik ${data.unitLabel} ${data.month} ${size}${data.draft ? ' OSNUTEK' : ''}.pdf`, 'application/pdf'));
+      setResult(await saveFile(bytes, `Urnik ${data.unitLabel} ${data.month} ${size}${data.draft ? ' OSNUTEK' : ''}.pdf`, 'application/pdf'));
     } catch (e) {
       setResult({ ok: false, message: `PDF ni bilo mogoče pripraviti: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -130,11 +130,11 @@ function PersonalPdfPanel({ person, month, versions, tables }: { person: Person;
   const [result, setResult] = useState<ActionResult | null>(null);
   const data = useMemo(() => buildPersonalExport(person, month, versions, tables), [person, month, versions, tables]);
   const doc = useMemo(() => (lib ? lib.layoutPersonal(data, { generatedOn: today() }, lib.measureWith(lib.loadFonts())) : null), [lib, data]);
-  const save = () => {
+  const save = async () => {
     if (!lib || !doc) return;
     try {
       const bytes = lib.writePdf(doc, lib.loadFonts(), new Date());
-      setResult(downloadFile(bytes, `Moj urnik ${person.displayName} ${month}${data.draft ? ' OSNUTEK' : ''}.pdf`, 'application/pdf'));
+      setResult(await saveFile(bytes, `Moj urnik ${person.displayName} ${month}${data.draft ? ' OSNUTEK' : ''}.pdf`, 'application/pdf'));
     } catch (e) {
       setResult({ ok: false, message: `PDF ni bilo mogoče pripraviti: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -176,11 +176,11 @@ function XlsxPanel({ data, tables }: { data: ScheduleExport; tables: ScheduleTab
     return out;
   }, [sheet]);
 
-  const save = () => {
+  const save = async () => {
     if (!lib || !built) return;
     try {
       const bytes = lib.writeXlsx(built.workbook, new Date());
-      setResult(downloadFile(bytes, lib.xlsxFileName(data), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+      setResult(await saveFile(bytes, lib.xlsxFileName(data), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
     } catch (e) {
       setResult({ ok: false, message: `Excela ni bilo mogoče pripraviti: ${e instanceof Error ? e.message : String(e)}` });
     }
@@ -298,7 +298,7 @@ function ICalPanel({ person, versions, tables }: { person: Person; versions: Sch
   return (
     <div>
       <div className="exports-controls">
-        <button className="pri" onClick={() => setResult(downloadFile(text, fileName, 'text/calendar;charset=utf-8'))} disabled={!events.length}>Prenesi .ics</button>
+        <button className="pri" onClick={async () => setResult(await saveFile(text, fileName, 'text/calendar;charset=utf-8'))} disabled={!events.length}>Prenesi .ics</button>
         <button onClick={async () => setResult(await copyText(text, 'besedilo koledarja (.ics)'))} disabled={!events.length}>Kopiraj besedilo .ics</button>
       </div>
       <Status result={result} />
@@ -348,6 +348,8 @@ function ICalPanel({ person, versions, tables }: { person: Person; versions: Sch
 
 export function ExportsPage() {
   const { person, isAdmin } = useSession();
+  // Ask the Claude preview for its save API ahead of the first click (no-op elsewhere).
+  useEffect(() => { prepareHostDownloads(); }, []);
   const units = useTable('units');
   const persons = useTable('persons');
   const versions = useTable('versions');

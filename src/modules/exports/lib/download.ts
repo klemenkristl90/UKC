@@ -17,6 +17,57 @@ function sizeLabel(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${String(Math.round(bytes / 102.4) / 10).replace('.', ',')} kB`;
 }
 
+/** The host's save API (Claude artifact runtime, `downloads` capability). Only the call we use. */
+interface HostDownloads {
+  save(request: { filename: string; data: string | Blob | ArrayBuffer | ArrayBufferView }): Promise<{ status: 'saved' | 'delivered' }>;
+}
+interface ClaudeHost {
+  use?: (name: string) => Promise<unknown>;
+  downloads?: HostDownloads;
+}
+const host = (): ClaudeHost | undefined => {
+  try { return (globalThis as { claude?: ClaudeHost }).claude; } catch { return undefined; }
+};
+const isDownloads = (x: unknown): x is HostDownloads => !!x && typeof (x as HostDownloads).save === 'function';
+
+/** Resolved `downloads` namespace; null until it resolves, or when the host does not offer it. */
+let hostDownloads: HostDownloads | null = null;
+let asked = false;
+/**
+ * Start resolving the host's save API early: `claude.use()` can take a while, and the save itself should run
+ * straight from the click. Safe to call many times; does nothing outside the Claude preview.
+ */
+export function prepareHostDownloads(): void {
+  if (asked) return;
+  asked = true;
+  try {
+    const c = host();
+    if (isDownloads(c?.downloads)) { hostDownloads = c.downloads; return; }
+    c?.use?.('downloads').then((ns) => { if (isDownloads(ns)) hostDownloads = ns; }, () => { /* not offered here */ });
+  } catch { /* no host API: the Blob download below is the only way */ }
+}
+
+/**
+ * Save a file: first through the host's save API when the page runs in the Claude preview (where plain downloads
+ * are blocked), otherwise, or when that is unavailable, with a Blob and <a download>.
+ */
+export async function saveFile(data: Uint8Array | string, fileName: string, mime: string): Promise<ActionResult> {
+  prepareHostDownloads();
+  const api = hostDownloads;
+  if (api) {
+    try {
+      const res = await api.save({ filename: fileName, data });
+      return { ok: true, message: res.status === 'delivered' ? `Datoteka »${fileName}« je predana.` : `Shranjeno: »${fileName}«.` };
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code;
+      if (code === 'declined') return { ok: false, message: 'Shranjevanje je preklicano.' };
+      if (code === 'rate_limited') return { ok: false, message: 'Shranjevanje že čaka na potrditev. Poskusi znova čez trenutek.' };
+      // Any other answer: the host cannot save here, fall back to the ordinary download.
+    }
+  }
+  return downloadFile(data, fileName, mime);
+}
+
 export function downloadFile(data: Uint8Array | string, fileName: string, mime: string): ActionResult {
   try {
     const blob = new Blob([data as BlobPart], { type: mime });
