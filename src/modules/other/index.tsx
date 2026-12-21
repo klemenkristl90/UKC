@@ -3,11 +3,15 @@ import type { AppRoute, ModuleSeed } from '@/ui/routes';
 import { SwapsPage } from './SwapsPage';
 import { AbsencesPage } from './AbsencesPage';
 import { Bell, NotificationsPage } from './Notifications';
+import { SettingsPage } from './SettingsPage';
+import { StatsPage } from './StatsPage';
 import { otherSeed } from './seedData';
 
 export const routes: AppRoute[] = [
   { path: 'menjave', label: 'Menjave', element: <SwapsPage /> },
   { path: 'odsotnosti', label: 'Odsotnosti', element: <AbsencesPage /> },
+  { path: 'statistika', label: 'Statistika', element: <StatsPage /> },
+  { path: 'nastavitve', label: 'Nastavitve', admin: true, element: <SettingsPage /> },
   { path: 'obvestila', label: 'Obvestila', hidden: true, element: <NotificationsPage /> },
 ];
 

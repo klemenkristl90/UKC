@@ -104,3 +104,34 @@ table.grid .neg{color:var(--red)}
 .ot-unit{font-size:16px;font-weight:600;color:var(--mute)}
 .ot-summary{cursor:pointer;font-weight:700;padding:10px 0}
 .ot-table .ot-check{min-height:36px}
+.ot-filters{align-items:end;margin-bottom:8px}
+.ot-filters .ot-field{margin:0;min-width:160px}
+.ot-filters .badge{margin-bottom:12px}
+.ot-grow{flex:1 1 260px;margin:0}
+.ot-short{max-width:120px}
+.ot-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border:2px solid var(--ink);margin:12px 0 22px}
+.ot-tile{padding:10px 12px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.ot-tile .big{font-size:clamp(30px,4vw,44px);margin:2px 0}
+.ot-num td,.ot-num th{text-align:right;font-variant-numeric:tabular-nums}
+.ot-num td:first-child,.ot-num th:first-child,.ot-num td:nth-child(2),.ot-num th:nth-child(2){text-align:left}
+.ot-num.ot-avg td:nth-child(2),.ot-num.ot-avg th:nth-child(2),.ot-num.ot-months td:nth-child(2),.ot-num.ot-months th:nth-child(2){text-align:right}
+.ot-num tfoot td{font-weight:800;border-top:2px solid var(--ink)}
+.ot-caption{text-align:left;font-weight:700;padding:8px 0}
+.ot-avg{max-width:640px;margin-bottom:8px}
+.ot-sort{border:0;min-height:36px;padding:0;font-weight:700;font-size:14px;background:none;text-decoration:underline;text-underline-offset:3px}
+.ot-outlier{background:var(--no);font-weight:700}
+.ot-flag{color:var(--red);white-space:nowrap}
+.ot-chart{width:100%;min-width:520px;max-width:640px;height:auto;display:block;margin:8px 0}
+.ot-chart-cat{font-size:14px;font-weight:700;fill:var(--ink)}
+.ot-chart-val{font-size:13px;fill:var(--ink)}
+.ot-chart-axis{stroke:var(--ink);stroke-width:2}
+.ot-chart-me{fill:var(--ink)}
+.ot-chart-avg{stroke:var(--mute);stroke-width:1}
+.ot-chart-avg-bg{fill:var(--soft)}
+.ot-chart-avg-line{stroke:var(--mute);stroke-width:2}
+.ot-edit{border-left-width:8px}
+.ot-edit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px;align-items:start}
+.ot-edit-grid input[type=color]{padding:2px;height:44px}
+.ot-errors{color:var(--red);font-weight:600;margin:0;padding-left:20px}
+.ot-swatch{display:inline-block;width:14px;height:14px;border:1px solid var(--ink);vertical-align:-2px}
+.ot-table code{font-size:13px}
