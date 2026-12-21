@@ -52,6 +52,8 @@ export interface Person {
   rostered?: boolean;
   /** Schedule editor's note about the person (visible to editors only). */
   scheduleNote?: string;
+  /** Annual leave quota in days. Missing = DEFAULT_ANNUAL_LEAVE_DAYS (assumption, see domain/stats.ts). */
+  annualLeaveDays?: number;
 }
 
 export interface UserAccount {
@@ -209,6 +211,12 @@ export interface Absence {
   status: 'requested' | 'approved' | 'rejected';
   note?: string;
   createdAt: string;
+  /** Who entered it when not the person (secretary, admin). */
+  enteredBy?: Id;
+  decidedBy?: Id;
+  decidedAt?: string;
+  /** Admin's reason, shown to the owner. */
+  decisionNote?: string;
 }
 
 export interface SwapRequest {
@@ -225,6 +233,13 @@ export interface SwapRequest {
   status: 'waiting_counterpart' | 'waiting_admin' | 'approved' | 'rejected' | 'cancelled';
   note?: string;
   createdAt: string;
+  /** Why the system did not approve it automatically (shown to the admin). */
+  checkNote?: string;
+  /** 'system' for automatic approval, otherwise a person id. */
+  decidedBy?: Id;
+  decidedAt?: string;
+  /** Reason given on rejection or approval. */
+  decisionNote?: string;
 }
 
 export interface AppNotification {
@@ -234,6 +249,8 @@ export interface AppNotification {
   text: string;
   read: boolean;
   createdAt: string;
+  /** Plain route name to open on click, e.g. 'menjave'. */
+  link?: string;
 }
 
 export interface AuditEntry {
@@ -258,6 +275,23 @@ export interface WorkPost {
   code: string;
   order: number;
   assumption?: boolean;
+/** A shift that lost its person (sick leave, approved absence) and waits for a replacement. */
+export interface OpenShift {
+  id: Id;
+  versionId: Id;
+  date: ISODate;
+  code: string;
+  post?: string;
+  /** Person who dropped out. */
+  fromPersonId: Id;
+  reason: 'sick' | 'absence';
+  absenceId?: Id;
+  status: 'open' | 'filled' | 'cancelled';
+  /** People who received the offer. */
+  offeredTo: Id[];
+  filledBy?: Id;
+  createdAt: string;
+  filledAt?: string;
 }
 
 /** All tables of the app. Add a table here, then it is available through db. */
@@ -279,5 +313,6 @@ export interface Tables {
   notifications: AppNotification;
   audit: AuditEntry;
   posts: WorkPost;
+  openShifts: OpenShift;
 }
 export type TableName = keyof Tables;

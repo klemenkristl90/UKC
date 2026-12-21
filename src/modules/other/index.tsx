@@ -1,17 +1,26 @@
-// Public surface of the module: routes, seed and (optionally) header widgets. App.tsx only imports from here.
+// Public surface of the module: routes, seed and header widgets. App.tsx only imports from here.
 import type { AppRoute, ModuleSeed } from '@/ui/routes';
-import { Placeholder } from '@/ui/Placeholder';
+import { SwapsPage } from './SwapsPage';
+import { AbsencesPage } from './AbsencesPage';
+import { Bell, NotificationsPage } from './Notifications';
+import { SettingsPage } from './SettingsPage';
+import { StatsPage } from './StatsPage';
+import { otherSeed } from './seedData';
+
 export const routes: AppRoute[] = [
-  { path: 'menjave', label: 'Menjave', element: <Placeholder title="Menjave in odsotnosti" owner="modul Ostalo" items={['Menjava 1:1', 'Prevzem izmene', 'Bolniška in iskanje zamenjave']} /> },
-  { path: 'statistika', label: 'Statistika', element: <Placeholder title="Moja statistika" owner="modul Ostalo" items={['Ure, saldo, nočne, vikendi, prazniki', 'Pregled pravičnosti']} /> },
+  { path: 'menjave', label: 'Menjave', element: <SwapsPage /> },
+  { path: 'odsotnosti', label: 'Odsotnosti', element: <AbsencesPage /> },
+  { path: 'statistika', label: 'Statistika', element: <StatsPage /> },
+  { path: 'nastavitve', label: 'Nastavitve', admin: true, element: <SettingsPage /> },
+  { path: 'obvestila', label: 'Obvestila', hidden: true, element: <NotificationsPage /> },
 ];
 
 /** Extra anonymised demo rows for this module's tables. */
 export function seed(): ModuleSeed {
-  return {};
+  return otherSeed();
 }
 
-/** Header widgets of this module (e.g. notification bell). */
+/** Header widgets of this module: the notification bell. */
 export function HeaderExtras() {
-  return null;
+  return <Bell />;
 }

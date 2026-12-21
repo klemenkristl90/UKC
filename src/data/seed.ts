@@ -81,5 +81,6 @@ function baseSeed(): State {
     notifications: [],
     audit: [],
     posts: [],
+    openShifts: [],
   };
 }
