@@ -1,0 +1,428 @@
+// Admin: people and accounts. Approvals, invitations, roles, employment data, deactivation, list import.
+import { useMemo, useState, type FormEvent } from 'react';
+import { useSession } from '@/auth/session';
+import { useTable } from '@/data/db';
+import {
+  CATEGORIES, CATEGORY_LABELS, defaultRole, isLastSuperadmin, parsePeopleImport, ROLE_LABELS, statusLabel, validatePerson, type FieldErrors,
+} from '@/domain/accounts';
+import { ALL_ROLES } from '@/domain/permissions';
+import type { Person, PersonCategory, Role, UnitId, UserAccount } from '@/domain/types';
+import {
+  approveRegistration, AUDIT_LABELS, deactivate, importPeople, invitePerson, reactivate, rejectRegistration, saveAdminEdit,
+} from './actions';
+import { EMPTY_DRAFT, PersonFields, type PersonDraft } from './PersonFields';
+import { Checks, DemoNote, Dialog, Field, UnitChecks, useToast } from './ui';
+
+interface Row { person: Person; account: UserAccount }
+type StatusFilter = '' | UserAccount['status'];
+
+const ROLE_HINTS: Record<Role, string> = {
+  superadmin: 'Vse: nastavitve, uporabniki, objava vseh urnikov',
+  unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote',
+  head: 'Bere vse urnike in statistiko, odobri izjeme',
+  secretary: 'Bere objavljene urnike in dnevnik sprememb, vnaša bolniške',
+  employee: 'Svoje želje, urnik, menjave, odsotnosti, statistika',
+  rotating: 'Kot zaposleni + profil kroženja',
+};
+const statusClass = (a: UserAccount) => (a.status === 'active' ? 'ok' : a.status === 'disabled' ? 'off' : 'wait');
+const dateTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+export function UsersPage() {
+  const { person: me, can } = useSession();
+  const persons = useTable('persons');
+  const accounts = useTable('accounts');
+  const auditLog = useTable('audit');
+  const units = useTable('units');
+  const [toast, showToast] = useToast();
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<StatusFilter>('');
+  const [role, setRole] = useState<Role | ''>('');
+  const [category, setCategory] = useState<PersonCategory | ''>('');
+  const [unit, setUnit] = useState<UnitId | ''>('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<'invite' | 'import' | null>(null);
+
+  const rows = useMemo<Row[]>(() => {
+    const byId = new Map(persons.map((p) => [p.id, p]));
+    return accounts.flatMap((account) => {
+      const person = byId.get(account.personId);
+      return person ? [{ person, account }] : [];
+    }).sort((a, b) => a.person.displayName.localeCompare(b.person.displayName, 'sl', { numeric: true }));
+  }, [persons, accounts]);
+
+  if (!me || !can('users.manage')) return <section><h2>Uporabniki</h2><p>Ta stran je na voljo samo adminu urnika.</p></section>;
+
+  const pending = rows.filter((r) => r.account.status === 'pending_approval');
+  const q = query.trim().toLowerCase();
+  const filtered = rows.filter(({ person, account }) =>
+    (!q || `${person.displayName} ${person.firstName} ${person.lastName} ${account.email}`.toLowerCase().includes(q))
+    && (!status || account.status === status)
+    && (!role || account.roles.includes(role))
+    && (!category || (person.category === category && person.rostered !== false))
+    && (!unit || person.units.includes(unit)));
+  const count = (s: UserAccount['status']) => rows.filter((r) => r.account.status === s).length;
+  const filtersOn = !!(q || status || role || category || unit);
+  const editingRow = rows.find((r) => r.account.id === editing);
+  const userAudit = auditLog.filter((a) => a.action.startsWith('user.')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
+  const nameOf = (id: string) => persons.find((p) => p.id === id)?.displayName ?? id;
+
+  return (
+    <section>
+      <div className="row auth-head">
+        <h2>Uporabniki</h2>
+        <div className="row">
+          <button className="pri" onClick={() => setDialog('invite')}>Povabi osebo</button>
+          <button onClick={() => setDialog('import')}>Uvozi seznam</button>
+        </div>
+      </div>
+      <p className="note">
+        Aktivni: {count('active')}, čakajo na odobritev: {count('pending_approval')}, povabljeni: {count('invited')}, onemogočeni: {count('disabled')}.
+      </p>
+
+      {pending.length > 0 && (
+        <div className="auth-pending" aria-labelledby="auth-pending-h">
+          <h3 id="auth-pending-h">Čakajo na odobritev <span className="badge red">{pending.length}</span></h3>
+          <ul className="auth-list">
+            {pending.map(({ person, account }) => (
+              <li key={account.id}>
+                <div>
+                  <b>{person.displayName}</b> <span className="note">{account.email}</span>
+                  <div className="note">
+                    {CATEGORY_LABELS[person.category]}, {person.employmentPct} %, enote: {person.units.join(', ') || 'brez'}. Oddano {dateTime(account.createdAt)}.
+                  </div>
+                </div>
+                <div className="row">
+                  <button className="pri" onClick={() => { approveRegistration(me.id, account); showToast(`${person.displayName}: registracija odobrena.`); }}>Odobri</button>
+                  <button onClick={() => setEditing(account.id)}>Preglej</button>
+                  <button onClick={() => { rejectRegistration(me.id, account); showToast(`${person.displayName}: registracija zavrnjena.`); }}>Zavrni</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="auth-filters" role="search" aria-label="Filter oseb">
+        <Field label="Iskanje">
+          {(p) => <input {...p} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ime ali e-naslov" />}
+        </Field>
+        <Field label="Stanje računa">
+          {(p) => (
+            <select {...p} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
+              <option value="">Vsa</option>
+              <option value="active">Aktivni</option>
+              <option value="pending_approval">Čakajo na odobritev</option>
+              <option value="invited">Povabljeni</option>
+              <option value="disabled">Onemogočeni</option>
+            </select>
+          )}
+        </Field>
+        <Field label="Vloga">
+          {(p) => (
+            <select {...p} value={role} onChange={(e) => setRole(e.target.value as Role | '')}>
+              <option value="">Vse</option>
+              {ALL_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Kategorija">
+          {(p) => (
+            <select {...p} value={category} onChange={(e) => setCategory(e.target.value as PersonCategory | '')}>
+              <option value="">Vse</option>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Enota">
+          {(p) => (
+            <select {...p} value={unit} onChange={(e) => setUnit(e.target.value as UnitId | '')}>
+              <option value="">Vse</option>
+              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          )}
+        </Field>
+      </div>
+      <div className="row auth-count" aria-live="polite">
+        <span className="note">Prikazanih {filtered.length} od {rows.length}.</span>
+        {filtersOn && <button className="small" onClick={() => { setQuery(''); setStatus(''); setRole(''); setCategory(''); setUnit(''); }}>Počisti filtre</button>}
+      </div>
+
+      <table className="plain auth-users">
+        <thead>
+          <tr>
+            <th scope="col">Oseba</th><th scope="col">Kategorija</th><th scope="col">Delež</th><th scope="col">Enote</th>
+            <th scope="col">Vloge</th><th scope="col">Stanje</th><th scope="col"><span className="auth-sr">Dejanja</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.map(({ person, account }) => (
+            <tr key={account.id} className={account.status === 'disabled' ? 'auth-off' : ''}>
+              <th scope="row">
+                {person.displayName}{person.id === me.id && <span className="note"> (jaz)</span>}
+                <div className="note auth-mail">{account.email}</div>
+              </th>
+              <td data-label="Kategorija">{person.rostered === false ? 'Ni v razporedu' : CATEGORY_LABELS[person.category]}</td>
+              <td data-label="Delež">{person.employmentPct} %</td>
+              <td data-label="Enote">{person.units.join(', ') || 'brez'}</td>
+              <td data-label="Vloge">
+                {account.roles.map((r) => ROLE_LABELS[r] + (r === 'unit_editor' && account.editorOf.length ? ` (${account.editorOf.join(', ')})` : '')).join(', ') || 'brez'}
+              </td>
+              <td data-label="Stanje"><span className={`auth-status ${statusClass(account)}`}>{statusLabel(account)}</span></td>
+              <td className="auth-actions">
+                <button className="small" onClick={() => setEditing(account.id)} aria-label={`Uredi: ${person.displayName}`}>Uredi</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {filtered.length === 0 && <p className="placeholder">Noben račun ne ustreza filtrom.</p>}
+
+      <h3>Zadnje spremembe</h3>
+      {userAudit.length === 0
+        ? <p className="note">Še ni sprememb. Vsaka odobritev, sprememba vlog in deaktivacija se zapiše sem.</p>
+        : (
+          <ul className="auth-audit">
+            {userAudit.map((a) => (
+              <li key={a.id}>
+                <span className="note">{dateTime(a.at)}</span>
+                <span><b>{AUDIT_LABELS[a.action] ?? a.action}.</b> {a.detail} <span className="note">({nameOf(a.actorId)})</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+      {editingRow && <EditDialog key={editingRow.account.id} row={editingRow} me={me} rows={rows} onClose={() => setEditing(null)} onDone={(t) => { setEditing(null); showToast(t); }} />}
+      {dialog === 'invite' && <InviteDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
+      {dialog === 'import' && <ImportDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
+      {toast}
+    </section>
+  );
+}
+
+function RoleChecks({ roles, editorOf, onChange, lockSuperadmin }: {
+  roles: Role[]; editorOf: UnitId[]; onChange: (roles: Role[], editorOf: UnitId[]) => void; lockSuperadmin?: string;
+}) {
+  return (
+    <>
+      <Checks
+        legend="Vloge"
+        options={ALL_ROLES.map((r) => ({ id: r, label: `${ROLE_LABELS[r]}: ${ROLE_HINTS[r].toLowerCase()}`, disabled: r === 'superadmin' && !!lockSuperadmin }))}
+        value={roles} onChange={(next) => onChange(next, editorOf)}
+      />
+      {lockSuperadmin && <p className="note">{lockSuperadmin}</p>}
+      {roles.includes('unit_editor') && (
+        <UnitChecks
+          legend="Ureja urnik enot" value={editorOf} onChange={(next) => onChange(roles, next)}
+          error={editorOf.length ? undefined : 'Urejevalec enote potrebuje vsaj eno enoto.'}
+        />
+      )}
+    </>
+  );
+}
+
+function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; rows: Row[]; onClose: () => void; onDone: (toast: string) => void }) {
+  const { person, account } = row;
+  const [draft, setDraft] = useState<PersonDraft>({
+    firstName: person.firstName, lastName: person.lastName, email: person.email,
+    category: person.category, employmentPct: person.employmentPct, units: person.units,
+  });
+  const [independent, setIndependent] = useState(person.independent);
+  const [mentorId, setMentorId] = useState(person.mentorId ?? '');
+  const [roles, setRoles] = useState<Role[]>(account.roles);
+  const [editorOf, setEditorOf] = useState<UnitId[]>(account.editorOf);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [confirmOff, setConfirmOff] = useState(false);
+
+  const isMe = person.id === me.id;
+  const lastAdmin = isLastSuperadmin(rows.map((r) => r.account), account.id);
+  const lockSuperadmin = isMe ? 'Svoje vloge admina si ne moreš odvzeti sam(a).' : lastAdmin ? 'To je edini aktivni admin; vloge ni mogoče odvzeti.' : undefined;
+  const mentors = rows.filter((r) => r.person.id !== person.id && r.person.category === 'specialist' && r.person.active && r.person.rostered !== false);
+  const editorMissingUnits = roles.includes('unit_editor') && editorOf.length === 0;
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const errs = validatePerson(draft, rows.map((r) => r.account.email), { ignoreEmail: account.email });
+    setErrors(errs);
+    if (Object.keys(errs).length || editorMissingUnits || roles.length === 0) return;
+    saveAdminEdit(me.id, row, {
+      ...person, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), email: draft.email,
+      category: draft.category as PersonCategory, employmentPct: draft.employmentPct, units: draft.units,
+      independent, mentorId: mentorId || undefined,
+    }, roles, editorOf);
+    onDone(`${draft.firstName} ${draft.lastName}: spremembe so shranjene.`);
+  };
+
+  return (
+    <Dialog title={`Uredi: ${person.displayName}`} onClose={onClose}>
+      <p className="note">Stanje računa: <span className={`auth-status ${statusClass(account)}`}>{statusLabel(account)}</span></p>
+      <form onSubmit={save} noValidate>
+        <PersonFields value={draft} onChange={setDraft} errors={errors} />
+        <div className="auth-grid2">
+          <Field label="Samostojnost">
+            {(p) => (
+              <select {...p} value={independent ? '1' : '0'} onChange={(e) => setIndependent(e.target.value === '1')}>
+                <option value="1">Dela samostojno</option>
+                <option value="0">Dela z nadzorom</option>
+              </select>
+            )}
+          </Field>
+          <Field label="Mentor">
+            {(p) => (
+              <select {...p} value={mentorId} onChange={(e) => setMentorId(e.target.value)}>
+                <option value="">Brez mentorja</option>
+                {mentors.map((m) => <option key={m.person.id} value={m.person.id}>{m.person.displayName}</option>)}
+              </select>
+            )}
+          </Field>
+        </div>
+        <RoleChecks roles={roles} editorOf={editorOf} lockSuperadmin={lockSuperadmin} onChange={(r, e) => { setRoles(r); setEditorOf(e); }} />
+        {roles.length === 0 && <p className="auth-error" role="alert">Izberi vsaj eno vlogo.</p>}
+        <div className="row auth-dialog-foot">
+          <button className="pri" type="submit">Shrani</button>
+          <button type="button" onClick={onClose}>Prekliči</button>
+        </div>
+      </form>
+
+      <div className="auth-danger">
+        <h4>Račun</h4>
+        {account.status === 'pending_approval' && (
+          <div className="row">
+            <button onClick={() => { approveRegistration(me.id, account); onDone(`${person.displayName}: registracija odobrena.`); }}>Odobri registracijo</button>
+            <button onClick={() => { rejectRegistration(me.id, account); onDone(`${person.displayName}: registracija zavrnjena.`); }}>Zavrni</button>
+          </div>
+        )}
+        {account.status === 'disabled' && (
+          <button onClick={() => { reactivate(me.id, account); onDone(`${person.displayName}: račun je spet aktiven.`); }}>Ponovno aktiviraj</button>
+        )}
+        {(account.status === 'active' || account.status === 'invited') && (
+          isMe || lastAdmin
+            ? <p className="note">{isMe ? 'Svojega računa ne moreš deaktivirati.' : 'Edinega aktivnega admina ni mogoče deaktivirati.'}</p>
+            : confirmOff
+              ? (
+                <div role="alertdialog" aria-label="Potrditev deaktivacije">
+                  <p>
+                    {account.status === 'invited'
+                      ? 'Povabilo bo preklicano.'
+                      : 'Oseba se ne bo mogla več prijaviti in ne bo več v izboru za nove urnike. Obstoječi vpisi v urnikih ostanejo.'}
+                  </p>
+                  <div className="row">
+                    <button className="pri" onClick={() => { deactivate(me.id, account); onDone(`${person.displayName}: ${account.status === 'invited' ? 'povabilo preklicano' : 'račun deaktiviran'}.`); }}>
+                      {account.status === 'invited' ? 'Da, prekliči povabilo' : 'Da, deaktiviraj'}
+                    </button>
+                    <button onClick={() => setConfirmOff(false)}>Ne</button>
+                  </div>
+                </div>
+              )
+              : <button onClick={() => setConfirmOff(true)}>{account.status === 'invited' ? 'Prekliči povabilo' : 'Deaktiviraj račun'}</button>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function InviteDialog({ me, emails, onClose, onDone }: { me: Person; emails: string[]; onClose: () => void; onDone: (toast: string) => void }) {
+  const [draft, setDraft] = useState<PersonDraft>(EMPTY_DRAFT);
+  const [roles, setRoles] = useState<Role[] | null>(null); // null = follow the category default
+  const [editorOf, setEditorOf] = useState<UnitId[]>([]);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const effectiveRoles = roles ?? (draft.category ? [defaultRole(draft.category)] : ['employee' as Role]);
+  const editorMissingUnits = effectiveRoles.includes('unit_editor') && editorOf.length === 0;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const errs = validatePerson(draft, emails, { requireUnits: true });
+    setErrors(errs);
+    if (Object.keys(errs).length || editorMissingUnits || effectiveRoles.length === 0) return;
+    const account = invitePerson(me.id, { ...draft, category: draft.category as PersonCategory }, effectiveRoles, editorOf);
+    onDone(`Povabilo za ${account.email} je pripravljeno.`);
+  };
+  return (
+    <Dialog title="Povabi osebo" onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <PersonFields value={draft} onChange={setDraft} errors={errors} />
+        <RoleChecks roles={effectiveRoles} editorOf={editorOf} onChange={(r, e) => { setRoles(r); setEditorOf(e); }} />
+        {effectiveRoles.length === 0 && <p className="auth-error" role="alert">Izberi vsaj eno vlogo.</p>}
+        <DemoNote>E-pošta se ne pošlje. Račun dobi stanje »Povabljen«; povabljeni ga aktivira s prvo prijavo.</DemoNote>
+        <div className="row auth-dialog-foot">
+          <button className="pri" type="submit">Pošlji povabilo</button>
+          <button type="button" onClick={onClose}>Prekliči</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const IMPORT_EXAMPLE = [
+  'ime\tpriimek\te-naslov\tkategorija\t%',
+  'Uvoz\t01\tuvoz01@demo.invalid\tspecialist\t100',
+  'Uvoz\t02\tuvoz02@demo.invalid\tspecializant\t80',
+  'Uvoz\t03\tuvoz03@demo.invalid\tkrožeči specializant\t',
+  'Uvoz\t04\tni-naslov\tsekundarij\t50',
+  'Uvoz\t05\tuvoz02@demo.invalid\tvratar\t120',
+].join('\n');
+
+function ImportDialog({ me, emails, onClose, onDone }: { me: Person; emails: string[]; onClose: () => void; onDone: (toast: string) => void }) {
+  const [text, setText] = useState('');
+  const result = useMemo(() => parsePeopleImport(text, emails), [text, emails]);
+  const delimiterName = result.delimiter === '\t' ? 'tabulator' : result.delimiter === ';' ? 'podpičje' : 'vejica';
+  const confirm = () => {
+    const n = importPeople(me.id, result.valid);
+    onDone(`Uvoženo: ${n}. Računi imajo stanje »Povabljen«.`);
+  };
+  return (
+    <Dialog title="Uvoz seznama oseb" onClose={onClose} wide>
+      <p className="note">
+        Prilepi vrstice iz Excela ali CSV. Stolpci: ime, priimek, e-naslov, kategorija, % zaposlitve. Vrstica z naslovi stolpcev je neobvezna.
+      </p>
+      <Field label="Seznam (CSV ali TSV)">
+        {(p) => <textarea {...p} className="auth-paste" rows={6} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} placeholder={'ime\tpriimek\te-naslov\tkategorija\t%'} />}
+      </Field>
+      <div className="row">
+        <button type="button" className="small" onClick={() => setText(IMPORT_EXAMPLE)}>Vstavi primer</button>
+        {text && <button type="button" className="small" onClick={() => setText('')}>Počisti</button>}
+      </div>
+
+      {result.rows.length > 0 && (
+        <>
+          <h4 aria-live="polite">
+            Predogled: {result.valid.length} za uvoz
+            {result.errorCount > 0 && <span className="red">, {result.errorCount} z napako</span>}
+          </h4>
+          <p className="note">Ločilo: {delimiterName}. {result.hasHeader ? 'Prva vrstica so naslovi stolpcev.' : 'Brez vrstice z naslovi.'} Vrstice z napako se ne uvozijo.</p>
+          <div className="auth-preview">
+            <table className="plain">
+              <thead>
+                <tr><th scope="col">Vrstica</th><th scope="col">Ime in priimek</th><th scope="col">E-naslov</th><th scope="col">Kategorija</th><th scope="col">%</th><th scope="col">Stanje</th></tr>
+              </thead>
+              <tbody>
+                {result.rows.map((r) => (
+                  <tr key={r.line} className={r.errors.length ? 'auth-bad' : ''}>
+                    <td>{r.line}</td>
+                    <td>{`${r.firstName} ${r.lastName}`.trim() || '–'}</td>
+                    <td>{r.email || '–'}</td>
+                    <td>{r.category ? CATEGORY_LABELS[r.category] : r.categoryText || '–'}</td>
+                    <td>{r.employmentPct}</td>
+                    <td>
+                      {r.errors.length
+                        ? <><b className="red">Napaka.</b> {r.errors.join(' ')}</>
+                        : <><b className="ok">V redu.</b> {r.warnings.join(' ')}</>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <DemoNote>Uvožene osebe dobijo račun s stanjem »Povabljen«, privzeto vlogo po kategoriji in privzeto enoto (pripravniki: Pripravniki, ostali: EzB). Enote in vloge popraviš z gumbom Uredi.</DemoNote>
+      <div className="row auth-dialog-foot">
+        <button className="pri" disabled={result.valid.length === 0} onClick={confirm}>
+          {result.valid.length ? `Uvozi veljavne vrstice (${result.valid.length})` : 'Uvozi'}
+        </button>
+        <button type="button" onClick={onClose}>Prekliči</button>
+      </div>
+    </Dialog>
+  );
+}

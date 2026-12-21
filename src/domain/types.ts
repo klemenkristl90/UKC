@@ -40,6 +40,16 @@ export interface Person {
   independent: boolean;
   mentorId?: Id;
   active: boolean;
+  /** Contact phone, edited by the person (auth module). */
+  phone?: string;
+  /** Rotation period and home institution for rotating staff. */
+  rotationFrom?: ISODate;
+  rotationTo?: ISODate;
+  homeInstitution?: string;
+  /** What and how the person wants to be notified; defaults in domain/notificationPrefs.ts. */
+  notificationPrefs?: import('./notificationPrefs').NotificationPrefs;
+  /** false = never placed on rosters (e.g. secretary). Missing = rostered. */
+  rostered?: boolean;
 }
 
 export interface UserAccount {
@@ -52,6 +62,13 @@ export interface UserAccount {
   /** For unit_editor: which units they edit. */
   editorOf: UnitId[];
   createdAt: string;
+  /** Who sent the invitation (person id). */
+  invitedBy?: Id;
+  /** Who approved or rejected a self-registration, and when. */
+  decidedBy?: Id;
+  decidedAt?: string;
+  /** Self-registration was rejected (status is 'disabled'). */
+  rejected?: boolean;
 }
 
 export type ShiftKind = 'shift' | 'absence' | 'other';
