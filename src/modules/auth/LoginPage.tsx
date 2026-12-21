@@ -1,4 +1,5 @@
-// Sign-in with a simulated magic link. No passwords anywhere in the demo.
+// Sign-in with e-mail and password, plus "forgotten password". In the demo nothing is sent and
+// the password is not checked or stored; production hands both to the auth service.
 import { useState, type FormEvent } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -12,7 +13,10 @@ import { Avatar } from '@/ui/Avatar';
 
 type Step =
   | { kind: 'form' }
-  | { kind: 'sent'; account: UserAccount }
+  | { kind: 'forgot' }
+  | { kind: 'forgot-sent'; email: string }
+  | { kind: 'reset'; email: string }
+  | { kind: 'reset-done' }
   | { kind: 'blocked'; account: UserAccount }
   | { kind: 'unknown'; email: string };
 
@@ -24,6 +28,8 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
   const [error, setError] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'form' });
   const [remember, setRemember] = useState(true);
+  const [password, setPassword] = useState('');
+  const [pwError, setPwError] = useState('');
 
   if (person) {
     return (
@@ -38,18 +44,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
     );
   }
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const mail = normalizeEmail(email);
-    if (!isValidEmail(mail)) { setError('Vpiši veljaven e-naslov.'); return; }
-    setError('');
-    const account = accounts.find((a) => normalizeEmail(a.email) === mail);
-    if (!account) setStep({ kind: 'unknown', email: mail });
-    else if (account.status === 'active' || account.status === 'invited') setStep({ kind: 'sent', account });
-    else setStep({ kind: 'blocked', account });
-  };
-
-  const openLink = (account: UserAccount) => {
+  const enter = (account: UserAccount) => {
     if (account.status === 'invited') acceptInvitation(account);
     signInAs(account.personId, remember);
     // Inside AuthGate the content appears by itself; on the sign-in route go to the profile.
@@ -58,11 +53,40 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
     else if (['#prijava', '#registracija'].includes(window.location.hash)) navigate('urnik');
   };
 
-  const back = <button type="button" onClick={() => setStep({ kind: 'form' })}>Nazaj</button>;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const mail = normalizeEmail(email);
+    const mailOk = isValidEmail(mail);
+    setError(mailOk ? '' : 'Vpiši veljaven e-naslov.');
+    setPwError(password ? '' : 'Vpiši geslo.');
+    if (!mailOk || !password) return;
+    const account = accounts.find((a) => normalizeEmail(a.email) === mail);
+    if (!account) setStep({ kind: 'unknown', email: mail });
+    else if (account.status === 'active' || account.status === 'invited') enter(account);
+    else setStep({ kind: 'blocked', account });
+  };
+
+  const sendReset = (e: FormEvent) => {
+    e.preventDefault();
+    const mail = normalizeEmail(email);
+    if (!isValidEmail(mail)) { setError('Vpiši veljaven e-naslov.'); return; }
+    setError('');
+    setStep({ kind: 'forgot-sent', email: mail });
+  };
+
+  const saveNew = (e: FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) { setPwError('Geslo naj ima vsaj 8 znakov.'); return; }
+    setPwError(''); setPassword('');
+    setStep({ kind: 'reset-done' });
+  };
+
+  const back = <button type="button" onClick={() => { setStep({ kind: 'form' }); setError(''); setPwError(''); }}>Nazaj na prijavo</button>;
 
   return (
-    <section className="auth-card">
-      <h2>Prijava</h2>
+    <section className="auth-card auth-screen">
+      <h2>{step.kind === 'forgot' || step.kind === 'forgot-sent' ? 'Pozabljeno geslo' : step.kind === 'reset' || step.kind === 'reset-done' ? 'Ponastavi geslo' : 'Prijava'}</h2>
+      {step.kind === 'form' && <p className="auth-lead">Prijava z e-pošto. Nove račune potrdi administrator.</p>}
       {step.kind === 'form' && (
         <>
           <div className="auth-quick" role="group" aria-label="Hitra prijava z demo računom">
@@ -80,33 +104,59 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
               );
             })}
           </div>
-          <p className="auth-or"><span>ali z e-naslovom</span></p>
+          <p className="auth-or"><span>ali z e-pošto in geslom</span></p>
           <form onSubmit={submit} noValidate>
-            <Field label="E-naslov" error={error}>
-              {(p) => <input {...p} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ime@ukc.invalid" />}
+            <Field label="E-pošta" error={error}>
+              {(p) => <input {...p} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+            </Field>
+            <Field label="Geslo" error={pwError}>
+              {(p) => <input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
             </Field>
             <label className="auth-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> <span>Zapomni si me na tej napravi</span></label>
-            <div className="row">
-              <button className="pri" type="submit">Pošlji povezavo za prijavo</button>
-              <a className="auth-link" href="#registracija">Nimam računa: registracija</a>
+            <button className="pri auth-wide" type="submit">Prijavi se</button>
+            <div className="row auth-actions">
+              <button type="button" onClick={() => navigate('registracija')}>Ustvari račun</button>
+              <button type="button" className="auth-ghost" onClick={() => { setStep({ kind: 'forgot' }); setError(''); setPwError(''); }}>Pozabljeno geslo</button>
             </div>
           </form>
-          <DemoNote>Prijava je simulirana: e-pošta se ne pošlje, gesel ni (v pravi različici povezavo klikneš v e-pošti). Z "Zapomni si me" ostaneš prijavljen tudi po zaprtju brskalnika.</DemoNote>
+          <DemoNote>Gesla se ne preverja in ne shrani, zato ne vpisuj pravega. V pravi različici prijavo in gesla hrani varna prijavna storitev. Z "Zapomni si me" ostaneš prijavljen tudi po zaprtju brskalnika.</DemoNote>
         </>
       )}
-      {step.kind === 'sent' && (
+      {step.kind === 'forgot' && (
+        <form onSubmit={sendReset} noValidate>
+          <p className="auth-lead">Vpiši e-pošto računa. Poslali ti bomo povezavo, s katero nastaviš novo geslo.</p>
+          <Field label="E-pošta" error={error}>
+            {(p) => <input {...p} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+          </Field>
+          <button className="pri auth-wide" type="submit">Pošlji povezavo</button>
+          <div className="row auth-actions">{back}</div>
+        </form>
+      )}
+      {step.kind === 'forgot-sent' && (
         <div role="status">
-          <h3>{step.account.status === 'invited' ? 'Povabilo čaka' : 'Povezava poslana'}</h3>
-          <p>
-            {step.account.status === 'invited'
-              ? <>Za <b>{step.account.email}</b> je admin pripravil povabilo. Z odprtjem povezave račun aktiviraš.</>
-              : <>Na <b>{step.account.email}</b> smo poslali povezavo za prijavo. Velja 15 minut in jo lahko uporabiš enkrat.</>}
-          </p>
-          <div className="row">
-            <button className="pri" onClick={() => openLink(step.account)}>Odpri povezavo (demo)</button>
+          <p className="auth-lead">Če za <b>{step.email}</b> obstaja račun, je povezava za novo geslo na poti. Velja 60 minut.</p>
+          <div className="row auth-actions">
+            <button className="pri" onClick={() => { setPassword(''); setStep({ kind: 'reset', email: step.email }); }}>Odpri povezavo (demo)</button>
             {back}
           </div>
-          <DemoNote>V pravi različici klikneš povezavo v e-pošti. Tukaj jo nadomešča gumb.</DemoNote>
+          <DemoNote>E-pošta ni poslana. V pravi različici klikneš povezavo v e-pošti, tukaj jo nadomešča gumb.</DemoNote>
+        </div>
+      )}
+      {step.kind === 'reset' && (
+        <form onSubmit={saveNew} noValidate>
+          <p className="auth-lead">Nastavi novo geslo za <b>{step.email}</b>.</p>
+          <Field label="Novo geslo" error={pwError}>
+            {(p) => <input {...p} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          </Field>
+          <button className="pri auth-wide" type="submit">Shrani novo geslo</button>
+          <div className="row auth-actions">{back}</div>
+        </form>
+      )}
+      {step.kind === 'reset-done' && (
+        <div role="status">
+          <p className="auth-lead">Novo geslo je nastavljeno. Prijavi se z njim.</p>
+          <div className="row auth-actions">{back}</div>
+          <DemoNote>Geslo ni bilo nikamor shranjeno.</DemoNote>
         </div>
       )}
       {step.kind === 'blocked' && (
@@ -128,7 +178,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
             <button className="pri" onClick={() => navigate('registracija')}>Registracija</button>
             {back}
           </div>
-          <DemoNote>Prava različica zaradi varnosti ne razkrije, ali račun obstaja: vedno pokaže »Povezava poslana«.</DemoNote>
+          <DemoNote>Prava različica zaradi varnosti ne razkrije, ali račun obstaja: pokaže samo »E-pošta ali geslo ni pravilno«.</DemoNote>
         </div>
       )}
     </section>

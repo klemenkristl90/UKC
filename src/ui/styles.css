@@ -837,3 +837,12 @@ button{border-radius:999px;padding:6px 16px}
 button.small{padding:2px 12px}
 .panel{border-radius:var(--r-lg);border-color:var(--line)}
 :focus-visible{outline:2px solid var(--brand-bg);outline-offset:2px}
+.auth-screen{border-top:0;max-width:440px;padding-top:24px}
+.auth-screen h2{font-size:30px;font-weight:800;margin-bottom:10px}
+.auth-lead{color:var(--mute);font-size:16px;margin:0 0 16px}
+.auth-screen form{gap:16px}
+.auth-screen .auth-field input{min-height:46px;border-radius:14px;border-color:var(--line);box-shadow:0 1px 2px rgb(0 0 0/.05)}
+.auth-wide{width:100%;min-height:46px}
+.auth-actions{margin-top:4px;gap:8px}
+.auth-actions button{min-height:44px}
+button.auth-ghost{border-color:transparent;background:none}

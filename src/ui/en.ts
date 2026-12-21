@@ -100,3 +100,11 @@ Object.assign(EN, {
   'Vpiši e-naslov. Poslali ti bomo povezavo za prijavo, gesla ne potrebuješ.': 'Enter your email. We will send you a sign-in link, no password needed.',
   'Prijava je simulirana: e-pošta se ne pošlje, gesel ni (v pravi različici povezavo klikneš v e-pošti). Z "Zapomni si me" ostaneš prijavljen tudi po zaprtju brskalnika.': 'Sign-in is simulated: no email is sent, there are no passwords (in the real version you click the link in the email). With "Remember me" you stay signed in after closing the browser.',
 });
+Object.assign(EN, {
+  'Prijava z e-pošto. Nove račune potrdi administrator.': 'Sign in with e-mail. New accounts are approved by the administrator.',
+  'E-pošta': 'E-mail', 'Geslo': 'Password', 'Prijavi se': 'Sign in', 'Ustvari račun': 'Create account', 'Pozabljeno geslo': 'Forgotten password',
+  'Pošlji povezavo': 'Send link', 'Nazaj na prijavo': 'Back to sign in', 'Ponastavi geslo': 'Reset password', 'Novo geslo': 'New password',
+  'Shrani novo geslo': 'Save new password', 'Registriraj se': 'Register', 'Že imam račun': 'I already have an account', 'ali z e-pošto in geslom': 'or with e-mail and password',
+  'Vpiši geslo.': 'Enter your password.', 'Geslo naj ima vsaj 8 znakov.': 'Password needs at least 8 characters.', 'Vsaj 8 znakov.': 'At least 8 characters.',
+  'Vse strani': 'All pages', 'Moj račun': 'My account', 'Videz in jezik': 'Appearance and language',
+});
