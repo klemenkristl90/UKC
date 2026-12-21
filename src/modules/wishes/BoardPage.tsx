@@ -7,8 +7,8 @@ import { isHoliday } from '@/domain/holidays';
 import type { Person, YearMonth } from '@/domain/types';
 import { collectState, daySummary, daysUntil, describeStanding, submittedShare, wishInfo, type DaySummary } from '@/domain/wishes';
 import { findSubmission, KIND_CHANGE_REQUEST, KIND_REMINDER, remind, reminderPrefix, setCollecting } from './actions';
-import { defaultMonth, MonthSelect } from './MyMonthPage';
-import { CalendarLegend, CounterPanel, SubmissionSummary, usePersonMonth, WishCalendar } from './parts';
+import { WishEditor } from './WishEditor';
+import { CalendarLegend, CounterPanel, defaultMonth, MonthSelect, SubmissionSummary, usePersonMonth, WishCalendar } from './parts';
 import { formatDateTime, today } from './today';
 import { isRostered } from '@/domain/persons';
 
@@ -158,7 +158,6 @@ export function BoardPage() {
                           <td>
                             {done ? <span className="badge wi-ok">Oddano</span> : s ? <span className="badge">{s.submittedAt ? 'Ponovno ureja' : 'Osnutek'}</span> : <span className="badge red">Ni oddano</span>}
                             {done && s?.submittedAt && <span className="note"> {formatDateTime(s.submittedAt)}</span>}
-                            {done && s?.confidentialNote && <span title="Ima zaupno opombo" aria-label="Ima zaupno opombo"> 🔒</span>}
                           </td>
                           <td className="wi-num">{wishCount(p.id)}</td>
                           <td className="wi-num">{n || '–'}</td>
@@ -188,7 +187,7 @@ export function BoardPage() {
 const SUMMARY_ROWS: { key: keyof Omit<DaySummary, 'date'>; label: string; tone: 'no' | 'want' | 'leave' }[] = [
   { key: 'noDay', label: 'Ne more dan', tone: 'no' },
   { key: 'noNight', label: 'Ne more noč', tone: 'no' },
-  { key: 'leave', label: 'od tega dopust / SI', tone: 'leave' },
+  { key: 'leave', label: 'od tega dopust / SI / bolniška', tone: 'leave' },
   { key: 'wantDay', label: 'Želi dan', tone: 'want' },
   { key: 'wantNight', label: 'Želi noč', tone: 'want' },
 ];
@@ -243,30 +242,35 @@ function SummaryGrid({ summary, persons }: { summary: DaySummary[]; persons: Per
   );
 }
 
-/** Read-only view of one person's submission for the admin (includes the confidential note). */
+/** View of one person's submission for the admin; "Uredi želje" opens the calendar editor in admin mode. */
 function PersonView({ person, month, onBack }: { person: Person; month: YearMonth; onBack: () => void }) {
   const submissions = useTable('wishSubmissions');
   const standingAll = useTable('standingWishes');
   const submission = findSubmission(submissions, person.id, month);
-  const { effective, standing, groups, holidays } = usePersonMonth(person.id, month);
+  const { effective, standing, holidays } = usePersonMonth(person.id, month);
   const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const notes = effective.filter((w) => w.note || w.type === 'EXT' || w.date === selected);
   const mine = standingAll.filter((s) => s.personId === person.id);
+  if (editing) return <WishEditor person={person} month={month} mode="admin" onClose={() => setEditing(false)} />;
   return (
     <section className="wi-page">
-      <button type="button" onClick={onBack}>← Nazaj na ploščo</button>
+      <div className="row">
+        <button type="button" onClick={onBack}>← Nazaj na ploščo</button>
+        <button type="button" className="pri" onClick={() => setEditing(true)}>Uredi želje</button>
+      </div>
       <div className="row wi-head">
         <h2>{person.displayName}, {formatMonth(month)}</h2>
         {submission?.status === 'submitted'
           ? <span className="badge wi-ok">Oddano {submission.submittedAt ? formatDateTime(submission.submittedAt) : ''}</span>
           : <span className={`badge ${submission ? '' : 'red'}`}>{submission ? 'Osnutek (ni oddano)' : 'Ni oddano'}</span>}
       </div>
-      <p className="note">Bralni pogled. {person.category === 'specialist' ? 'Specialist' : 'Specializant'}, zaposlitev {person.employmentPct} %.</p>
+      <p className="note">Pregled oddaje. {person.category === 'specialist' ? 'Specialist' : 'Specializant'}, zaposlitev {person.employmentPct} %.</p>
       <div className="two">
         <div>
           {submission?.awayWholeMonth && <p className="wi-banner"><b>Ta mesec ga ni</b> (cel mesec).</p>}
-          <WishCalendar month={month} holidays={holidays} effective={effective} standing={standing} groups={groups} readOnly selected={selected} onSelect={setSelected} />
-          <CalendarLegend groups={groups} />
+          <WishCalendar month={month} holidays={holidays} effective={effective} standing={standing} readOnly current={selected} onCurrent={setSelected} />
+          <CalendarLegend />
           {notes.length > 0 && (
             <ul className="wi-plainlist">
               {notes.map((w) => (
@@ -277,7 +281,7 @@ function PersonView({ person, month, onBack }: { person: Person; month: YearMont
             </ul>
           )}
           <h3>Podatki oddaje</h3>
-          <SubmissionSummary submission={submission} showConfidential />
+          <SubmissionSummary submission={submission} showNote />
           <h3>Trajne želje</h3>
           {mine.length === 0 ? <p className="note">Nima trajnih želja.</p> : (
             <ul className="wi-plainlist">{mine.map((s) => <li key={s.id}>{describeStanding(s)}{s.note ? ` (${s.note})` : ''}</li>)}</ul>

@@ -129,6 +129,7 @@ export type WishType =
   | 'F' // prosto prosim
   | 'LD' // dopust
   | 'SI' // izobraževanje
+  | 'BS' // bolniška
   | 'EXT' // zunanja obveznost
   | 'MENTOR'; // mentorski dan
 
@@ -167,14 +168,24 @@ export interface WishSubmission {
   month: YearMonth;
   status: 'draft' | 'submitted';
   submittedAt?: string;
-  rotationPlace?: string;
   wantedDayShifts?: number;
   wantedNightShifts?: number;
   noOvertime?: boolean;
   awayWholeMonth?: boolean;
+  /** The single note of the submission ("Opomba za admina"); visible to the owner and the superadmin only. */
   freeText?: string;
-  /** Visible to the admin only. */
-  confidentialNote?: string;
+  /** Set while a submitted month is unlocked for editing: the wishes as they were submitted (see domain/wishes.ts). */
+  unlockSnapshot?: WishSnapshotItem[];
+  unlockedAt?: string;
+}
+
+/** One manual wish as it was at submission time; the basis of the change summary sent to the admin. */
+export interface WishSnapshotItem {
+  date: ISODate;
+  type: WishType;
+  label?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface ScheduleVersion {

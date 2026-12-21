@@ -2,9 +2,9 @@
 // obligation counter, deadline state and the per-day summary for the admin.
 import type {
   Assignment, Holiday, ISODate, MonthPeriod, Person, ScheduleVersion, ShiftType,
-  StandingWish, Wish, WishSubmission, WishType, YearMonth,
+  StandingWish, Wish, WishSnapshotItem, WishSubmission, WishType, YearMonth,
 } from './types';
-import { isWeekend, monthDates, weekday } from './dates';
+import { dayOf, isWeekend, monthDates, weekday } from './dates';
 import { isHoliday, workingDays } from './holidays';
 import { obligationHours, personMonthStats, round1, shiftsMissing } from './hours';
 
@@ -28,7 +28,8 @@ export const WISH_TYPES: WishTypeInfo[] = [
   { type: 'XN', code: 'XN', label: 'Ne noč', tone: 'no', defaultPriority: 'must' },
   { type: 'F', code: 'F', label: 'Prosto prosim', tone: 'free', defaultPriority: 'nice' },
   { type: 'LD', code: 'LD', label: 'Dopust', tone: 'leave', defaultPriority: 'must' },
-  { type: 'SI', code: 'SI', label: 'SI / izobraževanje', tone: 'leave', defaultPriority: 'must' },
+  { type: 'SI', code: 'SI', label: 'Izobraževanje (SI)', tone: 'leave', defaultPriority: 'must' },
+  { type: 'BS', code: 'BS', label: 'Bolniška', tone: 'leave', defaultPriority: 'must' },
   { type: 'EXT', code: 'EXT', label: 'Zunanja obveznost', tone: 'ext', defaultPriority: 'must' },
   { type: 'MENTOR', code: 'MD', label: 'Mentorski dan', tone: 'ext', defaultPriority: 'must' },
 ];
@@ -41,7 +42,7 @@ export function wishInfo(type: WishType): WishTypeInfo {
 
 export const WISH_ASSUMPTIONS = {
   /**
-   * Hours credited for one day of leave (LD) or education (SI) in the obligation counter.
+   * Hours credited for one day of leave (LD), education (SI) or sick leave (BS) in the obligation counter.
    * The old Excel counted 12 h per absence day; the HR system counts 8 h. Decided 21. 12. 2026: 8 h.
    */
   leaveHoursPerDay: 8,
@@ -190,7 +191,8 @@ export interface ObligationCounter {
   obligation: number;
   leaveDays: number;
   educationDays: number;
-  /** Hours credited for leave and education days. */
+  sickDays: number;
+  /** Hours credited for leave, education and sick-leave days. */
   absenceHours: number;
   /** Balance carried from the previous month's published schedule; null = no published schedule. */
   carryOver: number | null;
@@ -220,14 +222,15 @@ export function obligationCounter(input: {
   ).size;
   const leaveDays = countDays('LD');
   const educationDays = countDays('SI');
-  const absenceHours = (leaveDays + educationDays) * perDay;
+  const sickDays = countDays('BS');
+  const absenceHours = (leaveDays + educationDays + sickDays) * perDay;
   const obligation = obligationHours(month, employmentPct, holidays);
   const covered = absenceHours + (carryOver ?? 0);
   return {
     workingDays: workingDays(month, holidays),
     holidays: monthHolidays.length,
     holidaysOnWeekdays: monthHolidays.filter((d) => !isWeekend(d)).length,
-    obligation, leaveDays, educationDays, absenceHours, carryOver,
+    obligation, leaveDays, educationDays, sickDays, absenceHours, carryOver,
     remainingHours: round1(obligation - covered),
     shiftsMissing: shiftsMissing(obligation, covered),
   };
@@ -293,12 +296,12 @@ export interface DaySummary {
   noNight: string[];
   wantDay: string[];
   wantNight: string[];
-  /** Leave or education (subset of noDay and noNight). */
+  /** Leave, education or sick leave (subset of noDay and noNight). */
   leave: string[];
 }
 
-const BLOCKS_DAY: WishType[] = ['X', 'XD', 'F', 'LD', 'SI', 'EXT'];
-const BLOCKS_NIGHT: WishType[] = ['X', 'XN', 'F', 'LD', 'SI'];
+const BLOCKS_DAY: WishType[] = ['X', 'XD', 'F', 'LD', 'SI', 'BS', 'EXT'];
+const BLOCKS_NIGHT: WishType[] = ['X', 'XN', 'F', 'LD', 'SI', 'BS'];
 
 /**
  * Per day: who is unavailable and who wants to work. People with "away the whole month" count as
@@ -325,7 +328,7 @@ export function daySummary(
       if (BLOCKS_NIGHT.includes(w.type)) add(s.noNight, id);
       if (w.type === 'WD') add(s.wantDay, id);
       if (w.type === 'WN') add(s.wantNight, id);
-      if (w.type === 'LD' || w.type === 'SI') add(s.leave, id);
+      if (w.type === 'LD' || w.type === 'SI' || w.type === 'BS') add(s.leave, id);
     }
   }
   return [...byDate.values()];
@@ -336,4 +339,104 @@ export function submittedShare(personIds: string[], month: YearMonth, submission
   const done = new Set(submissions.filter((s) => s.month === month && s.status === 'submitted').map((s) => s.personId));
   const submitted = personIds.filter((id) => done.has(id)).length;
   return { submitted, total: personIds.length, pct: personIds.length ? Math.round((submitted / personIds.length) * 100) : 0 };
+}
+
+// ---------- editing rules: lock after submission, deadline, "remove all" ----------
+
+export interface WishEditRules {
+  /** The calendar accepts changes (month collecting, before the deadline, not submitted). */
+  canEdit: boolean;
+  /** "Odkleni in uredi": submitted, and the deadline day has not passed. */
+  canUnlock: boolean;
+  /** After the deadline or when the month is locked: only a message to the admin. */
+  canRequestChange: boolean;
+  /** "Odstrani vse": only while the wishes are still a draft (never submitted-and-locked). */
+  canRemoveAll: boolean;
+}
+
+/**
+ * Who may change what in "Moj mesec". The deadline day still counts as open (see collectState).
+ * An unlocked submission has status 'draft' again, so it is editable but cannot be unlocked twice.
+ */
+export function wishEditRules(
+  period: Pick<MonthPeriod, 'status' | 'wishDeadline'> | undefined,
+  submission: Pick<WishSubmission, 'status'> | undefined,
+  today: ISODate,
+): WishEditRules {
+  const state = collectState(period, today);
+  const submitted = submission?.status === 'submitted';
+  return {
+    canEdit: state === 'open' && !submitted,
+    canUnlock: state === 'open' && submitted,
+    canRequestChange: state === 'past_deadline' || state === 'locked',
+    canRemoveAll: state === 'open' && !submitted,
+  };
+}
+
+/** Manual wishes of a person in a month (ids), what "Odstrani vse" deletes; standing wishes are not touched. */
+export function manualWishIds(wishes: Pick<Wish, 'id' | 'personId' | 'date'>[], personId: string, month: YearMonth): string[] {
+  return wishes.filter((w) => w.personId === personId && w.date.startsWith(month)).map((w) => w.id);
+}
+
+// ---------- change summary after an unlock ----------
+
+/** Snapshot of the manual wishes of a person in a month, sorted by date. */
+export function snapshotWishes(wishes: Wish[], personId: string, month: YearMonth): WishSnapshotItem[] {
+  return wishes
+    .filter((w) => w.personId === personId && w.date.startsWith(month))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((w) => {
+      const item: WishSnapshotItem = { date: w.date, type: w.type };
+      if (w.type === 'EXT') {
+        if (w.label) item.label = w.label;
+        if (w.from) item.from = w.from;
+        if (w.to) item.to = w.to;
+      }
+      return item;
+    });
+}
+
+export interface WishDiff {
+  added: WishSnapshotItem[];
+  removed: WishSnapshotItem[];
+  changed: { before: WishSnapshotItem; after: WishSnapshotItem }[];
+}
+
+const sameItem = (a: WishSnapshotItem, b: WishSnapshotItem) =>
+  a.type === b.type && (a.label ?? '') === (b.label ?? '') && (a.from ?? '') === (b.from ?? '') && (a.to ?? '') === (b.to ?? '');
+
+/** Differences per day between two snapshots (one wish per day). */
+export function diffWishes(before: WishSnapshotItem[], after: WishSnapshotItem[]): WishDiff {
+  const b = new Map(before.map((w) => [w.date, w]));
+  const a = new Map(after.map((w) => [w.date, w]));
+  const diff: WishDiff = { added: [], removed: [], changed: [] };
+  for (const [date, w] of a) {
+    const old = b.get(date);
+    if (!old) diff.added.push(w);
+    else if (!sameItem(old, w)) diff.changed.push({ before: old, after: w });
+  }
+  for (const [date, w] of b) if (!a.has(date)) diff.removed.push(w);
+  diff.added.sort((x, y) => x.date.localeCompare(y.date));
+  diff.removed.sort((x, y) => x.date.localeCompare(y.date));
+  diff.changed.sort((x, y) => x.after.date.localeCompare(y.after.date));
+  return diff;
+}
+
+export const wishDiffCount = (d: WishDiff) => d.added.length + d.removed.length + d.changed.length;
+
+const dayLabel = (date: ISODate) => `${dayOf(date)}. ${Number(date.slice(5, 7))}.`;
+const itemLabel = (w: WishSnapshotItem) => (w.type === 'EXT' && w.label ? w.label : wishInfo(w.type).label);
+
+/** Short Slovenian summary, at most `max` items (default 6), then "in še N sprememb". Empty string = no changes. */
+export function summarizeWishDiff(diff: WishDiff, max = 6): string {
+  const lines: { date: ISODate; text: string }[] = [
+    ...diff.added.map((w) => ({ date: w.date, text: `dodano ${dayLabel(w.date)} ${itemLabel(w)}` })),
+    ...diff.removed.map((w) => ({ date: w.date, text: `odstranjeno ${dayLabel(w.date)} ${itemLabel(w)}` })),
+    ...diff.changed.map((c) => ({ date: c.after.date, text: `spremenjeno ${dayLabel(c.after.date)} ${itemLabel(c.before)} → ${itemLabel(c.after)}` })),
+  ].sort((x, y) => x.date.localeCompare(y.date));
+  if (!lines.length) return '';
+  const shown = lines.slice(0, max).map((l) => l.text);
+  const rest = lines.length - shown.length;
+  if (rest > 0) shown.push(`in še ${rest} ${rest === 1 ? 'sprememba' : rest === 2 ? 'spremembi' : rest <= 4 ? 'spremembe' : 'sprememb'}`);
+  return shown.join('; ');
 }

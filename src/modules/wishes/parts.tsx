@@ -1,10 +1,11 @@
 // Shared pieces of the wishes module: calendar, obligation counter, read-only submission summary.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTable } from '@/data/db';
+import { today } from './today';
 import { addDays, addMonths, dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
-import type { Holiday, ISODate, Person, WishSubmission, YearMonth } from '@/domain/types';
+import type { Holiday, ISODate, MonthPeriod, Person, WishSubmission, YearMonth } from '@/domain/types';
 import {
-  altGroups, calendarWeeks, dateRange, effectiveWishes, expandStandingWishes, obligationCounter,
+  calendarWeeks, dateRange, effectiveWishes, expandStandingWishes, obligationCounter,
   publishedBalance, WISH_ASSUMPTIONS, WISH_TYPES, wishInfo, type EffectiveWish, type StandingOccurrence,
 } from '@/domain/wishes';
 
@@ -20,8 +21,7 @@ export function usePersonMonth(personId: string, month: YearMonth) {
   return useMemo(() => {
     const effective = effectiveWishes(personId, month, wishes, standingWishes, holidays);
     const standing = expandStandingWishes(personId, month, standingWishes, holidays);
-    const groups = altGroups(effective.filter((w) => w.source === 'manual'));
-    return { effective, standing, groups, holidays };
+    return { effective, standing, holidays };
   }, [personId, month, wishes, standingWishes, holidays]);
 }
 
@@ -37,14 +37,16 @@ interface CalendarProps {
   holidays: Holiday[];
   effective: EffectiveWish[];
   standing: StandingOccurrence[];
-  groups: ReturnType<typeof altGroups>;
   readOnly?: boolean;
-  /** Touch-friendly range: first tap = start, second tap = end. */
-  rangeMode?: boolean;
-  selected?: ISODate | null;
-  onApply?: (dates: ISODate[]) => void;
-  onErase?: (dates: ISODate[]) => void;
-  onSelect?: (date: ISODate) => void;
+  /** Days selected for the next action (multi-select; tap toggles, Shift+click and mouse drag select a range). */
+  selection?: Set<ISODate>;
+  /** Day shown in the detail block (last touched). */
+  current?: ISODate | null;
+  onToggle?: (date: ISODate) => void;
+  /** Adds the days of a range to the selection. */
+  onRange?: (dates: ISODate[]) => void;
+  onClear?: () => void;
+  onCurrent?: (date: ISODate) => void;
 }
 
 export function WishCalendar(p: CalendarProps) {
@@ -52,15 +54,12 @@ export function WishCalendar(p: CalendarProps) {
   const first = `${p.month}-01`;
   const [focusDate, setFocusDate] = useState<ISODate>(first);
   const [anchor, setAnchor] = useState<ISODate | null>(null);
-  const [rangeStart, setRangeStart] = useState<ISODate | null>(null);
   const [drag, setDrag] = useState<{ start: ISODate; end: ISODate } | null>(null);
   const dragRef = useRef(drag);
   dragRef.current = drag;
   const cells = useRef(new Map<ISODate, HTMLButtonElement>());
-  const applyRef = useRef(p.onApply);
-  applyRef.current = p.onApply;
-
-  useEffect(() => { if (!p.rangeMode) setRangeStart(null); }, [p.rangeMode]);
+  const rangeRef = useRef(p.onRange);
+  rangeRef.current = p.onRange;
 
   // Mouse drag across days: finish on pointer release anywhere on the page.
   const dragging = !!drag;
@@ -69,28 +68,22 @@ export function WishCalendar(p: CalendarProps) {
     const up = () => {
       const d = dragRef.current;
       setDrag(null);
-      if (d && d.start !== d.end) { applyRef.current?.(dateRange(d.start, d.end)); setAnchor(d.end); }
+      if (d && d.start !== d.end) { rangeRef.current?.(dateRange(d.start, d.end)); setAnchor(d.end); }
     };
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
     return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
   }, [dragging]);
 
-  const preview = new Set<ISODate>(drag && drag.start !== drag.end ? dateRange(drag.start, drag.end) : rangeStart ? [rangeStart] : []);
-  const letterOf = new Map<string, string>(p.groups.map((g) => [g.id, g.letter]));
+  const preview = new Set<ISODate>(drag && drag.start !== drag.end ? dateRange(drag.start, drag.end) : []);
+  const selected = p.selection ?? new Set<ISODate>();
 
   const click = (date: ISODate, shift: boolean) => {
     setFocusDate(date);
-    p.onSelect?.(date);
+    p.onCurrent?.(date);
     if (p.readOnly) return;
-    if (shift && anchor) { p.onApply?.(dateRange(anchor, date)); setAnchor(date); return; }
-    if (p.rangeMode) {
-      if (!rangeStart) { setRangeStart(date); return; }
-      p.onApply?.(dateRange(rangeStart, date));
-      setRangeStart(null); setAnchor(date);
-      return;
-    }
-    p.onApply?.([date]);
+    if (shift && anchor) { p.onRange?.(dateRange(anchor, date)); setAnchor(date); return; }
+    p.onToggle?.(date);
     setAnchor(date);
   };
   const move = (from: ISODate, by: number) => {
@@ -110,40 +103,40 @@ export function WishCalendar(p: CalendarProps) {
         const cancelled = !w && p.standing.some((s) => s.date === date && s.cancelled);
         const hol = p.holidays.find((h) => h.date === date);
         const info = w ? wishInfo(w.type) : null;
-        const letter = w?.altGroup ? letterOf.get(w.altGroup) : undefined;
+        const isSel = selected.has(date) || preview.has(date);
         const cls = [
           'wi-day', isWeekend(date) ? 'wi-we' : '', hol ? 'wi-hol' : '',
           info ? `wi-t-${info.tone}` : '', w?.source === 'standing' ? 'wi-standing' : '',
-          w && w.priority === 'must' ? 'wi-must' : '', preview.has(date) ? 'wi-sel' : '',
-          p.selected === date ? 'wi-cur' : '',
+          w && w.priority === 'must' ? 'wi-must' : '', isSel ? 'wi-sel' : '',
+          p.current === date ? 'wi-cur' : '',
         ].filter(Boolean).join(' ');
         const aria = [
           `${WEEKDAYS_LONG[weekday(date)]}, ${formatDate(date)}`,
           hol ? `praznik: ${hol.name}` : '',
-          w ? `${wishText(w)}${w.source === 'standing' ? ' (trajna želja)' : ''}, ${w.priority === 'must' ? 'nujno' : 'zaželeno'}` : cancelled ? 'trajna želja preklicana' : 'brez želje',
-          letter ? `alternativa ${letter}` : '',
+          w ? `${wishText(w)}${w.source === 'standing' ? ' (trajna želja)' : ''}` : cancelled ? 'trajna želja preklicana' : 'brez želje',
         ].filter(Boolean).join(', ');
         return (
           <button
             key={date} type="button" className={cls} aria-label={aria} title={hol ? hol.name : undefined}
+            aria-pressed={p.readOnly ? undefined : isSel}
             tabIndex={date === focusDate ? 0 : -1}
             ref={(el) => { if (el) cells.current.set(date, el); else cells.current.delete(date); }}
             onClick={(e) => click(date, e.shiftKey)}
             onFocus={() => setFocusDate(date)}
             onPointerDown={(e) => {
-              if (p.readOnly || p.rangeMode || e.shiftKey || e.button !== 0 || e.pointerType === 'touch') return;
+              if (p.readOnly || e.shiftKey || e.button !== 0 || e.pointerType === 'touch') return;
               setDrag({ start: date, end: date });
             }}
             onPointerEnter={() => { if (dragRef.current) setDrag({ start: dragRef.current.start, end: date }); }}
             onKeyDown={(e) => {
               const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
               if (by) { e.preventDefault(); move(date, by); return; }
-              if ((e.key === 'Delete' || e.key === 'Backspace') && !p.readOnly) { e.preventDefault(); p.onErase?.([date]); p.onSelect?.(date); }
+              if (e.key === 'Escape' && !p.readOnly && selected.size) { e.preventDefault(); e.stopPropagation(); p.onClear?.(); }
             }}
           >
             <span className="wi-top">
               <span className="wi-d">{dayOf(date)}</span>
-              {letter && <span className="wi-alt" aria-hidden="true">{letter}</span>}
+              {isSel && <span className="wi-tick" aria-hidden="true">✓</span>}
             </span>
             {w && info && (
               <span className="wi-w">
@@ -162,20 +155,11 @@ export function WishCalendar(p: CalendarProps) {
   );
 }
 
-export function CalendarLegend({ groups }: { groups: ReturnType<typeof altGroups> }) {
+export function CalendarLegend() {
   return (
-    <>
-      {groups.length > 0 && (
-        <ul className="wi-altlist">
-          {groups.map((g) => (
-            <li key={g.id}><span className="wi-alt">{g.letter}</span> eden od teh dni: <b>{g.dates.map(shortDate).join(', ')}</b> ({wishInfo(g.type).label})</li>
-          ))}
-        </ul>
-      )}
-      <p className="note wi-legend">
-        <span className="wi-key wi-key-must" /> črta zgoraj = nujno · <span className="wi-key wi-key-standing" /> črtkan rob in ↻ = trajna želja (predlog) · rdeča številka = praznik
-      </p>
-    </>
+    <p className="note wi-legend">
+      <span className="wi-key wi-key-must" /> črta zgoraj = nujno · <span className="wi-key wi-key-standing" /> črtkan rob in ↻ = trajna želja (predlog) · rdeča številka = praznik
+    </p>
   );
 }
 
@@ -229,6 +213,7 @@ export function CounterPanel({ person, month, effective, submission }: {
         <span>Obveza ({c.workingDays} × 8 h × {person.employmentPct} %)</span><b>{fmtH(c.obligation)}</b>
         <span>Dopust iz želja ({c.leaveDays} × {perDay} h)</span><b>{c.leaveDays ? `−${fmtH(c.leaveDays * perDay)}` : fmtH(0)}</b>
         {c.educationDays > 0 && <><span>Izobraževanje SI ({c.educationDays} × {perDay} h)</span><b>−{fmtH(c.educationDays * perDay)}</b></>}
+        {c.sickDays > 0 && <><span>Bolniška BS ({c.sickDays} × {perDay} h)</span><b>−{fmtH(c.sickDays * perDay)}</b></>}
         <span>Prenos salda iz meseca {prev}</span>
         <b className={c.carryOver !== null && c.carryOver < 0 ? 'red' : ''}>{c.carryOver === null ? 'ni objavljenega urnika' : signed(c.carryOver)}</b>
         <span><b>Še za razpis</b></span><b>{fmtH(Math.max(0, c.remainingHours))}</b>
@@ -238,7 +223,7 @@ export function CounterPanel({ person, month, effective, submission }: {
         <p className="note">Želiš {submission?.wantedDayShifts ?? 0} dnevnih in {submission?.wantedNightShifts ?? 0} nočnih ({wanted} skupaj); do obveze jih manjka {c.shiftsMissing}.</p>
       )}
       <p className="note">
-        <span className="badge">predpostavka</span> Dan dopusta in izobraževanja šteje {perDay} h kot v Excel urniku (kadrovski sistem šteje 8 h), šteje samo na delovni dan. Presežek iz prejšnjega meseca zmanjša, primanjkljaj poveča število izmen.
+        <span className="badge">predpostavka</span> Dan dopusta, izobraževanja in bolniške šteje {perDay} h kot v Excel urniku (kadrovski sistem šteje 8 h), šteje samo na delovni dan. Presežek iz prejšnjega meseca zmanjša, primanjkljaj poveča število izmen.
       </p>
       <h3>Moje želje</h3>
       {counts.length === 0 ? <p className="note">Še ni želja.</p> : (
@@ -248,19 +233,36 @@ export function CounterPanel({ person, month, effective, submission }: {
   );
 }
 
-/** Read-only text of the submission fields. The confidential note is shown only when asked for. */
-export function SubmissionSummary({ submission, showConfidential }: { submission?: WishSubmission; showConfidential?: boolean }) {
+/** Read-only text of the submission fields. The note is shown only to the owner and the superadmin (`showNote`). */
+export function SubmissionSummary({ submission, showNote }: { submission?: WishSubmission; showNote?: boolean }) {
   const s = submission;
   if (!s) return <p className="note">Oddaje še ni.</p>;
   return (
     <div className="kv wi-summary">
-      <span>Kje krožim</span><b>{s.rotationPlace || '–'}</b>
       <span>Želeno število dnevnih izmen</span><b>{s.wantedDayShifts ?? '–'}</b>
       <span>Želeno število nočnih izmen</span><b>{s.wantedNightShifts ?? '–'}</b>
       <span>Ne želim nadur</span><b>{s.noOvertime ? 'da' : 'ne'}</b>
       <span>Ta mesec me ni</span><b>{s.awayWholeMonth ? 'da' : 'ne'}</b>
-      <span>Sporočilo</span><b className="wi-text">{s.freeText || '–'}</b>
-      {showConfidential && <><span>Zaupna opomba (vidi samo admin)</span><b className="wi-text wi-conf">{s.confidentialNote || '–'}</b></>}
+      {showNote && <><span>Opomba za admina (vidi jo samo admin urnika)</span><b className="wi-text">{s.freeText || '–'}</b></>}
     </div>
+  );
+}
+
+/** The month that is collecting wishes, otherwise the latest known one. */
+export function defaultMonth(periods: MonthPeriod[]): YearMonth {
+  const sorted = [...periods].sort((a, b) => a.month.localeCompare(b.month));
+  return (sorted.find((p) => p.status === 'collecting') ?? sorted.find((p) => p.status === 'locked') ?? sorted[sorted.length - 1])?.month ?? today().slice(0, 7);
+}
+
+export function MonthSelect({ month, onChange }: { month: YearMonth; onChange: (m: YearMonth) => void }) {
+  const periods = useTable('periods');
+  const months = [...new Set([...periods.map((p) => p.month), month])].sort();
+  return (
+    <label className="wi-inline">
+      <span className="note">Mesec</span>
+      <select value={month} onChange={(e) => onChange(e.target.value)}>
+        {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+      </select>
+    </label>
   );
 }

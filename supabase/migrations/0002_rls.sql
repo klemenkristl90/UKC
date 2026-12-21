@@ -174,13 +174,14 @@ revoke all on function public.claim_account(), public.register_self(text, text, 
 grant execute on function public.claim_account(), public.register_self(text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------- wishes
--- wishes.write: own / all (superadmin). wishes.read: own / unit (editor of one of the person's units) / all.
+-- wishes.write: own / all (superadmin). wishes.read: own / all on the BASE tables; editors of the person's unit read
+-- the wishes through the views wish_overview / standing_wish_overview, which hide every note (notes: owner + superadmin).
 -- ASSUMPTION: no lock after the wish deadline in RLS (the app checks periods.status); add later if needed.
 
 grant select, insert, update, delete on public.wishes, public.standing_wishes to authenticated;
 
 create policy wishes_select on public.wishes for select to authenticated
-  using (person_id = (select app.current_person_id()) or app.is_superadmin() or app.editor_of_person(person_id));
+  using (person_id = (select app.current_person_id()) or app.is_superadmin());
 create policy wishes_write_own on public.wishes for all to authenticated
   using (person_id = (select app.current_person_id()))
   with check (person_id = (select app.current_person_id()));
@@ -188,14 +189,29 @@ create policy wishes_write_admin on public.wishes for all to authenticated
   using (app.is_superadmin()) with check (app.is_superadmin());
 
 create policy standing_wishes_select on public.standing_wishes for select to authenticated
-  using (person_id = (select app.current_person_id()) or app.is_superadmin() or app.editor_of_person(person_id));
+  using (person_id = (select app.current_person_id()) or app.is_superadmin());
 create policy standing_wishes_write_own on public.standing_wishes for all to authenticated
   using (person_id = (select app.current_person_id()))
   with check (person_id = (select app.current_person_id()));
 create policy standing_wishes_write_admin on public.standing_wishes for all to authenticated
   using (app.is_superadmin()) with check (app.is_superadmin());
 
--- wish_submissions: the BASE table (with confidential_note) is owner + superadmin only.
+-- Editors of the person's unit see the wishes (to colour the schedule) but never the notes.
+create view public.wish_overview with (security_invoker = false) as
+select w.id, w.person_id, w.date, w.type, w.priority, w.alt_group, w.time_from, w.time_to, w.label,
+       case when w.person_id = app.current_person_id() or app.is_superadmin() then w.note end as note
+from public.wishes w
+where w.person_id = app.current_person_id() or app.is_superadmin() or app.editor_of_person(w.person_id);
+grant select on public.wish_overview to authenticated;
+
+create view public.standing_wish_overview with (security_invoker = false) as
+select s.id, s.person_id, s.weekday, s.weekend_only, s.type, s.except_dates,
+       case when s.person_id = app.current_person_id() or app.is_superadmin() then s.note end as note
+from public.standing_wishes s
+where s.person_id = app.current_person_id() or app.is_superadmin() or app.editor_of_person(s.person_id);
+grant select on public.standing_wish_overview to authenticated;
+
+-- wish_submissions: the BASE table (with the note free_text) is owner + superadmin only.
 grant select, insert, update, delete on public.wish_submissions to authenticated;
 create policy wish_submissions_own on public.wish_submissions for all to authenticated
   using (person_id = (select app.current_person_id()))
@@ -203,12 +219,11 @@ create policy wish_submissions_own on public.wish_submissions for all to authent
 create policy wish_submissions_admin on public.wish_submissions for all to authenticated
   using (app.is_superadmin()) with check (app.is_superadmin());
 
--- Editors of the person's unit read submissions through this view, without the confidential note.
+-- Editors of the person's unit read submissions through this view, without the note.
 create view public.submission_overview with (security_invoker = false) as
-select s.id, s.person_id, s.month, s.status, s.submitted_at, s.rotation_place, s.wanted_day_shifts,
-       s.wanted_night_shifts, s.no_overtime, s.away_whole_month, s.free_text,
-       case when s.person_id = app.current_person_id() or app.is_superadmin() then s.confidential_note end
-         as confidential_note
+select s.id, s.person_id, s.month, s.status, s.submitted_at, s.wanted_day_shifts,
+       s.wanted_night_shifts, s.no_overtime, s.away_whole_month,
+       case when s.person_id = app.current_person_id() or app.is_superadmin() then s.free_text end as free_text
 from public.wish_submissions s
 where s.person_id = app.current_person_id() or app.is_superadmin() or app.editor_of_person(s.person_id);
 grant select on public.submission_overview to authenticated;

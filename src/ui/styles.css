@@ -295,7 +295,7 @@ p.wi-detail{display:block}
 .wi-text{white-space:pre-wrap;font-weight:400}
 .wi-conf{border:1px dashed var(--line-strong);padding:4px 8px;font-weight:600}
 .wi-sticky{display:none}
-@media(max-width:860px){.wi-sticky{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line-strong);padding:8px 16px;justify-content:space-between;align-items:center;gap:12px;font-size:14px}}
+@media(max-width:860px){.wi-sticky{display:flex;position:fixed;left:0;right:0;bottom:var(--wi-bottom,0);z-index:5;background:var(--bg);border-top:1px solid var(--line-strong);padding:8px 16px;justify-content:space-between;align-items:center;gap:12px;font-size:14px}}
 .wi-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:20px;margin:16px 0}
 .wi-tiles a{color:inherit}
 .wi-bar{height:8px;background:var(--soft);margin-top:8px;border-radius:999px;overflow:hidden}
@@ -610,3 +610,26 @@ details>summary{cursor:pointer}
 /* sch-today */
 .sch-today{margin-bottom:12px}
 .sch-today-date{font-size:1.15rem;margin:0 0 4px}
+
+/* Wishes editor: multi-select days, then pick a type (src/modules/wishes/WishEditor.tsx) */
+.wi-day .wi-tick{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--brand-bg);color:var(--on-brand);font-size:12px;font-weight:800;line-height:1}
+.wi-day.wi-sel{outline:3px solid var(--brand);outline-offset:-3px;box-shadow:inset 0 0 0 100px color-mix(in srgb,var(--brand) 14%,transparent)}
+.wi-day.wi-sel.wi-must{box-shadow:inset 0 5px 0 var(--ink),inset 0 0 0 100px color-mix(in srgb,var(--brand) 14%,transparent)}
+.wi-flash{margin:8px 0;font-weight:600;color:var(--ok)}
+.wi-undo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line-strong);border-left:6px solid var(--brand-bg);padding:8px 12px;margin:10px 0;border-radius:var(--r);background:var(--soft)}
+.wi-undo button{min-height:44px}
+.wi-pick{border:1px solid var(--line-strong);border-top:4px solid var(--brand-bg);background:var(--bg);padding:10px 12px;margin:14px 0;border-radius:var(--r-lg,8px);box-shadow:0 -4px 14px rgb(16 24 40/.12)}
+.wi-pick-head{margin:0 0 8px;font-size:16px}
+.wi-pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.wi-pick .wi-tool{min-height:44px;font-size:14px;padding:6px 10px;align-items:center}
+.wi-pick-foot{margin-top:10px}
+.wi-pick-foot button,.wi-pick .wi-ext button{min-height:44px}
+.wi-pick .wi-ext{display:flex;flex-direction:column;gap:8px;margin:0}
+@media(max-width:860px){
+  .wi-pick{position:fixed;left:0;right:0;bottom:var(--wi-bottom,0);z-index:8;margin:0;border-radius:var(--r-lg,8px) var(--r-lg,8px) 0 0;max-height:52vh;overflow-y:auto;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}
+  .wi-pick-head{margin-bottom:6px;font-size:15px}
+  .wi-pick-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .wi-pick .wi-tool{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;font-size:12.5px;padding:3px 6px;min-height:44px}
+  .wi-pick .wi-tool .wi-tcode{font-size:11px}
+  .wi-has-pick{padding-bottom:340px}
+}

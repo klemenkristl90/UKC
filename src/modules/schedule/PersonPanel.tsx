@@ -1,6 +1,8 @@
 // Side panel of one person: wishes for the month, balance, month statistics, notes.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
+import { canSeeWishNotes } from '@/domain/permissions';
 import { formatDate, formatMonth, monthDates, parseMonth, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
 import { personMonthStats, round1 } from '@/domain/hours';
 import { publishedVersions } from '@/domain/mySchedule';
@@ -38,6 +40,9 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   const submissions = useTable('wishSubmissions');
   const versions = useTable('versions');
   const all = useTable('assignments');
+  const { subject } = useSession();
+  // Wish and submission notes: owner and superadmin only (a unit editor sees the wishes, not the notes).
+  const seeNotes = canSeeWishNotes(subject, { id: personId, units: person?.units ?? [] });
   const [note, setNote] = useState(person?.scheduleNote ?? '');
   const ref = useRef<HTMLElement | null>(null);
   // Move focus into the panel when it opens or shows another person (keyboard and screen reader users).
@@ -60,8 +65,8 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   }, [person, month, versions, all, personId, types, holidays]);
 
   const dayWishes = useMemo(
-    () => (showWishes ? [...wishesForPerson(personId, monthDates(month), wishes, [])].sort((a, b) => a[0].localeCompare(b[0])) : []),
-    [showWishes, personId, month, wishes],
+    () => (showWishes ? [...wishesForPerson(personId, monthDates(month), wishes, [], { notes: seeNotes })].sort((a, b) => a[0].localeCompare(b[0])) : []),
+    [showWishes, personId, month, wishes, seeNotes],
   );
   const myStanding = showWishes ? standing.filter((s) => s.personId === personId) : [];
   const sub = showWishes ? submissions.find((s) => s.personId === personId && s.month === month) : undefined;
@@ -110,7 +115,6 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
               {sub.awayWholeMonth ? '. Ta mesec je odsoten/-na.' : ''}
               {sub.wantedDayShifts != null || sub.wantedNightShifts != null ? `. Želi ${sub.wantedDayShifts ?? 0} dnevnih in ${sub.wantedNightShifts ?? 0} nočnih.` : ''}
               {sub.noOvertime ? ' Ne želi nadur.' : ''}
-              {sub.rotationPlace ? ` Kroži: ${sub.rotationPlace}.` : ''}
             </p>
           ) : <p className="note">Oddaja želja za ta mesec ni zabeležena.</p>}
           {dayWishes.length === 0 && myStanding.length === 0 && <p className="note">Ni želja po dnevih.</p>}
@@ -119,11 +123,10 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
               <li key={date}><b>{WEEKDAYS_SHORT[weekday(date)]} {formatDate(date)}</b> {list.map((w) => describeWish(w)).join('; ')}</li>
             ))}
             {myStanding.map((s) => (
-              <li key={s.id}><b>Trajno</b> {WISH_LABELS[s.type]}{s.weekday !== null ? `, vsak ${WEEKDAY_FULL[s.weekday]}` : ''}{s.weekendOnly ? ', ob vikendih' : ''}{s.note ? `: ${s.note}` : ''}</li>
+              <li key={s.id}><b>Trajno</b> {WISH_LABELS[s.type]}{s.weekday !== null ? `, vsak ${WEEKDAY_FULL[s.weekday]}` : ''}{s.weekendOnly ? ', ob vikendih' : ''}{seeNotes && s.note ? `: ${s.note}` : ''}</li>
             ))}
           </ul>
-          {sub?.freeText && <p><b>Sporočilo:</b> {sub.freeText}</p>}
-          {isAdmin && sub?.confidentialNote && <p><b>Zaupno (samo admin):</b> {sub.confidentialNote}</p>}
+          {seeNotes && sub?.freeText && <p><b>Opomba za admina:</b> {sub.freeText}</p>}
         </div>
       )}
 

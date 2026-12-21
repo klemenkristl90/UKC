@@ -66,8 +66,9 @@ beforeAll(async () => {
   // Fixtures owned by A (SPEC02) and others.
   await db.exec(`
     insert into wishes (id, person_id, date, type, priority, note) values ('t_wish_a', 'SPEC02', '2027-03-05', 'X', 'must', 'private');
+    insert into wishes (id, person_id, date, type, priority) values ('t_wish_bs', 'SPEC02', '2027-03-08', 'BS', 'must');
     insert into wishes (id, person_id, date, type, priority) values ('t_wish_b', 'SPEC03', '2027-03-06', 'X', 'must');
-    insert into wish_submissions (id, person_id, month, status, confidential_note) values ('t_sub_a', 'SPEC02', '2027-03', 'draft', 'tajno A');
+    insert into wish_submissions (id, person_id, month, status, free_text) values ('t_sub_a', 'SPEC02', '2027-03', 'draft', 'opomba A');
     insert into wish_submissions (id, person_id, month, status) values ('t_sub_b', 'SPEC03', '2027-03', 'draft');
     insert into absences (id, person_id, type, date_from, date_to, status, note) values
       ('t_abs_a', 'SPEC02', 'BS', '2027-03-01', '2027-03-03', 'approved', 'zdravstveni razlog A'),
@@ -132,34 +133,42 @@ describe('wishes and submissions', () => {
     expect(await count(`select 1 from wishes where person_id = 'SPEC02'`)).toBe(0);
     expect(await count(`select 1 from wishes where person_id = 'SPEC03'`)).toBeGreaterThan(0);
   }));
-  it('B cannot read A\'s submission or confidential note, neither via the view', () => as('b', async () => {
+  it('B cannot read A\'s submission or note, neither via the views', () => as('b', async () => {
     expect(await count(`select 1 from wish_submissions where person_id = 'SPEC02'`)).toBe(0);
     expect(await count(`select 1 from submission_overview where person_id = 'SPEC02'`)).toBe(0);
     expect(await count(`select 1 from standing_wishes where person_id = 'SPEC02'`)).toBe(0);
+    expect(await count(`select 1 from wish_overview where person_id = 'SPEC02'`)).toBe(0);
+  }));
+  it('sick leave (BS) is a valid wish type', () => as('a', async () => {
+    expect(await count(`select 1 from wishes where id = 't_wish_bs' and type = 'BS'`)).toBe(1);
   }));
   it('B cannot insert or change a wish for A', () => as('b', async () => {
     expect(await denied(`insert into wishes (id, person_id, date, type, priority) values ('x', 'SPEC02', '2027-03-09', 'X', 'must')`)).not.toBeNull();
     expect(await affected(`update wishes set type = 'F' where id = 't_wish_a'`)).toBe(0);
     expect(await affected(`delete from wishes where id = 't_wish_a'`)).toBe(0);
   }));
-  it('A reads and edits own wishes and confidential note', () => as('a', async () => {
-    expect((await q<{ confidential_note: string }>(`select confidential_note from wish_submissions where id = 't_sub_a'`))[0].confidential_note).toBe('tajno A');
+  it('A reads and edits own wishes and the note', () => as('a', async () => {
+    expect((await q<{ free_text: string }>(`select free_text from wish_submissions where id = 't_sub_a'`))[0].free_text).toBe('opomba A');
     expect(await affected(`update wishes set priority = 'nice' where id = 't_wish_a'`)).toBe(1);
     await q(`insert into wishes (id, person_id, date, type, priority) values ('t_new', 'SPEC02', '2027-03-09', 'F', 'nice')`);
   }));
-  it('editor of EZP reads wishes of a person in his unit, but never the confidential note', () => as('editor', async () => {
-    expect(await count(`select 1 from wishes where id = 't_wish_a'`)).toBe(1);
-    const r = await q<{ confidential_note: string | null }>(`select confidential_note from submission_overview where id = 't_sub_a'`);
+  it('editor of EZP reads wishes of a person in his unit through the view, but never any note', () => as('editor', async () => {
+    expect(await count(`select 1 from wishes where id = 't_wish_a'`)).toBe(0);
+    const w = await q<{ note: string | null }>(`select note from wish_overview where id = 't_wish_a'`);
+    expect(w).toHaveLength(1);
+    expect(w[0].note).toBeNull();
+    const r = await q<{ free_text: string | null }>(`select free_text from submission_overview where id = 't_sub_a'`);
     expect(r).toHaveLength(1);
-    expect(r[0].confidential_note).toBeNull();
+    expect(r[0].free_text).toBeNull();
     expect(await count(`select 1 from wish_submissions`)).toBe(0);
   }));
   it('editor cannot edit wishes of others', () => as('editor', async () => {
     expect(await affected(`update wishes set type = 'F' where id = 't_wish_a'`)).toBe(0);
   }));
-  it('admin sees all wishes and the confidential note', () => as('admin', async () => {
+  it('admin sees all wishes and the note', () => as('admin', async () => {
     expect(await count('select 1 from wishes')).toBeGreaterThan(200);
-    expect((await q<{ n: string }>(`select confidential_note n from wish_submissions where id = 't_sub_a'`))[0].n).toBe('tajno A');
+    expect((await q<{ n: string }>(`select free_text n from wish_submissions where id = 't_sub_a'`))[0].n).toBe('opomba A');
+    expect((await q<{ n: string }>(`select note n from wish_overview where id = 't_wish_a'`))[0].n).toBe('private');
   }));
   it('head does not see wishes', async () => {
     await as('head', async () => { expect(await count('select 1 from wishes')).toBe(0); });

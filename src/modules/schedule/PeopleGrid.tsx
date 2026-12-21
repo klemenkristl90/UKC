@@ -172,11 +172,11 @@ export function PeopleGrid(props: PeopleGridProps) {
     const m = new Map<string, Map<string, DayWish[]>>();
     if (!props.showWishes) return m;
     for (const p of rows) {
-      const w = wishesForPerson(p.id, dates, allWishes, standing);
+      const w = wishesForPerson(p.id, dates, allWishes, standing, { notes: isAdmin || me?.id === p.id });
       if (w.size) m.set(p.id, w);
     }
     return m;
-  }, [props.showWishes, rows, dates, allWishes, standing]);
+  }, [props.showWishes, rows, dates, allWishes, standing, isAdmin, me?.id]);
 
   const own = useMemo<UnitAssignment[]>(() => assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code, unit: board.id })), [assignments, board.id]);
   // Rest after a night on the last day of the previous month (same board): `others` carries that day.

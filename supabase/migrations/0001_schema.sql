@@ -122,13 +122,13 @@ create table public.wishes (
   id        text primary key,
   person_id text not null references public.persons(id) on delete cascade,
   date      date not null,
-  type      text not null check (type in ('WD','WN','X','XD','XN','F','LD','SI','EXT','MENTOR')),
+  type      text not null check (type in ('WD','WN','X','XD','XN','F','LD','SI','BS','EXT','MENTOR')),
   priority  text not null check (priority in ('must','nice')),
   alt_group text,
   time_from text check (time_from ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   time_to   text check (time_to ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   label     text,
-  note      text
+  note      text                                   -- owner and superadmin only (see 0002)
 );
 create index wishes_person_date_idx on public.wishes (person_id, date);
 create index wishes_date_idx on public.wishes (date);
@@ -138,7 +138,7 @@ create table public.standing_wishes (
   person_id    text not null references public.persons(id) on delete cascade,
   weekday      smallint check (weekday between 0 and 6),   -- 0 = Monday; null = every day
   weekend_only boolean,
-  type         text not null check (type in ('WD','WN','X','XD','XN','F','LD','SI','EXT','MENTOR')),
+  type         text not null check (type in ('WD','WN','X','XD','XN','F','LD','SI','BS','EXT','MENTOR')),
   note         text,
   except_dates date[]
 );
@@ -150,13 +150,13 @@ create table public.wish_submissions (
   month               text not null check (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
   status              text not null check (status in ('draft','submitted')),
   submitted_at        timestamptz,
-  rotation_place      text,
   wanted_day_shifts   integer check (wanted_day_shifts is null or wanted_day_shifts >= 0),
   wanted_night_shifts integer check (wanted_night_shifts is null or wanted_night_shifts >= 0),
   no_overtime         boolean,
   away_whole_month    boolean,
-  free_text           text,
-  confidential_note   text,                          -- owner and superadmin only (see 0002)
+  free_text           text,                          -- the single note "Opomba za admina": owner and superadmin only (see 0002)
+  unlock_snapshot     jsonb,                         -- wishes as submitted, kept while the person edits after "Odkleni in uredi"
+  unlocked_at         timestamptz,
   unique (person_id, month)
 );
 create index wish_submissions_month_idx on public.wish_submissions (month);

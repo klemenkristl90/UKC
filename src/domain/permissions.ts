@@ -161,6 +161,8 @@ export const canSeeWishes = (s: Subject | null | undefined, owner: Owner) => can
 export const canSeeAbsenceReason = (s: Subject | null | undefined, owner: Owner) => can(s, 'absence_reason.read', ownerTarget(owner));
 /** Health reasons and confidential notes: owner and superadmin only. */
 export const canSeeHealthReason = (s: Subject | null | undefined, owner: Owner) => can(s, 'health_reason.read', ownerTarget(owner));
+/** Notes of a wish or a submission ("Opomba za admina"): owner and superadmin only, never the unit editor. */
+export const canSeeWishNotes = (s: Subject | null | undefined, owner: Owner) => can(s, 'health_reason.read', ownerTarget(owner));
 /** Payslips: owner only. */
 /** Hours balance (ure, obveza, saldo) of a person: the owner and the superadmin only. Decision of 21. 12. 2026. */
 export const canSeeBalance = (isSuperadmin: boolean, meId: string | null | undefined, personId: Id) =>

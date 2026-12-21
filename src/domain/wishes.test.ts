@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { slovenianHolidays } from './holidays';
 import { DEFAULT_SHIFT_TYPES } from './shiftTypes';
-import type { Assignment, ScheduleVersion, StandingWish, Wish } from './types';
+import type { Assignment, ScheduleVersion, StandingWish, Wish, WishSnapshotItem } from './types';
+import { wishTone, wishViolation } from './scheduleWishes';
+import { WISH_LABELS, wishesForPerson } from './scheduleWishes';
 import {
   altGroups, calendarWeeks, collectState, dateRange, daySummary, daysUntil, deadlineText, describeStanding,
-  effectiveWishes, expandStandingWishes, obligationCounter, publishedBalance, submittedShare, WISH_ASSUMPTIONS,
+  diffWishes, effectiveWishes, expandStandingWishes, manualWishIds, obligationCounter, publishedBalance, snapshotWishes,
+  submittedShare, summarizeWishDiff, WISH_ASSUMPTIONS, wishDiffCount, wishEditRules, wishInfo, WISH_TYPES, daySummary as daySum,
 } from './wishes';
 import { wishesSeed } from '@/modules/wishes/seedData';
 
@@ -171,5 +174,125 @@ describe('demo seed', () => {
     expect(wishes.every((w) => /^2027-02-(0[1-9]|1\d|2[0-8])$/.test(w.date))).toBe(true);
     expect(subs.filter((s) => s.awayWholeMonth)).toHaveLength(1);
     expect(a.standingWishes!.length).toBeGreaterThan(2);
+  });
+});
+
+describe('sick leave (BS)', () => {
+  it('is in the catalogue as an absence-like type', () => {
+    expect(WISH_TYPES.map((t) => t.type)).toContain('BS');
+    expect(wishInfo('BS')).toMatchObject({ code: 'BS', label: 'Bolniška', tone: 'leave', defaultPriority: 'must' });
+  });
+  it('counts like leave: 8 h per working day, weekends do not count', () => {
+    const base = { month: FEB, employmentPct: 100, holidays: h27, carryOver: null };
+    const none = obligationCounter({ ...base, wishes: [] });
+    const sick = obligationCounter({ ...base, wishes: [{ date: '2027-02-02', type: 'BS' }, { date: '2027-02-03', type: 'BS' }, { date: '2027-02-06', type: 'BS' }] });
+    expect(sick.sickDays).toBe(2);
+    expect(sick.absenceHours).toBe(2 * WISH_ASSUMPTIONS.leaveHoursPerDay);
+    expect(sick.remainingHours).toBe(none.remainingHours - 16);
+    const mixed = obligationCounter({ ...base, wishes: [{ date: '2027-02-02', type: 'LD' }, { date: '2027-02-03', type: 'SI' }, { date: '2027-02-04', type: 'BS' }] });
+    expect(mixed.absenceHours).toBe(24);
+  });
+  it('is unavailable on the day summary and counted as leave', () => {
+    const out = daySum(FEB, ['A'], [wish('A', 3, 'BS')], [], h27, []);
+    const d = out.find((s) => s.date === '2027-02-03')!;
+    expect(d.noDay).toEqual(['A']);
+    expect(d.noNight).toEqual(['A']);
+    expect(d.leave).toEqual(['A']);
+  });
+  it('colours the schedule cell as an absence and is flagged against a shift', () => {
+    const m = wishesForPerson('A', ['2027-02-03'], [wish('A', 3, 'BS')], []);
+    expect(wishTone(m.get('2027-02-03'))).toBe('away');
+    expect(WISH_LABELS.BS).toBe('bolniška');
+    expect(wishViolation(m.get('2027-02-03'), { kind: 'shift', isNight: false, code: 'BD1' })?.hard).toBe(true);
+  });
+});
+
+describe('notes in the schedule read model', () => {
+  it('drops wish notes unless the viewer may see them', () => {
+    const w = [wish('A', 3, 'X', { note: 'tajno' })];
+    const st: StandingWish[] = [{ ...noTuesdayNights, note: 'stalno' }];
+    expect(wishesForPerson('A', ['2027-02-03'], w, st).get('2027-02-03')![0].note).toBeUndefined();
+    expect(wishesForPerson('A', ['2027-02-03'], w, st, { notes: true }).get('2027-02-03')![0].note).toBe('tajno');
+    expect(wishesForPerson('A', ['2027-02-02'], [], st).get('2027-02-02')![0].note).toBeUndefined();
+  });
+});
+
+describe('remove all', () => {
+  it('selects only the manual wishes of that person and month', () => {
+    const list = [wish('A', 2, 'X'), wish('A', 3, 'F'), wish('B', 3, 'X'), { ...wish('A', 1, 'X'), id: 'mar', date: '2027-03-01' }];
+    expect(manualWishIds(list, 'A', FEB).sort()).toEqual(['w_A_2', 'w_A_3']);
+  });
+  it('standing wishes stay in the effective wishes after removing all manual ones', () => {
+    const eff = effectiveWishes('A', FEB, [], [noTuesdayNights], h27);
+    expect(eff.every((w) => w.source === 'standing')).toBe(true);
+    expect(eff).toHaveLength(4);
+  });
+  it('is allowed only while the wishes are a draft', () => {
+    const period = { status: 'collecting' as const, wishDeadline: '2027-01-10' };
+    expect(wishEditRules(period, undefined, '2027-01-05').canRemoveAll).toBe(true);
+    expect(wishEditRules(period, { status: 'draft' }, '2027-01-05').canRemoveAll).toBe(true);
+    expect(wishEditRules(period, { status: 'submitted' }, '2027-01-05').canRemoveAll).toBe(false);
+  });
+});
+
+describe('lock rules by deadline and status', () => {
+  const period = { status: 'collecting' as const, wishDeadline: '2027-01-10' };
+  it('draft before the deadline: editable, nothing to unlock', () => {
+    expect(wishEditRules(period, { status: 'draft' }, '2027-01-05')).toEqual({ canEdit: true, canUnlock: false, canRequestChange: false, canRemoveAll: true });
+  });
+  it('submitted before the deadline: locked, but the person may unlock', () => {
+    expect(wishEditRules(period, { status: 'submitted' }, '2027-01-05')).toEqual({ canEdit: false, canUnlock: true, canRequestChange: false, canRemoveAll: false });
+  });
+  it('the deadline day still counts', () => {
+    expect(wishEditRules(period, { status: 'submitted' }, '2027-01-10').canUnlock).toBe(true);
+    expect(wishEditRules(period, { status: 'draft' }, '2027-01-10').canEdit).toBe(true);
+  });
+  it('after the deadline: read-only, no unlock, only a request for the admin', () => {
+    for (const status of ['draft', 'submitted'] as const) {
+      expect(wishEditRules(period, { status }, '2027-01-11')).toEqual({ canEdit: false, canUnlock: false, canRequestChange: true, canRemoveAll: false });
+    }
+    expect(wishEditRules(period, undefined, '2027-01-11').canEdit).toBe(false);
+  });
+  it('locked month: same as after the deadline, even before the date', () => {
+    expect(wishEditRules({ ...period, status: 'locked' }, { status: 'submitted' }, '2027-01-05')).toEqual({ canEdit: false, canUnlock: false, canRequestChange: true, canRemoveAll: false });
+  });
+  it('schedule already made, or no period: neither editing nor a request', () => {
+    expect(wishEditRules({ ...period, status: 'draft' }, { status: 'submitted' }, '2027-01-05')).toEqual({ canEdit: false, canUnlock: false, canRequestChange: false, canRemoveAll: false });
+    expect(wishEditRules(undefined, undefined, '2027-01-05').canEdit).toBe(false);
+  });
+});
+
+describe('wish change summary', () => {
+  const item = (day: number, type: Wish['type'], extra: Partial<WishSnapshotItem> = {}): WishSnapshotItem => ({ date: `${FEB}-${String(day).padStart(2, '0')}`, type, ...extra });
+  it('snapshots the manual wishes of one person and month, sorted', () => {
+    const snap = snapshotWishes([wish('A', 9, 'X'), wish('A', 2, 'EXT', { label: 'FZV', from: '08:00', to: '13:00' }), wish('B', 3, 'X')], 'A', FEB);
+    expect(snap).toEqual([item(2, 'EXT', { label: 'FZV', from: '08:00', to: '13:00' }), item(9, 'X')]);
+  });
+  it('finds added, removed and changed days', () => {
+    const before = [item(2, 'X'), item(3, 'F'), item(4, 'LD')];
+    const after = [item(2, 'X'), item(3, 'WD'), item(5, 'BS')];
+    const d = diffWishes(before, after);
+    expect(d.added.map((w) => w.date)).toEqual([`${FEB}-05`]);
+    expect(d.removed.map((w) => w.date)).toEqual([`${FEB}-04`]);
+    expect(d.changed.map((c) => [c.before.type, c.after.type])).toEqual([['F', 'WD']]);
+    expect(wishDiffCount(d)).toBe(3);
+  });
+  it('treats a changed external obligation (hours or label) as a change', () => {
+    const d = diffWishes([item(2, 'EXT', { label: 'FZV', from: '08:00', to: '13:00' })], [item(2, 'EXT', { label: 'FZV', from: '08:00', to: '14:00' })]);
+    expect(d.changed).toHaveLength(1);
+  });
+  it('no differences: empty summary', () => {
+    expect(summarizeWishDiff(diffWishes([item(2, 'X')], [item(2, 'X')]))).toBe('');
+  });
+  it('writes a short Slovenian summary ordered by date', () => {
+    const d = diffWishes([item(3, 'F'), item(4, 'LD')], [item(3, 'WD'), item(5, 'BS')]);
+    expect(summarizeWishDiff(d)).toBe('spremenjeno 3. 2. Prosto prosim → Želim dan; odstranjeno 4. 2. Dopust; dodano 5. 2. Bolniška');
+  });
+  it('lists at most 6 items and counts the rest', () => {
+    const after = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => item(d, 'X'));
+    const s = summarizeWishDiff(diffWishes([], after));
+    expect(s.split('; ')).toHaveLength(7);
+    expect(s.endsWith('in še 3 spremembe')).toBe(true);
+    expect(summarizeWishDiff(diffWishes([], [1, 2, 3, 4, 5, 6, 7].map((d) => item(d, 'X'))))).toMatch(/in še 1 sprememba$/);
   });
 });

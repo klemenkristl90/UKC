@@ -22,7 +22,7 @@ Račun je vrstica v `accounts` (vloge, `editor_of`). Uporabnik v Supabase Auth s
 Brez računa v stanju `active` uporabnik ne vidi ničesar.
 
 ## Pravila dostopa (povzetek)
-Tabele z zasebnimi stolpci (`persons`, `absences`, `wish_submissions`, `open_shifts`): osnovna tabela samo lastnik/admin, širši krog bere **poglede** `person_directory`, `absence_overview`, `submission_overview`, `open_shift_offers`; piše se v osnovne tabele. Revizijsko sled piše samo `audit_log(action, detail)`.
+Tabele z zasebnimi stolpci (`persons`, `absences`, `wishes`, `standing_wishes`, `wish_submissions`, `open_shifts`; opombe želja in oddaje vidita samo lastnik in superadmin): osnovna tabela samo lastnik/admin, širši krog bere **poglede** `person_directory`, `absence_overview`, `submission_overview`, `wish_overview`, `standing_wish_overview`, `open_shift_offers`; piše se v osnovne tabele. Revizijsko sled piše samo `audit_log(action, detail)`.
 
 Predpostavke (označene `ASSUMPTION` v 0002): predstojnik bere objavljene in pregledne različice, ne osnutkov; urejevalec ne vidi razlogov odsotnosti (`ROLE_GRANTS` mu jih daje); urejevalec sme popravljati tudi objavljene različice svoje enote in jih objavljati; vsak član sme vstavljati obvestila drugim; ni zaklepa želja po roku; vabilo šteje kot odobritev.
 

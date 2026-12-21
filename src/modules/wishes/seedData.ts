@@ -27,7 +27,6 @@ function pickDays(r: () => number, count: number, from = 1, to = 28): number[] {
   return [...set].sort((a, b) => a - b);
 }
 
-const ROTATIONS = ['EzB', 'Anestezija', 'Interna klinika', 'Pediatrija', 'Travmatologija', 'ZD, nujna medicinska pomoč'];
 const FREE_TEXTS = [
   'Polna delovna obveza, prosim brez dodatnega razpisa.',
   'Kot vedno: ne vikend nočnih, vikend dnevne lahko.',
@@ -65,7 +64,6 @@ export function wishesSeed(): ModuleSeed {
     if (![1, 2, 3].includes(i % 5)) return; // 60 % submit, the rest have nothing yet
     const submittedAt = `2027-01-${pad(2 + (i % 6))}T${pad(7 + (i % 12))}:${pad((i * 13) % 60)}:00Z`;
     Object.assign(sub, { status: 'submitted', submittedAt });
-    if (isTrainee) sub.rotationPlace = ROTATIONS[i % ROTATIONS.length];
     sub.freeText = FREE_TEXTS[i % FREE_TEXTS.length] || undefined;
 
     switch (i % 7) {
@@ -90,10 +88,10 @@ export function wishesSeed(): ModuleSeed {
         [23, 24, 25].forEach((d) => put(p.id, d, { type: 'WD', priority: 'nice', altGroup: `alt_${p.id}_1` }));
         break;
       }
-      case 3: { // leave and a confidential reason
+      case 3: { // leave and a reason in the note
         [16, 17, 18, 19].forEach((d) => put(p.id, d, { type: 'LD', priority: 'must' }));
         pickDays(r, 3, 1, 12).forEach((d) => put(p.id, d, { type: 'XN', priority: 'nice' }));
-        sub.confidentialNote = 'Prosim za čim manj nočnih zaradi terapije.';
+        sub.freeText = 'Prosim za čim manj nočnih zaradi terapije.'; // plain note: visible to the owner and the admin only
         break;
       }
       case 4: { // full obligation, no overtime, a few free days

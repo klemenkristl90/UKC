@@ -2,7 +2,7 @@
 import { audit, db, newId } from '@/data/db';
 import { formatDate, formatMonth } from '@/domain/dates';
 import type { ISODate, MonthPeriod, Person, StandingWish, Wish, WishSubmission, YearMonth } from '@/domain/types';
-import { deadlineText } from '@/domain/wishes';
+import { deadlineText, diffWishes, manualWishIds, snapshotWishes, summarizeWishDiff, wishDiffCount } from '@/domain/wishes';
 import { nowIso, today } from './today';
 
 /** One manual wish per person and day, so the id is derived from both. */
@@ -22,6 +22,7 @@ export function patchSubmission(personId: string, month: YearMonth, patch: Parti
 }
 
 export type WishTemplate = Pick<Wish, 'type' | 'priority' | 'altGroup' | 'from' | 'to' | 'label'>;
+
 
 export function setWishes(personId: string, dates: ISODate[], t: WishTemplate) {
   if (!dates.length) return;
@@ -63,14 +64,55 @@ export function addStanding(personId: string, s: Pick<StandingWish, 'weekday' | 
   db.upsert('standingWishes', row);
 }
 
+/** Submit (or resubmit). After an unlock the admins get a summary of what changed since the submitted state. */
 export function submit(person: Person, month: YearMonth) {
-  patchSubmission(person.id, month, { status: 'submitted', submittedAt: nowIso() });
-  audit(person.id, 'wishes.submit', `Oddane želje za ${formatMonth(month)}`);
+  const cur = findSubmission(db.list('wishSubmissions'), person.id, month);
+  const before = cur?.unlockSnapshot;
+  patchSubmission(person.id, month, { status: 'submitted', submittedAt: nowIso(), unlockSnapshot: undefined, unlockedAt: undefined });
+  if (!before) {
+    audit(person.id, 'wishes.submit', `Oddane želje za ${formatMonth(month)}`);
+    return;
+  }
+  const diff = diffWishes(before, snapshotWishes(db.list('wishes'), person.id, month));
+  const summary = summarizeWishDiff(diff);
+  audit(person.id, 'wishes.resubmit', `Ponovno oddane želje za ${formatMonth(month)}: ${summary || 'brez sprememb'}`);
+  if (wishDiffCount(diff) > 0) {
+    notify(adminPersonIds(), KIND_WISH_CHANGED,
+      `${person.displayName} je spremenil/-a želje za ${formatMonth(month)}: ${summary}.`, 'plosca');
+  }
 }
 
-export function reopen(person: Person, month: YearMonth) {
-  patchSubmission(person.id, month, { status: 'draft' });
-  audit(person.id, 'wishes.reopen', `Ponovno urejanje želja za ${formatMonth(month)}`);
+/** "Odkleni in uredi": keeps a snapshot of the submitted wishes; not silent (audit + admin notice on resubmit). */
+export function unlock(person: Person, month: YearMonth) {
+  patchSubmission(person.id, month, {
+    status: 'draft', unlockedAt: nowIso(), unlockSnapshot: snapshotWishes(db.list('wishes'), person.id, month),
+  });
+  audit(person.id, 'wishes.unlock', `Odklenjene oddane želje za ${formatMonth(month)}`);
+}
+
+/** Delete all manual wishes of the month (standing wishes stay). Returns the removed rows for "Razveljavi". */
+export function removeAllWishes(personId: string, month: YearMonth): Wish[] {
+  const all = db.list('wishes');
+  const ids = new Set(manualWishIds(all, personId, month));
+  const removed = all.filter((w) => ids.has(w.id));
+  if (ids.size) db.remove('wishes', ...ids);
+  return removed;
+}
+
+export function restoreWishes(rows: Wish[]) {
+  if (rows.length) db.upsert('wishes', ...rows);
+}
+
+/** Admin saves the wishes of a person: audit + notice to the person; the submission status stays as it was. */
+export function adminSaved(admin: Person, person: Person, month: YearMonth, before: Wish[]) {
+  const toItems = (rows: Wish[]) => snapshotWishes(rows, person.id, month);
+  const diff = diffWishes(toItems(before), toItems(db.list('wishes')));
+  const summary = summarizeWishDiff(diff);
+  if (wishDiffCount(diff) === 0) return false;
+  audit(admin.id, 'wishes.admin_edit', `Admin je uredil želje za ${formatMonth(month)}: ${person.displayName}: ${summary}`);
+  notify([person.id], KIND_WISH_ADMIN_CHANGED,
+    `Admin urnika je spremenil tvoje želje za ${formatMonth(month)}: ${summary}.`, 'moj-mesec');
+  return true;
 }
 
 function notify(personIds: string[], kind: string, text: string, link: string) {
@@ -85,6 +127,8 @@ export function adminPersonIds(): string[] {
 
 export const KIND_REMINDER = 'wish_reminder';
 export const KIND_CHANGE_REQUEST = 'wish_change_request';
+export const KIND_WISH_CHANGED = 'wish_changed';
+export const KIND_WISH_ADMIN_CHANGED = 'wish_admin_changed';
 /** Reminders carry the month at the start of the text so the board can count them per month. */
 export const reminderPrefix = (month: YearMonth) => `[${month}]`;
 
