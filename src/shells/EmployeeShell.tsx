@@ -15,9 +15,11 @@ import './shells.css';
 
 const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
-const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Želje'], ['menjave', 'Menjave']];
-const MORE = ['statistika', 'placa', 'profil'];
-const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik' };
+const BAR: [path: string, label: string][] = [['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave']];
+/** Everything, in the order of the "Več" sheet and the desktop menu. */
+const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'statistika', 'placa', 'profil'];
+const MORE = ['uradni-urnik', 'statistika', 'placa', 'profil'];
+const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik', profil: 'Moj račun' };
 
 export function EmployeeShell() {
   const { person } = useSession();
@@ -39,27 +41,29 @@ export function EmployeeShell() {
     if (el?.matches(':popover-open')) el.hidePopover();
   }, [current.path]);
 
-  const wide = [...BAR.map(([p]) => p), ...MORE].map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
+  const wide = ALL.map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
   return (
     <div className="emp-app">
       <header className="emp-top">
-        <a className="emp-brand" href={`#${START}`} aria-label="Urnik UC, domov">
-          <span className="app-mark" aria-hidden="true">UC</span>
-          <span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span>
-        </a>
+        <div className="emp-top-row">
+          <a className="emp-brand" href={`#${START}`} aria-label="Urnik UC, domov">
+            <span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span>
+            <span className="emp-brand-text"><b>Urnik UC <span className="emp-brand-unit">/ Urgentni center</span></b><span className="emp-sub">Ekipa. Izmene. Ravnovesje.</span></span>
+          </a>
+          <div className="emp-top-actions">
+            {person && <StatusChips person={person} />}
+            <PrefsButtons />
+            <Bell />
+            {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={40} /></a>}
+          </div>
+        </div>
         <nav className="emp-tabs" aria-label="Glavna navigacija">
           {wide.map((r) => (
             <a key={r.path} href={`#${r.path}`} className={r === current ? 'active' : ''} aria-current={r === current ? 'page' : undefined}>
-              {SHORT_TITLE[r.path] ?? r.label}
+              <Icon name={r.path} size={18} />{SHORT_TITLE[r.path] ?? r.label}
             </a>
           ))}
         </nav>
-        <div className="emp-top-actions">
-          {person && <StatusChips person={person} />}
-          <PrefsButtons />
-          <Bell />
-          {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={36} /></a>}
-        </div>
       </header>
       <main key={generation} className="emp-main"><AuthGate>{current.element}</AuthGate></main>
       <nav className="emp-bar" aria-label="Glavna navigacija (telefon)">
@@ -78,14 +82,18 @@ export function EmployeeShell() {
         </button>
       </nav>
       <div className="emp-sheet" id="emp-more" popover="auto" ref={sheetRef} aria-label="Več">
-        <h2 className="emp-sheet-title">Več</h2>
+        <div className="emp-sheet-head">
+          <div><h2 className="emp-sheet-title">Vse strani</h2><p className="note">Urnik UC · Urgentni center</p></div>
+          <button type="button" className="emp-sheet-close" aria-label="Zapri" onClick={() => sheetRef.current?.hidePopover()}>✕</button>
+        </div>
         <ul>
-          {moreRoutes.map((r) => (
+          {wide.map((r) => (
             <li key={r.path}>
-              <a href={`#${r.path}`} className={r === current ? 'active' : ''}><Icon name={r.path} /><span>{SHORT_TITLE[r.path] ?? r.label}</span></a>
+              <a href={`#${r.path}`} className={r === current ? 'active' : ''}><Icon name={r.path} /><span>{SHORT_TITLE[r.path] ?? r.label}</span><span className="emp-chev" aria-hidden="true">›</span></a>
             </li>
           ))}
-          <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span></a></li>
+          <li><a href="#imenik"><Icon name="imenik" /><span>Organigram</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
+          <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li className="emp-sheet-prefs"><span>Videz in jezik</span><PrefsButtons /></li>
         </ul>
         <details className="emp-demo">

@@ -149,3 +149,90 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .emp-top .bell{margin-left:auto}
   .emp-top .emp-avatar{margin-left:0}
 }
+
+/* ---- Approved design package: employee shell ---- */
+.emp-top{display:block;border-top:0;box-shadow:none;border-bottom:1px solid var(--line);padding:14px max(3vw,16px) 0}
+.emp-top-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px}
+.emp-brand{gap:12px;flex:1 1 auto;min-width:0}
+.emp-brand .app-mark{width:40px;height:40px;border-radius:12px}
+.emp-brand-text b{font-size:19px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.emp-brand-unit{display:none;font-size:14px;font-weight:400;color:var(--mute);letter-spacing:0;margin-left:4px}
+.emp-brand-text .emp-sub{display:block}
+.emp-top-actions{display:flex;margin-left:auto;gap:8px}
+.emp-top-actions button,.emp-top-actions .bell{border:0;background:none;border-radius:999px;width:40px;height:40px;min-height:40px;padding:0}
+.emp-top-actions button:hover:not(:disabled),.emp-top-actions .bell:hover{background:var(--hover)}
+.emp-top .prefs-buttons{display:inline-flex}
+.emp-top .status-chips{order:0;flex:none}
+.status-chips .chip{border-color:var(--line);background:var(--soft)}
+.emp-main{max-width:1180px;padding-top:20px}
+.emp-bar{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.emp-bar a,.emp-bar button{min-height:56px;border-radius:14px;margin:0;font-size:12px;font-weight:500;gap:4px;padding:0 2px}
+.emp-bar .active{background:var(--brand-soft);color:var(--brand);font-weight:700}
+.emp-sheet[popover]{border-radius:24px 24px 0 0;border-top:0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));max-height:85dvh;overflow-y:auto}
+.emp-sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.emp-sheet-title{font-size:19px;font-weight:700;margin:0}
+.emp-sheet-head .note{margin:2px 0 0}
+.emp-sheet-close{width:36px;height:36px;min-height:36px;padding:0;border:0;background:none;font-size:18px;color:var(--mute)}
+.emp-sheet li a,.emp-demo summary,.emp-sheet-prefs{border-top:0;border-radius:12px;min-height:50px;padding:0 10px;font-weight:500;font-size:16px}
+.emp-sheet li a svg{color:var(--mute)}
+.emp-sheet li a.active{color:var(--brand);background:var(--brand-soft)}
+.emp-sheet li a.active svg{color:var(--brand)}
+.emp-chev{margin-left:auto;color:var(--mute);font-size:20px}
+.emp-sheet li a span:first-of-type{flex:1}
+@media(max-width:480px){
+  .emp-top{padding-top:12px}
+  .emp-top .status-chips{order:5;flex:1 0 100%;display:flex;gap:8px}
+  .emp-top .prefs-buttons .lang-btn{display:none}
+}
+@media(min-width:640px){.emp-brand-unit{display:inline}}
+@media(min-width:720px){
+  .emp-bar,.emp-sheet{display:revert!important}
+  .emp-sheet[popover]:not(:popover-open){display:none!important}
+  .emp-tabs{display:none}
+  .emp-main{padding-bottom:calc(96px + env(safe-area-inset-bottom));--wi-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+}
+@media(min-width:1024px){
+  .emp-bar,.emp-sheet{display:none!important}
+  .emp-main{padding-bottom:56px;--wi-bottom:0px}
+  .emp-top{padding:16px max(3vw,32px) 0}
+  .emp-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px -4px;overflow:visible}
+  .emp-tabs a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:14px;color:var(--mute);font-weight:500;font-size:15px;text-decoration:none;white-space:nowrap}
+  .emp-tabs a:hover{background:var(--hover);color:var(--ink)}
+  .emp-tabs a.active{background:var(--brand-soft);color:var(--brand);font-weight:700}
+  .emp-tabs a.active::after{display:none}
+  .emp-main{padding-left:max(3vw,32px);padding-right:max(3vw,32px)}
+}
+.emp-main .panel{border-radius:var(--r-lg);box-shadow:none;border:1px solid var(--line);padding:18px}
+.emp-main .sch-next{background:var(--bg);border:1.5px solid color-mix(in oklab,var(--brand-bg) 45%,var(--bg))}
+.emp-main .sch-next .big{color:var(--brand-bg);font-size:2.8rem;font-weight:800;letter-spacing:-.02em}
+.emp-main .sch-today{border-left:1px solid var(--line)}
+/* ---- Approved design package: admin shell (neutral sidebar, red only as signal) ---- */
+.adm-side[popover],:root[data-theme=dark] .adm-side[popover],:root:not([data-theme=light]) .adm-side[popover]{background:var(--bg);color:var(--ink);border-right:1px solid var(--line);--side-ink:var(--ink)}
+.adm-brand{color:var(--ink);border-bottom:1px solid var(--line)}
+.adm-brand .app-mark{background:var(--brand-bg);color:#fff;border-radius:12px}
+.adm-brand b{font-weight:800;letter-spacing:-.02em}
+.adm-brand-sub,.adm-viewas-label{color:var(--mute)}
+.adm-nav a{color:var(--mute);font-weight:500;border-radius:14px}
+.adm-nav a:hover{background:var(--hover);color:var(--ink)}
+.adm-nav a.active{background:var(--brand-soft);color:var(--brand);font-weight:700}
+.adm-nav a.active::before{display:none}
+.adm-count{background:var(--brand-bg);color:#fff}
+.adm-side-foot{border-top:1px solid var(--line)}
+.adm-side-foot select,.adm-side-foot button{background:var(--bg);color:var(--ink);border-color:var(--line-strong)}
+.adm-side-foot button:hover:not(:disabled){background:var(--hover)}
+.adm-side-foot option{color:inherit;background:inherit}
+.adm-top{box-shadow:none;border-bottom:1px solid var(--line)}
+.adm-title{font-weight:800;letter-spacing:-.02em}
+.persp-bar{background:oklch(0.18 0 0)}
+@media(max-width:719px){
+  .emp-top-actions{display:flex;flex:none;margin-left:auto;gap:4px}
+  .emp-top .bell{margin-left:0}
+  .emp-top-row{row-gap:10px}
+}
+@media(max-width:520px){
+  .emp-top-actions{display:contents}
+  .emp-top .status-chips{order:5;flex:1 0 100%;display:flex;gap:8px}
+  .emp-top .prefs-buttons .lang-btn{display:none}
+  .emp-brand-text .emp-sub{display:block}
+}
+.adm-search-btn,.adm-top button{border-color:var(--line)}

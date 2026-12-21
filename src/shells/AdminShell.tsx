@@ -89,7 +89,7 @@ export function AdminShell() {
     <div className="adm-app">
       <aside className="adm-side" id="adm-drawer" popover="auto" ref={drawerRef} aria-label="Navigacija">
         <a className="adm-brand" href={`#${asPerson ? START_AS_PERSON : START}`}>
-          <span className="app-mark" aria-hidden="true">UC</span>
+          <span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span>
           <span><b>Urnik UC</b><span className="adm-brand-sub">Admin · urniki 2026</span></span>
         </a>
         <nav className="adm-nav" aria-label="Glavna navigacija">

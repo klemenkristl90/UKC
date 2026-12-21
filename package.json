@@ -15,6 +15,7 @@
     "build:perspective-demo": "tsc --noEmit && vite build --mode perspective-demo"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

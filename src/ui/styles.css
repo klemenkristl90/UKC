@@ -2,27 +2,27 @@
    Look: calm clinical tool, hospital blue on white (light) / deep slate (dark).
    Brand blue is for navigation, primary actions and focus; red is reserved for errors and violations. */
 :root{color-scheme:light dark;
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --font:"Archivo Variable","Archivo",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   /* surfaces */
-  --page:light-dark(#f3f6f9,#0d131a);--bg:light-dark(#fff,#141c25);--soft:light-dark(#eef2f6,#1b2531);--hover:light-dark(#e7eef6,#223042);
+  --page:light-dark(oklch(0.982 0.003 260),oklch(0.16 0 0));--bg:light-dark(#fff,oklch(0.2 0.005 260));--soft:light-dark(oklch(0.965 0 0),oklch(0.24 0 0));--hover:light-dark(oklch(0.93 0 0),oklch(0.28 0 0));
   /* text */
-  --ink:light-dark(#16212d,#e6edf4);--mute:light-dark(#566475,#9eafc1);
+  --ink:light-dark(oklch(0.18 0 0),oklch(0.96 0 0));--mute:light-dark(oklch(0.46 0 0),oklch(0.72 0 0));
   /* lines */
-  --line:light-dark(#dbe2ea,#2a3746);--line-strong:light-dark(#7d8a9a,#5b6c80);
-  /* brand: hospital blue (interpretation, see README of the UX pass) */
-  --brand:light-dark(#00599c,#7cbcf0);--brand-bg:light-dark(#00599c,#5aa7e6);--brand-hover:light-dark(#004a82,#7cbcf0);
-  --on-brand:light-dark(#fff,#08131f);--brand-soft:light-dark(#e5f0fa,#15293d);--brand-deep:light-dark(#003b68,#0a1d30);
-  /* status: red stays unmistakable whatever the brand colour */
-  --red:#cc1236;--red-text:light-dark(#b80f2f,#ff8597);--red-soft:light-dark(#fdecef,#3a1620);
-  --ok:light-dark(#0b7a3b,#5fd696);--ok-soft:light-dark(#e6f5ec,#10301e);--warn:light-dark(#8a5a00,#f3c25a);--warn-soft:light-dark(#fff5d6,#3a2f0d);
+  --line:light-dark(oklch(0.9 0 0),oklch(0.3 0 0));--line-strong:light-dark(oklch(0.8 0 0),oklch(0.42 0 0));
+  /* brand: one signal red on white / near-black (approved design package, 21. 12. 2026) */
+  --brand:light-dark(oklch(0.55 0.235 22),oklch(0.74 0.17 20));--brand-bg:light-dark(oklch(0.58 0.235 22),oklch(0.6 0.23 22));--brand-hover:light-dark(oklch(0.5 0.22 22),oklch(0.66 0.22 22));
+  --on-brand:#fff;--brand-soft:light-dark(oklch(0.955 0.03 12),oklch(0.28 0.07 15));--brand-deep:light-dark(oklch(0.18 0 0),oklch(0.13 0 0));
+  /* status */
+  --red:oklch(0.58 0.235 22);--red-text:light-dark(oklch(0.5 0.22 22),oklch(0.78 0.15 18));--red-soft:light-dark(oklch(0.955 0.03 12),oklch(0.28 0.07 15));
+  --ok:light-dark(oklch(0.5 0.14 150),oklch(0.78 0.15 155));--ok-soft:light-dark(oklch(0.95 0.04 155),oklch(0.3 0.06 155));--warn:light-dark(#8a5a00,#f3c25a);--warn-soft:light-dark(oklch(0.96 0.065 95),oklch(0.31 0.05 95));
   /* wishes */
-  --want:light-dark(#dcf3e5,#133a25);--no:light-dark(#fde3e8,#40141f);--free:light-dark(#fff1c4,#3d330f);--ld:light-dark(#dde7fb,#17284a);
-  /* shift codes: luminance + pattern keep them apart without colour vision */
-  --day:light-dark(#fff1bf,#4a3d0f);--night:light-dark(#22303f,#4a5b70);--ezp:light-dark(#dde8fb,#1b3352);--pod:light-dark(#d4f0ee,#12393a);
-  --hatch:light-dark(rgb(0 60 140/.13),rgb(255 255 255/.10));--dots:light-dark(rgb(0 80 80/.22),rgb(255 255 255/.16));
+  --want:light-dark(oklch(0.95 0.04 155),oklch(0.3 0.06 155));--no:light-dark(oklch(0.93 0.04 10),oklch(0.28 0.07 15));--free:light-dark(oklch(0.96 0.065 95),oklch(0.31 0.05 95));--ld:light-dark(oklch(0.93 0.035 265),oklch(0.27 0.06 265));
+  /* shift codes */
+  --day:light-dark(#fff1bf,#4a3d0f);--night:light-dark(oklch(0.23 0 0),oklch(0.34 0 0));--ezp:light-dark(#dde8fb,#1b3352);--pod:light-dark(#d4f0ee,#12393a);
+  --hatch:light-dark(rgb(0 0 0/.10),rgb(255 255 255/.10));--dots:light-dark(rgb(0 0 0/.18),rgb(255 255 255/.16));
   /* shape */
-  --r:6px;--r-lg:10px;--shadow:0 1px 2px rgb(16 24 40/.06),0 1px 3px rgb(16 24 40/.08);--shadow-pop:0 10px 30px rgb(16 24 40/.22),0 2px 6px rgb(16 24 40/.12);
+  --r:10px;--r-lg:14px;--shadow:0 1px 2px rgb(0 0 0/.04);--shadow-pop:0 12px 32px rgb(0 0 0/.22),0 2px 6px rgb(0 0 0/.10);
   --sp:16px;--fs-s:13px;--fs:15px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -829,3 +829,11 @@ td[draggable=true]:active{cursor:grabbing}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-SV{background:light-dark(#cfcf7a,#6a6a1d);color:light-dark(#2a2a06,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PT{background:light-dark(#d5d9e0,#4a5361);color:light-dark(#1a1f27,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-ŠD{background:light-dark(#d3b8ff,#6a4aa5);color:light-dark(#220f40,#fff);font-weight:700;font-style:normal}
+
+/* ---- Approved design package (21. 12. 2026): calm black/white/red, pill buttons, rounded cards ---- */
+h1,h2{letter-spacing:-.025em;font-weight:800}
+button,select,input,textarea{border-color:var(--line-strong);border-radius:12px}
+button{border-radius:999px;padding:6px 16px}
+button.small{padding:2px 12px}
+.panel{border-radius:var(--r-lg);border-color:var(--line)}
+:focus-visible{outline:2px solid var(--brand-bg);outline-offset:2px}

@@ -10,7 +10,7 @@ export function PrefsButtons() {
   return (
     <span className="prefs-buttons">
       <button type="button" className="prefs-btn" onClick={() => setPrefs({ theme: NEXT[theme] })} title={`Tema: ${NAME[theme]}`} aria-label="Preklopi temo">{ICON[theme]}</button>
-      <button type="button" className="prefs-btn prefs-lang" onClick={() => setPrefs({ lang: lang === 'sl' ? 'en' : 'sl' })} aria-label={lang === 'sl' ? 'Language: English' : 'Jezik: slovenščina'} title={lang === 'sl' ? 'English' : 'Slovenščina'}>{lang === 'sl' ? 'EN' : 'SL'}</button>
+      <button type="button" className="prefs-btn prefs-lang lang-btn" onClick={() => setPrefs({ lang: lang === 'sl' ? 'en' : 'sl' })} aria-label={lang === 'sl' ? 'Language: English' : 'Jezik: slovenščina'} title={lang === 'sl' ? 'English' : 'Slovenščina'}>{lang === 'sl' ? 'EN' : 'SL'}</button>
     </span>
   );
 }
