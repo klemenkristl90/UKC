@@ -152,6 +152,8 @@ export interface StandingWish {
   weekendOnly?: boolean;
   type: WishType;
   note?: string;
+  /** Days on which the person switched this standing wish off (Moj mesec). */
+  exceptDates?: ISODate[];
 }
 
 /** One submission per person and month (Moj mesec). */
