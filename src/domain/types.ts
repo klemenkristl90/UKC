@@ -373,6 +373,12 @@ export interface Tables {
   sickReports: SickReport;
   payslips: Payslip;
 }
+export interface PayslipDetails {
+  /** Hours paid (fond ur, plačane ure), leave (dopust), public holidays (praznik), sick leave (bolniška), night work hours. */
+  hours?: number; leaveHours?: number; holidayHours?: number; sickHours?: number; nightHours?: number;
+  /** Days for which meal and travel allowance were paid. */
+  mealDays?: number; travelDays?: number;
+}
 /** A payslip of one month, entered by hand, uploaded as PDF or imported by the Gmail skill. Personal: only its owner reads it. */
 export interface Payslip {
   id: Id;
@@ -390,6 +396,8 @@ export interface Payslip {
   meal: number;
   /** Holiday allowance (regres) or other one-off payments included in gross. */
   oneOff: number;
+  /** Hours and days as printed on the payslip; used by the check against the published schedule. All optional. */
+  details?: PayslipDetails;
   note?: string;
   source: 'manual' | 'upload' | 'import';
   fileName?: string;

@@ -5,10 +5,11 @@ import { useSession } from '@/auth/session';
 import { db, newId, useTable } from '@/data/db';
 import { addMonths, formatMonth } from '@/domain/dates';
 import { analyseSlip, IMPORT_FIELDS, parseImport, PDF_MAX_CHARS, taxTemplate, yearSummary } from '@/domain/payroll';
-import type { Payslip, YearMonth } from '@/domain/types';
+import type { Payslip, Person, YearMonth } from '@/domain/types';
 import { today } from '@/domain/clock';
+import { CheckView, EstimatePanel } from './CheckView';
 
-type View = 'month' | 'year' | 'tax' | 'import';
+type View = 'month' | 'year' | 'check' | 'tax' | 'import';
 const eur = (n: number) => `${n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const FIELDS: { key: keyof Pick<Payslip, 'gross' | 'net' | 'contributions' | 'incomeTax' | 'allowances' | 'travel' | 'meal' | 'oneOff'>; label: string; hint?: string }[] = [
   { key: 'gross', label: 'Bruto plača' }, { key: 'net', label: 'Neto izplačilo', hint: 'znesek na račun' },
@@ -22,15 +23,15 @@ export function PayrollPage() {
   const { person } = useSession();
   const [view, setView] = useState<View>('month');
   if (!person) return <section><h2>Plača</h2><p className="note">Za plačo se prijavi.</p></section>;
-  return <Inner key={person.id} personId={person.id} view={view} setView={setView} />;
+  return <Inner key={person.id} person={person} personId={person.id} view={view} setView={setView} />;
 }
 
-function Inner({ personId, view, setView }: { personId: string; view: View; setView: (v: View) => void }) {
+function Inner({ person, personId, view, setView }: { person: Person; personId: string; view: View; setView: (v: View) => void }) {
   const all = useTable('payslips');
   const slips = useMemo(() => all.filter((s) => s.personId === personId).sort((a, b) => a.month.localeCompare(b.month)), [all, personId]);
   const [month, setMonth] = useState<YearMonth>(() => slips[slips.length - 1]?.month ?? addMonths(today().slice(0, 7), -1));
   const [year, setYear] = useState(Number((slips[slips.length - 1]?.month ?? today()).slice(0, 4)));
-  const opts: [View, string][] = [['month', 'Mesec'], ['year', 'Leto'], ['tax', 'Dohodnina'], ['import', 'Uvoz']];
+  const opts: [View, string][] = [['month', 'Mesec'], ['year', 'Leto'], ['check', 'Preveri'], ['tax', 'Dohodnina'], ['import', 'Uvoz']];
   return (
     <section className="ot pay">
       <div className="row ot-head">
@@ -42,6 +43,7 @@ function Inner({ personId, view, setView }: { personId: string; view: View; setV
       <p className="note">🔒 Plače vidiš samo ti. Admin urnika drugih plač ne vidi. PDF in zneski ostanejo v tvojem profilu.</p>
       {view === 'month' && <MonthView personId={personId} slips={slips} month={month} setMonth={setMonth} />}
       {view === 'year' && <YearView slips={slips} year={year} setYear={setYear} />}
+      {view === 'check' && <CheckView person={person} slips={slips} month={month} setMonth={setMonth} />}
       {view === 'tax' && <TaxView personId={personId} slips={slips} year={year} setYear={setYear} />}
       {view === 'import' && <ImportView personId={personId} onDone={(m) => { setMonth(m); setView('month'); }} />}
     </section>
@@ -213,6 +215,7 @@ function TaxView({ personId, slips, year, setYear }: { personId: string; slips: 
           <textarea rows={4} value={notes} onChange={(e) => { setNotes(e.target.value); keep(`${key}-notes`, e.target.value); }} /></label>
         <p className="note">V aplikaciji ni vgrajenih davčnih lestvic ali olajšav: odmerjeno dohodnino vpišeš ti, aplikacija jo primerja s plačanimi akontacijami. To ni davčni nasvet.</p>
       </div>
+      <EstimatePanel personId={personId} slips={slips} year={year} />
       <div className="panel">
         <h3>Kaj zbrati za dohodnino</h3>
         <ul>

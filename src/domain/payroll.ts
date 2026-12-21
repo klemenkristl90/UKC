@@ -1,5 +1,9 @@
 // Payslip analysis. Pure functions; amounts in EUR. Personal data: only the owner sees them (see 0004_payslips.sql).
-import type { Payslip, YearMonth } from './types';
+import type { Assignment, Holiday, Payslip, Person, ShiftType, YearMonth } from './types';
+import { isWeekend, monthDates } from './dates';
+import { isHoliday } from './holidays';
+import { obligationHours } from './hours';
+import { shiftTypeMap } from './shiftTypes';
 
 export const PDF_MAX_CHARS = 3_400_000; // about 2.5 MB of PDF as a data URL
 export const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -93,5 +97,101 @@ export function parseImport(o: unknown): { ok: true; slip: Omit<Payslip, 'id' | 
   for (const [k, v] of Object.entries(nums)) if (!Number.isFinite(v) || v < 0 || v > 1_000_000) return { ok: false, error: `Polje ${k} ni veljavno število.` };
   if (nums.gross === 0 && nums.net === 0) return { ok: false, error: 'Manjka bruto ali neto.' };
   const fileData = typeof r.fileData === 'string' && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(r.fileData) && r.fileData.length <= PDF_MAX_CHARS ? r.fileData : undefined;
-  return { ok: true, slip: { month: r.month, ...nums, note: typeof r.note === 'string' ? r.note.slice(0, 300) : undefined, fileName: fileData && typeof r.fileName === 'string' ? r.fileName.slice(0, 120) : undefined, fileData } };
+  const dr = r.details && typeof r.details === 'object' ? (r.details as Record<string, unknown>) : {};
+  const details: Payslip['details'] = {};
+  for (const k of ['hours', 'leaveHours', 'holidayHours', 'sickHours', 'nightHours', 'mealDays', 'travelDays'] as const) {
+    const v = dr[k] === undefined || dr[k] === '' ? NaN : Number(String(dr[k]).replace(',', '.'));
+    if (Number.isFinite(v) && v >= 0 && v < 100000) details[k] = v;
+  }
+  return { ok: true, slip: { month: r.month, ...nums, ...(Object.keys(details).length ? { details } : {}), note: typeof r.note === 'string' ? r.note.slice(0, 300) : undefined, fileName: fileData && typeof r.fileName === 'string' ? r.fileName.slice(0, 120) : undefined, fileData } };
+}
+
+// ---------- check of a payslip against the published schedule ----------
+// The rules are fixed here (no settings): what is compared and how. Informative only; the collective agreement and the
+// employer's payroll decide. Tolerance for hours is 0.5 h.
+
+export interface ScheduleFacts {
+  /** Obligation (fond ur) of the month for this person: working days × 8 h × share. */
+  fond: number;
+  /** Leave (LD) days, sick (BS) days, holidays that fall on a working day. */
+  leaveDays: number; sickDays: number; holidayWorkdays: number;
+  /** Days with a shift (a night shift counts on the day it starts) and number of night shifts. */
+  shiftDays: number; nightShifts: number; shiftHours: number;
+}
+
+export type CheckStatus = 'ok' | 'warn' | 'info';
+export interface CheckResult { rule: string; expected: string; actual: string; status: CheckStatus; hint: string }
+
+const NEAR = 0.5;
+const h = (n: number) => `${String(round2(n)).replace('.', ',')} h`;
+const d = (n: number) => `${n} dni`;
+
+export function checkSlipAgainstSchedule(slip: Payslip, f: ScheduleFacts): CheckResult[] {
+  const det = slip.details ?? {};
+  const out: CheckResult[] = [];
+  const cmp = (rule: string, expected: number, actual: number | undefined, fmt: (n: number) => string, tol: number, hint: string, info = false) => {
+    if (actual === undefined) { out.push({ rule, expected: fmt(expected), actual: 'ni vnešeno', status: 'info', hint: 'Vpiši vrednost s plačilne liste, da se preveri.' }); return; }
+    const ok = Math.abs(expected - actual) <= tol;
+    out.push({ rule, expected: fmt(expected), actual: fmt(actual), status: ok ? 'ok' : info ? 'info' : 'warn', hint: ok ? '' : hint });
+  };
+  cmp('Plačane ure = fond ur meseca', f.fond, det.hours, h, NEAR, 'Fond ur je delovni dnevi × 8 h × delež zaposlitve. Razlika je lahko zaradi preseka urnika ali popravka obračuna.');
+  cmp('Ure dopusta = dnevi dopusta (LD) × 8', f.leaveDays * 8, det.leaveHours, h, NEAR, `V urniku je ${d(f.leaveDays)} dopusta. Preveri, ali je dopust pravilno obračunan.`);
+  cmp('Ure bolniške = dnevi bolniške (BS) × 8', f.sickDays * 8, det.sickHours, h, NEAR, `V urniku je ${d(f.sickDays)} bolniške. Bolniško odsotnost obračuna ZZZS ali delodajalec, preveri vir.`);
+  cmp('Ure praznikov = prazniki med tednom × 8', f.holidayWorkdays * 8, det.holidayHours, h, NEAR, 'Plačan praznik se obračuna za praznike, ki padejo na delovni dan.');
+  cmp('Nočno delo = nočne izmene × 8 h (22–06)', f.nightShifts * 8, det.nightHours, h, 8, 'Ocena: ena nočna izmena ima 8 ur med 22. in 6. uro. Razlika več kot ena izmena je vredna pregleda.', true);
+  cmp('Dnevi prehrane = dnevi z izmeno', f.shiftDays, det.mealDays, d, 0, 'Prehrana se plača za dneve prisotnosti. Preveri dneve odsotnosti ali nočne izmene čez polnoč.', true);
+  cmp('Dnevi prevoza = dnevi z izmeno', f.shiftDays, det.travelDays, d, 0, 'Prevoz se plača za dneve prihoda na delo.', true);
+  if (slip.net > 0 && slip.gross > 0 && slip.net > slip.gross + slip.travel + slip.meal) {
+    out.push({ rule: 'Neto ne presega bruta', expected: 'največ bruto + povračila', actual: `${slip.net} €`, status: 'warn', hint: 'Neto je večji od bruta in povračil. Preveri vnos.' });
+  }
+  return out;
+}
+
+/** Facts of one person's published month for the payslip check. `assignments` are the person's own published ones. */
+export function scheduleFactsFor(month: YearMonth, person: Pick<Person, 'employmentPct'>, assignments: Pick<Assignment, 'date' | 'code'>[], types: ShiftType[], holidays: Holiday[]): ScheduleFacts {
+  const map = shiftTypeMap(types);
+  const mine = assignments.filter((a) => a.date.startsWith(`${month}-`));
+  const shifts = mine.filter((a) => map.get(a.code)?.kind === 'shift');
+  return {
+    fond: obligationHours(month, person.employmentPct, holidays),
+    leaveDays: new Set(mine.filter((a) => a.code === 'LD').map((a) => a.date)).size,
+    sickDays: new Set(mine.filter((a) => a.code === 'BS').map((a) => a.date)).size,
+    holidayWorkdays: monthDates(month).filter((x) => !isWeekend(x) && isHoliday(x, holidays)).length,
+    shiftDays: new Set(shifts.map((a) => a.date)).size,
+    nightShifts: shifts.filter((a) => map.get(a.code)?.isNight).length,
+    shiftHours: shifts.reduce((n, a) => n + (map.get(a.code)?.creditHours ?? 0), 0),
+  };
+}
+
+// ---------- informative income tax estimate ----------
+// Rates and brackets as used in the informative 2026 calculator the person's household keeps; marked unverified there for the top brackets,
+// reliefs for dependants and the PDPZ ceiling. The result is only a guide; the FURS decision is the real number.
+export const TAX_BRACKETS_2026: [upTo: number, rate: number][] = [[9721.43, 0.16], [28592.44, 0.26], [57184.88, 0.33], [82346.23, 0.39], [Number.MAX_SAFE_INTEGER, 0.5]];
+export const GENERAL_RELIEF_2026 = 5551.93;
+/** Contract work (podjemna pogodba, ZDoh-2 art. 38): 10 % normalised costs, health 6,36 %, pension 1 %; advance 25 %. */
+export const CONTRACT = { costs: 0.1, health: 0.0636, pension: 0.01, advance: 0.25 };
+
+export function taxByBrackets(base: number): number {
+  let t = 0, lo = 0;
+  for (const [hi, r] of TAX_BRACKETS_2026) { if (base > lo) t += (Math.min(base, hi) - lo) * r; lo = hi; }
+  return round2(t);
+}
+/** One contract-work payment: gross -> tax base, advance and contributions. */
+export function contractIncome(gross: number) {
+  const costs = round2(gross * CONTRACT.costs), after = gross - costs;
+  const contrib = round2(round2(after * CONTRACT.health) + round2(after * CONTRACT.pension));
+  const base = round2(gross - costs - contrib);
+  return { gross, base, contrib, advance: round2(base * CONTRACT.advance) };
+}
+export interface TaxEstimate { base: number; tax: number; advancePaid: number; difference: number; refund: boolean; contractGross: number }
+/** `year` payslips + contract payments (gross) + user reliefs (PDPZ, dependants) -> estimate. difference > 0 = refund. */
+export function estimateTax(slips: Payslip[], year: number, contractGross: number[], pdpz: number, dependants: number): TaxEstimate {
+  const y = yearSummary(slips, year);
+  const c = contractGross.map(contractIncome);
+  const cBase = c.reduce((n, x) => n + x.base, 0), cAdv = c.reduce((n, x) => n + x.advance, 0);
+  const base = round2(Math.max(0, y.gross - y.contributions - GENERAL_RELIEF_2026 - pdpz - dependants) + cBase);
+  const tax = taxByBrackets(base);
+  const advancePaid = round2(y.incomeTax + cAdv);
+  const difference = round2(advancePaid - tax);
+  return { base, tax, advancePaid, difference, refund: difference >= 0, contractGross: round2(contractGross.reduce((n, x) => n + x, 0)) };
 }
