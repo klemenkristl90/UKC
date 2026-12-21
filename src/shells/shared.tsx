@@ -17,6 +17,7 @@ export function useDocumentTitle(title: string) {
 const PATHS: Record<string, string> = {
   'moj-urnik': 'M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13l2.5 2.5L16 11',
   'moj-mesec': 'M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 18.5l-3-2.8a2 2 0 1 1 3-2.4 2 2 0 1 1 3 2.4z',
+  placa: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 10v4M18 10v4',
   menjave: 'M5 8h13m-3-3 3 3-3 3M19 16H6m3-3-3 3 3 3',
   bolniska: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   statistika: 'M5 20V11M12 20V5M19 20v-7M3 20h18',

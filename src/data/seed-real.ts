@@ -58,6 +58,6 @@ export function buildRealSeed(): State {
     coverageRules: DEFAULT_COVERAGE_RULES,
     holidays: [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date })),
     periods, wishes: [], standingWishes: [], wishSubmissions: [], versions, assignments,
-    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [],
+    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: [],
   };
 }

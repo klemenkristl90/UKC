@@ -59,6 +59,7 @@ beforeAll(async () => {
   await db.exec(read('migrations/0001_schema.sql'));
   await db.exec(read('migrations/0002_rls.sql'));
   await db.exec(read('migrations/0003_sick_reports.sql'));
+  await db.exec(read('migrations/0004_payslips.sql'));
   await db.exec(read('seed/seed.sql'));
   for (const u of Object.values(U)) {
     await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [u.id, `${u.p.toLowerCase()}@demo.invalid`]);
@@ -103,9 +104,15 @@ describe('setup', () => {
       where n.nspname = 'public' and c.relkind = 'r' and not (c.relrowsecurity and c.relforcerowsecurity)`);
     expect(rows).toEqual([]);
   });
-  it('loaded all 19 tables', async () => {
+  it('payslips: only the owner reads them, not even the superadmin', async () => {
+    await db.exec(`insert into payslips (id, person_id, month, gross, net, source) values ('t_ps_b', 'SPEC02', '2027-01', 3000, 2000, 'manual')`);
+    await as('a', async () => { expect(await count(`select 1 from payslips where id = 't_ps_b'`)).toBe(1); });
+    await as('b', async () => { expect(await count(`select 1 from payslips where id = 't_ps_b'`)).toBe(0); });
+    await as('admin', async () => { expect(await count(`select 1 from payslips where id = 't_ps_b'`)).toBe(0); });
+  });
+  it('loaded all 20 tables', async () => {
     const rows = await q<{ n: string }>(`select count(*) n from pg_tables where schemaname = 'public'`);
-    expect(Number(rows[0].n)).toBe(19);
+    expect(Number(rows[0].n)).toBe(20);
     expect(await count('select 1 from assignments')).toBeGreaterThan(1000);
   });
 });

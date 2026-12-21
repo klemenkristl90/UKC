@@ -138,6 +138,6 @@ function baseSeed(): State {
     audit: [],
     posts: [],
     openShifts: [],
-    sickReports: [],
+    sickReports: [], payslips: [],
   };
 }

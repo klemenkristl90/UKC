@@ -101,3 +101,8 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .persp-bar button{border-color:#ffffff55}
 
 .emp-dir{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:var(--r-md,10px);color:var(--ink);background:var(--bg)}
+
+.status-chips{display:inline-flex;gap:4px;align-items:center;text-decoration:none;color:var(--ink)}
+.status-chips .chip{display:inline-flex;align-items:center;gap:3px;padding:4px 8px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);font-size:.8rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.status-chips .chip.neg{color:#b80f2f;border-color:#e2a495}
+@media(max-width:480px){.emp-brand-text .emp-sub{display:none}.emp-top-actions{gap:5px}.emp-dir,.emp-top-actions .bell,.emp-top-actions button{width:38px;height:38px}.status-chips .chip{padding:3px 6px;font-size:.74rem}}

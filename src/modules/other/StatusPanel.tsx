@@ -41,3 +41,23 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
     </div>
   );
 }
+
+/** Always visible in the header: days of leave left and hours balance. Link to the statistics. */
+export function StatusChips({ person }: { person: Person }) {
+  const types = useTable('shiftTypes');
+  const holidays = useTable('holidays');
+  const { assignments } = usePublished();
+  const t = today();
+  const st = useMemo(
+    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t),
+    [person, assignments, types, holidays, t],
+  );
+  const hours = `${st.hoursBalance > 0 ? '+' : ''}${num(st.hoursBalance)}`;
+  return (
+    <a className="status-chips" href="#statistika" title={`Dopust: ostane ${st.leave.remaining} dni (porabljeno ${st.leave.used}). Ure: ${hours} h do danes.`}
+      aria-label={`Ostane ${st.leave.remaining} dni dopusta, saldo ur ${hours}`}>
+      <span className="chip" aria-hidden="true">🌴 {st.leave.remaining}</span>
+      <span className={`chip ${st.hoursBalance < 0 ? 'neg' : ''}`} aria-hidden="true">⏱ {hours}</span>
+    </a>
+  );
+}

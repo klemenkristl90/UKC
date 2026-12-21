@@ -7,7 +7,6 @@ import { handoverFor, myShifts, nextShift, publishedVersions, type MyShift } fro
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { cellClass } from './shared';
 import { today as getToday } from './today';
-import { StatusPanel } from '@/modules/other/StatusPanel';
 import { Avatar } from '@/ui/Avatar';
 import { PersonalDownloads } from '@/modules/exports/PersonalDownloads';
 
@@ -65,6 +64,8 @@ export function MySchedulePage() {
     })}</span>
   ) : <span className="note">ni podatka</span>;
   const Handover = ({ s }: { s: MyShift }) => {
+    // Sick leave, leave and days off: none of these properties (decision of 21. 12. 2026).
+    if (s.kind !== 'shift') return null;
     const h = handoverFor(s, person?.id ?? '', allPublished, types, holidays);
     return (
       <dl className="sch-handover">
@@ -125,8 +126,6 @@ export function MySchedulePage() {
           <ul className="sch-my-list">{soon.map(item)}</ul>
         )}
       </div>
-
-      <StatusPanel person={person} compact />
 
       <div className="row sch-my-month">
         <button type="button" onClick={() => { setMonth(addMonths(month, -1)); setPicked(null); }} aria-label="Prejšnji mesec">‹</button>

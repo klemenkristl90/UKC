@@ -763,3 +763,7 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
 .sch-person{display:inline-flex;align-items:center;gap:6px}
 .name-av{display:inline-flex;align-items:center;gap:6px}
 .sch-name .avatar{vertical-align:middle}
+
+/* Payroll */
+.pay-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+.pay-bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#e6ecf2;margin:8px 0}

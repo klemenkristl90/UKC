@@ -371,5 +371,31 @@ export interface Tables {
   posts: WorkPost;
   openShifts: OpenShift;
   sickReports: SickReport;
+  payslips: Payslip;
 }
+/** A payslip of one month, entered by hand, uploaded as PDF or imported by the Gmail skill. Personal: only its owner reads it. */
+export interface Payslip {
+  id: Id;
+  personId: Id;
+  month: YearMonth;
+  /** Gross pay (bruto), net pay (neto, izplačilo), employee contributions, income tax advance (akontacija dohodnine). */
+  gross: number;
+  net: number;
+  contributions: number;
+  incomeTax: number;
+  /** Allowances for nights, Sundays, holidays, on-call (included in gross). */
+  allowances: number;
+  /** Non-taxable reimbursements paid on top: travel (prevoz) and meals (prehrana). */
+  travel: number;
+  meal: number;
+  /** Holiday allowance (regres) or other one-off payments included in gross. */
+  oneOff: number;
+  note?: string;
+  source: 'manual' | 'upload' | 'import';
+  fileName?: string;
+  /** PDF as data URL (kept small: 2.5 MB at most). */
+  fileData?: string;
+  createdAt: string;
+}
+
 export type TableName = keyof Tables;

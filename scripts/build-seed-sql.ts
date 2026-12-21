@@ -13,7 +13,7 @@ export const TABLE_ORDER: [TableName, string][] = [
   ['coverageRules', 'coverage_rules'], ['holidays', 'holidays'], ['periods', 'periods'], ['posts', 'posts'],
   ['wishes', 'wishes'], ['standingWishes', 'standing_wishes'], ['wishSubmissions', 'wish_submissions'],
   ['versions', 'versions'], ['assignments', 'assignments'], ['absences', 'absences'], ['swaps', 'swaps'],
-  ['openShifts', 'open_shifts'], ['sickReports', 'sick_reports'], ['notifications', 'notifications'], ['audit', 'audit'],
+  ['openShifts', 'open_shifts'], ['sickReports', 'sick_reports'], ['notifications', 'notifications'], ['audit', 'audit'], ['payslips', 'payslips'],
 ];
 
 /** Per-table renames for fields whose snake_case form is an SQL keyword (see 0001_schema.sql). */
