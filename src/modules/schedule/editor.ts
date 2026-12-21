@@ -3,6 +3,7 @@ import { audit, db, newId } from '@/data/db';
 import type { Assignment, AppNotification, Person, ScheduleVersion, WorkPost, YearMonth } from '@/domain/types';
 import { type Board, diffAssignments, diffPersons, latestPublished, nextVersionNumber } from '@/domain/schedule';
 import { formatDate, formatMonth } from '@/domain/dates';
+import { nowIso } from './today';
 
 /** One cell edit in grid terms. people: row = person, col = date, value = code. posts: row = date, col = post, value = personId. */
 export interface CellEdit { rowId: string; colId: string; value: string | null }
@@ -72,7 +73,7 @@ export function createDraft(board: Board, month: YearMonth, actorId: string, cop
   const number = nextVersionNumber(db.list('versions'), month, board.unit);
   const version: ScheduleVersion = {
     id: `ver_${board.unit}_${month}_${number}_${newId('v').slice(2, 8)}`, month, unit: board.unit, status: 'draft', number,
-    createdBy: actorId, createdAt: new Date().toISOString(),
+    createdBy: actorId, createdAt: nowIso(),
   };
   db.upsert('versions', version);
   if (copyFrom) {
@@ -89,11 +90,11 @@ export function setVersionStatus(version: ScheduleVersion, status: 'draft' | 're
   db.upsert('versions', { ...version, status });
   audit(actorId, status === 'review' ? 'schedule.sent_to_review' : 'schedule.back_to_draft', `${version.unit} ${version.month} v${version.number}`);
   if (status === 'review') {
-    const at = new Date().toISOString();
+    const at = nowIso();
     const readers = db.list('accounts').filter((a) => a.status === 'active' && a.personId !== actorId && a.roles.some((r) => r === 'superadmin' || r === 'head'));
     if (readers.length) {
       db.upsert('notifications', ...readers.map((a): AppNotification => ({
-        id: newId('ntf'), personId: a.personId, kind: 'schedule.review', read: false, createdAt: at,
+        id: newId('ntf'), personId: a.personId, kind: 'schedule.review', read: false, createdAt: at, link: 'urnik',
         text: `Urnik ${version.unit} za ${formatMonth(version.month)} (v${version.number}) čaka na pregled.`,
       })));
     }
@@ -114,7 +115,7 @@ export function deleteDraft(version: ScheduleVersion, actorId: string) {
 export function publishVersion(version: ScheduleVersion, board: Board, people: Person[], valueLabel: (v: string | null) => string, actorId: string): { notified: number; changes: number } {
   const versions = db.list('versions');
   const previous = latestPublished(versions, version.month, version.unit);
-  const at = new Date().toISOString();
+  const at = nowIso();
   db.upsert('versions', { ...version, status: 'published', publishedAt: at });
 
   const label = `${board.label}, ${formatMonth(version.month)}`;
@@ -122,7 +123,7 @@ export function publishVersion(version: ScheduleVersion, board: Board, people: P
   const touched = diffPersons(diff, board.layout);
   const personName = new Map(db.list('persons').map((p) => [p.id, p.displayName]));
   const notes: AppNotification[] = people.map((p) => ({
-    id: newId('ntf'), personId: p.id, kind: previous ? 'schedule.updated' : 'schedule.published', read: false, createdAt: at,
+    id: newId('ntf'), personId: p.id, kind: previous ? 'schedule.updated' : 'schedule.published', read: false, createdAt: at, link: 'moj-urnik',
     text: !previous ? `Objavljen je urnik: ${label}.`
       : touched.has(p.id) ? `Urnik ${label} je spremenjen (v${version.number}). Spremenjene so tudi tvoje izmene, preveri Moj urnik.`
         : `Urnik ${label} je posodobljen (v${version.number}). Tvoje izmene so ostale enake.`,

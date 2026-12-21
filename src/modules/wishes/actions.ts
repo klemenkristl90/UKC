@@ -73,10 +73,10 @@ export function reopen(person: Person, month: YearMonth) {
   audit(person.id, 'wishes.reopen', `Ponovno urejanje želja za ${formatMonth(month)}`);
 }
 
-function notify(personIds: string[], kind: string, text: string) {
+function notify(personIds: string[], kind: string, text: string, link: string) {
   if (!personIds.length) return;
   const createdAt = nowIso();
-  db.upsert('notifications', ...personIds.map((personId) => ({ id: newId('ntf'), personId, kind, text, read: false, createdAt })));
+  db.upsert('notifications', ...personIds.map((personId) => ({ id: newId('ntf'), personId, kind, text, read: false, createdAt, link })));
 }
 
 export function adminPersonIds(): string[] {
@@ -90,14 +90,14 @@ export const reminderPrefix = (month: YearMonth) => `[${month}]`;
 
 export function requestChange(person: Person, month: YearMonth, text: string) {
   notify(adminPersonIds(), KIND_CHANGE_REQUEST,
-    `${person.displayName} prosi za spremembo želja za ${formatMonth(month)}: ${text.trim()}`);
+    `${person.displayName} prosi za spremembo želja za ${formatMonth(month)}: ${text.trim()}`, 'plosca');
   audit(person.id, 'wishes.change_request', `Prošnja za spremembo želja za ${formatMonth(month)}`);
 }
 
 export function remind(actorId: string, persons: Person[], period: MonthPeriod) {
   if (!persons.length) return;
   notify(persons.map((p) => p.id), KIND_REMINDER,
-    `${reminderPrefix(period.month)} Opomnik: oddaj želje za ${formatMonth(period.month)} do ${formatDate(period.wishDeadline)} (${deadlineText(today(), period.wishDeadline)}).`);
+    `${reminderPrefix(period.month)} Opomnik: oddaj želje za ${formatMonth(period.month)} do ${formatDate(period.wishDeadline)} (${deadlineText(today(), period.wishDeadline)}).`, 'moj-mesec');
   audit(actorId, 'wishes.remind', persons.length === 1
     ? `Opomnik za želje ${formatMonth(period.month)}: ${persons[0].displayName}`
     : `Opomnik za želje ${formatMonth(period.month)}: ${persons.length} oseb`);
