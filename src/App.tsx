@@ -1,14 +1,14 @@
 import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
 import { ROUTES } from '@/modules';
-import { HeaderUser } from '@/modules/auth';
+import { AuthGate, HeaderUser } from '@/modules/auth';
 import { HeaderExtras } from '@/modules/other';
 import { useRoute } from '@/ui/router';
 
 const START = 'urnik';
 
 function Shell() {
-  const { isAdmin } = useSession();
+  const { isAdmin, account } = useSession();
   const route = useRoute();
   const visible = ROUTES.filter((r) => !r.admin || isAdmin);
   const current = visible.find((r) => r.path === route) ?? visible.find((r) => r.path === START) ?? visible[0];
@@ -26,15 +26,15 @@ function Shell() {
             <button className="small" onClick={() => db.reset()} title="Povrni demo podatke">Ponastavi demo</button>
           </div>
         </div>
-        <nav className="tabs">
+        {account && <nav className="tabs">
           {visible.filter((r) => !r.hidden).map((r) => (
             <a key={r.path} href={`#${r.path}`} className={r === current ? 'active' : ''} aria-current={r === current ? 'page' : undefined}>
               {r.label}
             </a>
           ))}
-        </nav>
+        </nav>}
       </header>
-      <main>{current.element}</main>
+      <main><AuthGate>{current.element}</AuthGate></main>
     </>
   );
 }

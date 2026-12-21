@@ -275,6 +275,8 @@ export interface WorkPost {
   code: string;
   order: number;
   assumption?: boolean;
+}
+
 /** A shift that lost its person (sick leave, approved absence) and waits for a replacement. */
 export interface OpenShift {
   id: Id;

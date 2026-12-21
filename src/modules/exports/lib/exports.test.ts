@@ -31,7 +31,14 @@ const keep = (name: string, bytes: Uint8Array | string) => {
 };
 
 // Seed plus invented guests, a draft version and a pripravniki month (all anonymous, with č/š/ž on purpose).
-const seed = buildSeed();
+// The tests assert on the original UC January 2027 data only, so the other modules' demo rows are filtered out.
+const fullSeed = buildSeed();
+const seed = {
+  ...fullSeed,
+  persons: fullSeed.persons.filter((p) => /^(SPEC|SPZ)\d+$/.test(p.id)),
+  assignments: fullSeed.assignments.filter((a) => a.versionId === SEED_VERSION_ID),
+  versions: fullSeed.versions.filter((v) => v.id === SEED_VERSION_ID),
+};
 const guests: Person[] = [
   { id: 'GOST01', firstName: 'Žiga', lastName: 'Čuš', displayName: 'Gost Žiga Čuš', email: 'gost01@demo.invalid', category: 'guest', employmentPct: 20, units: ['EZB'], independent: true, active: true },
   { id: 'KROZ01', firstName: 'Špela', lastName: 'Đorđević', displayName: 'Krožeča Špela Đorđević', email: 'kroz01@demo.invalid', category: 'rotating_specializant', employmentPct: 100, units: ['EZB'], independent: false, active: true },
