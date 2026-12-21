@@ -15,7 +15,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   superadmin: 'Admin urnika',
   unit_editor: 'Urejevalec enote',
   head: 'Predstojnik',
-  secretary: 'Tajnica',
   employee: 'Zaposleni',
   rotating: 'Krožeči',
 };

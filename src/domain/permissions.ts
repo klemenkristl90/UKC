@@ -25,7 +25,7 @@ export type Permission =
   | 'swaps.request'
   | 'swaps.approve'
   | 'exceptions.approve' // e.g. overtime above the limit
-  | 'changelog.read' // change log of published schedules (for the HR system)
+  | 'changelog.read' // change log of published schedules (admin only)
   | 'stats.read'
   | 'payslip.read'
   | 'profile.edit_contact' // name, e-mail, phone, notification settings
@@ -89,11 +89,6 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'schedule.read_draft': 'all',
     'stats.read': 'all',
     'exceptions.approve': 'all',
-  },
-  secretary: {
-    'schedule.read_published': 'all',
-    'changelog.read': 'all',
-    'sick.enter': 'all',
   },
   employee: EMPLOYEE,
   rotating: { ...EMPLOYEE, 'rotation_profile.edit': 'own' },
@@ -173,7 +168,7 @@ export const canSeeBalance = (isSuperadmin: boolean, meId: string | null | undef
 export const canSeePayslip = (s: Subject | null | undefined, ownerId: Id) => can(s, 'payslip.read', { ownerId });
 export const canEditSchedule = (s: Subject | null | undefined, unit: UnitId) => can(s, 'schedule.edit', { unit });
 
-export const ALL_ROLES: Role[] = ['superadmin', 'unit_editor', 'head', 'secretary', 'employee', 'rotating'];
+export const ALL_ROLES: Role[] = ['superadmin', 'unit_editor', 'head', 'employee', 'rotating'];
 
 /** Role sets must stay sane: unit_editor needs units, others must not keep them. */
 export function normalizeRoles(roles: Role[], editorOf: UnitId[]): { roles: Role[]; editorOf: UnitId[] } {

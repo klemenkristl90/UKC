@@ -7,10 +7,9 @@ import type { UnitId } from './types';
 const admin: Subject = { personId: 'A', roles: ['superadmin', 'employee'], editorOf: [] };
 const editor: Subject = { personId: 'E', roles: ['unit_editor', 'employee'], editorOf: ['EZP', 'MK'] };
 const head: Subject = { personId: 'H', roles: ['head', 'employee'], editorOf: [] };
-const secretary: Subject = { personId: 'S', roles: ['secretary'], editorOf: [] };
 const employee: Subject = { personId: 'B', roles: ['employee'], editorOf: [] };
 const rotating: Subject = { personId: 'R', roles: ['rotating'], editorOf: [] };
-const everyone = [admin, editor, head, secretary, employee, rotating];
+const everyone = [admin, editor, head, employee, rotating];
 
 const ownerEzb = { id: 'X1', units: ['EZB'] as UnitId[] };
 const ownerEzp = { id: 'X2', units: ['EZB', 'EZP'] as UnitId[] };
@@ -23,7 +22,7 @@ describe('permission matrix', () => {
   it('superadmin manages users, settings and all schedules', () => {
     for (const p of ['users.manage', 'settings.manage', 'schedule.publish', 'profile.edit_employment', 'audit.read'] as const) {
       expect(can(admin, p)).toBe(true);
-      for (const s of [editor, head, secretary, employee, rotating]) {
+      for (const s of [editor, head, employee, rotating]) {
         if (p !== 'schedule.publish' || s !== editor) expect(can(s, p), `${s.personId} ${p}`).toBe(false);
       }
     }
@@ -47,13 +46,12 @@ describe('permission matrix', () => {
     expect(canEditSchedule(head, 'EZB')).toBe(false);
     expect(can(head, 'swaps.approve')).toBe(false);
   });
-  it('secretary reads published schedules and the change log, enters sick leave', () => {
-    expect(can(secretary, 'schedule.read_published', { unit: 'EZB' })).toBe(true);
-    expect(can(secretary, 'schedule.read_draft', { unit: 'EZB' })).toBe(false);
-    expect(can(secretary, 'changelog.read')).toBe(true);
-    expect(can(secretary, 'sick.enter', { ownerId: 'X1' })).toBe(true);
-    expect(can(secretary, 'wishes.write')).toBe(false);
+  it('only the admin reads the change log and enters sick leave', () => {
+    expect(can(admin, 'changelog.read')).toBe(true);
+    expect(can(admin, 'sick.enter', { ownerId: 'X1' })).toBe(true);
+    expect(can(head, 'changelog.read')).toBe(false);
     expect(can(employee, 'changelog.read')).toBe(false);
+    expect(can(employee, 'sick.enter', { ownerId: 'X1' })).toBe(false);
   });
   it('employee works with their own data only', () => {
     expect(can(employee, 'wishes.write', { ownerId: 'B' })).toBe(true);
@@ -75,7 +73,7 @@ describe('permission matrix', () => {
     expect(scopeOf(admin, 'wishes.read')).toBe('all');
     expect(scopeOf(editor, 'wishes.read')).toBe('unit');
     expect(scopeOf(employee, 'wishes.read')).toBe('own');
-    expect(scopeOf(secretary, 'wishes.read')).toBe(null);
+    expect(scopeOf({ personId: 'H', roles: ['head'], editorOf: [] }, 'wishes.read')).toBe(null);
     expect(canSeeWishes(editor, { id: 'E', units: ['EZB'] })).toBe(true); // own wishes through the employee role
   });
 });
@@ -92,20 +90,18 @@ describe('privacy', () => {
       expect(check(editor, ownerEzp)).toBe(true);
       expect(check(editor, ownerEzb)).toBe(false);
       expect(check(head, ownerEzb)).toBe(false);
-      expect(check(secretary, ownerEzb)).toBe(false);
     }
   });
   it('health reasons: owner and admin only', () => {
     expect(canSeeHealthReason(admin, ownerEzp)).toBe(true);
     expect(canSeeHealthReason({ ...employee, personId: 'X2' }, ownerEzp)).toBe(true);
-    for (const s of [editor, head, secretary, employee, rotating]) expect(canSeeHealthReason(s, ownerEzp)).toBe(false);
+    for (const s of [editor, head, employee, rotating]) expect(canSeeHealthReason(s, ownerEzp)).toBe(false);
   });
   it('payslips: owner only, not even the admin', () => {
     for (const s of everyone) expect(canSeePayslip(s, 'X1')).toBe(false);
     expect(canSeePayslip(employee, 'B')).toBe(true);
     expect(canSeePayslip(admin, 'B')).toBe(false);
     expect(canSeePayslip(admin, 'A')).toBe(true);
-    expect(canSeePayslip(secretary, 'S')).toBe(false); // no employee role, no payslips in the app
   });
 });
 

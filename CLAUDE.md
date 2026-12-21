@@ -28,4 +28,4 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 - `src/modules/<modul>/` – strani modulov: `auth`, `wishes`, `schedule`, `exports`, `other`
 - `src/App.tsx` – lupina in tabela poti `ROUTES`
 - Demo datum je v `src/domain/clock.ts` (`DEMO_TODAY`, za produkcijo `null`).
-- Osebe izven razporeda (tajnica, predstojnik, čakajoči računi) izloči `isRostered()` iz `src/domain/persons.ts`; uporabi ga v vseh mrežah, izračunih in izbirnikih.
+- Osebe izven razporeda (predstojnik, čakajoči računi) izloči `isRostered()` iz `src/domain/persons.ts`; uporabi ga v vseh mrežah, izračunih in izbirnikih.

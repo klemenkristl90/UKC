@@ -18,10 +18,10 @@ const STATUS: Record<Absence['status'], string> = { requested: 'čaka na odobrit
 const REQUEST_TYPES: Absence['type'][] = ['LD', 'SI', 'ŠD', 'KU', 'OTHER'];
 
 export function AbsencesPage() {
-  const { person, isAdmin, hasRole } = useSession();
+  const { person, isAdmin } = useSession();
   if (!person) return <section><h2>Odsotnosti</h2><Empty>Za odsotnosti se prijavi.</Empty></section>;
   // Keyed by person: switching the user resets forms and messages.
-  return <Page key={person.id} meId={person.id} isAdmin={isAdmin} staffView={isAdmin || hasRole('secretary')} />;
+  return <Page key={person.id} meId={person.id} isAdmin={isAdmin} staffView={isAdmin} />;
 }
 
 function Page({ meId, isAdmin, staffView }: { meId: string; isAdmin: boolean; staffView: boolean }) {
@@ -97,7 +97,7 @@ function Sick({ meId, staffView, onCreated }: { meId: string; staffView: boolean
       {!open && (
         <div className="row">
           <button className="pri ot-big-btn" onClick={() => { setOpen(true); setResult(null); }}>Zbolel sem</button>
-          <span className="note">Izmena dobi oznako BS, sistem takoj predlaga zamenjavo. {staffView && 'Kot tajnica ali admin lahko bolniško vpišeš tudi za drugo osebo.'}</span>
+          <span className="note">Izmena dobi oznako BS, sistem takoj predlaga zamenjavo. {staffView && 'Kot admin lahko bolniško vpišeš tudi za drugo osebo.'}</span>
         </div>
       )}
       {open && (
@@ -142,7 +142,7 @@ function SickFollowUp({ openId, meId, showBalance }: { openId: string; meId: str
   );
 }
 
-/** Ranked replacement candidates with offer sending. Balances are shown to admin and secretary only. */
+/** Ranked replacement candidates with offer sending. Balances are shown to the admin only. */
 function Candidates({ o, meId, showBalance, canAssign }: { o: OpenShift; meId: string; showBalance: boolean; canAssign?: boolean }) {
   // Re-rank whenever the schedule changes.
   const { assignments } = usePublished();
@@ -371,7 +371,7 @@ function MyAbsences({ meId }: { meId: string }) {
   );
 }
 
-/** Admin and secretary: all absences. The note (reason) is shown to the admin only. */
+/** Admin: all absences. The note (reason) is shown to the admin only. */
 function AllAbsences({ showNotes }: { showNotes: boolean }) {
   const absences = useTable('absences');
   const name = usePersonNames();

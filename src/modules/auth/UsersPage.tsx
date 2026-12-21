@@ -20,7 +20,6 @@ const ROLE_HINTS: Record<Role, string> = {
   superadmin: 'Vse: nastavitve, uporabniki, objava vseh urnikov',
   unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote',
   head: 'Bere vse urnike in statistiko, odobri izjeme',
-  secretary: 'Bere objavljene urnike in dnevnik sprememb, vnaša bolniške',
   employee: 'Svoje želje, urnik, menjave, odsotnosti, statistika',
   rotating: 'Kot zaposleni + profil kroženja',
 };

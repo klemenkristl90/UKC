@@ -178,17 +178,16 @@ describe('stats', () => {
 });
 
 describe('people who are not on rosters', () => {
-  const secretary = person('TAJ', false, 100, { units: [], rostered: false, category: 'guest' });
   const head = person('HEAD', true, 100, { rostered: false });
   const pending = person('NEW', true, 100, { active: false });
 
   it('are never offered as replacement candidates (not even for a code without a unit)', () => {
-    const list = rankReplacements({ date: d(12), code: 'ADM', absentPersonId: 'A' }, [person('A'), person('B'), secretary, head, pending], [], T, H);
+    const list = rankReplacements({ date: d(12), code: 'ADM', absentPersonId: 'A' }, [person('A'), person('B'), head, pending], [], T, H);
     expect(list.map((c) => c.personId)).toEqual(['B']);
   });
 
   it('are left out of the fairness table and the category averages', () => {
-    const { rows } = fairness([person('A'), secretary, head, pending], ['2027-01'], [as('A', 12, 'BN1')], T, H);
+    const { rows } = fairness([person('A'), head, pending], ['2027-01'], [as('A', 12, 'BN1')], T, H);
     expect(rows.map((r) => r.personId)).toEqual(['A']);
   });
 });

@@ -254,7 +254,7 @@ function MyMonth({ person, month, onMonth }: { person: Person; month: YearMonth;
               <label className="wi-field wi-confbox"><span>🔒 Zaupna opomba: vidi jo samo admin urnika</span>
                 <textarea rows={2} value={submission?.confidentialNote ?? ''} maxLength={600} placeholder="npr. zdravstveni razlog"
                   onChange={(e) => patchSubmission(person.id, month, { confidentialNote: e.target.value })} />
-                <span className="note">Sodelavci, urejevalci enot in tajnica te opombe ne vidijo.</span></label>
+                <span className="note">Sodelavci in urejevalci enot te opombe ne vidijo.</span></label>
             </fieldset>
           ) : (
             <>

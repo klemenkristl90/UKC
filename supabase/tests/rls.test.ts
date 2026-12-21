@@ -23,7 +23,7 @@ const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0'
 // person -> auth user. Accounts of these persons get linked in setup.
 const U = {
   admin: { p: 'SPEC01', id: uid(1) }, a: { p: 'SPEC02', id: uid(2) }, b: { p: 'SPEC03', id: uid(3) },
-  editor: { p: 'UREJ01', id: uid(4) }, secretary: { p: 'TAJ01', id: uid(5) }, head: { p: 'PRED01', id: uid(6) },
+  editor: { p: 'UREJ01', id: uid(4) }, head: { p: 'PRED01', id: uid(6) },
   invited: { p: 'POV01', id: uid(7) }, pending: { p: 'CAKA01', id: uid(8) },
 };
 type Who = keyof typeof U | null | 'nobody';
@@ -161,9 +161,8 @@ describe('wishes and submissions', () => {
     expect(await count('select 1 from wishes')).toBeGreaterThan(200);
     expect((await q<{ n: string }>(`select confidential_note n from wish_submissions where id = 't_sub_a'`))[0].n).toBe('tajno A');
   }));
-  it('head and secretary do not see wishes', async () => {
+  it('head does not see wishes', async () => {
     await as('head', async () => { expect(await count('select 1 from wishes')).toBe(0); });
-    await as('secretary', async () => { expect(await count('select 1 from wishes')).toBe(0); });
   });
 });
 
@@ -214,16 +213,12 @@ describe('absences', () => {
   it('admin sees all reasons', () => as('admin', async () => {
     expect((await q<{ note: string }>(`select note from absences where id = 't_abs_a'`))[0].note).toBe('zdravstveni razlog A');
   }));
-  it('secretary sees approved absences without reasons, not requested ones', () => as('secretary', async () => {
-    const r = await q<{ id: string; note: string | null }>(`select id, note from absence_overview where person_id = 'SPEC02'`);
-    expect(r.map((x) => x.id)).toEqual(['t_abs_a']);
-    expect(r[0].note).toBeNull();
-    expect(await count('select 1 from absences')).toBe(0);
+  it('a plain employee cannot enter sick leave for someone else', () => as('b', async () => {
+    expect(await denied(`insert into absences (id, person_id, type, date_from, date_to, status, entered_by) values ('t_bs', 'SPEC02', 'BS', '2027-03-01', '2027-03-02', 'approved', 'SPEC03')`)).not.toBeNull();
   }));
-  it('secretary can enter sick leave (without reason), not other types', () => as('secretary', async () => {
-    await q(`insert into absences (id, person_id, type, date_from, date_to, status, entered_by) values ('t_bs', 'SPEC03', 'BS', '2027-03-01', '2027-03-02', 'approved', 'TAJ01')`);
-    expect(await denied(`insert into absences (id, person_id, type, date_from, date_to, status, entered_by) values ('t_ld', 'SPEC03', 'LD', '2027-03-01', '2027-03-02', 'approved', 'TAJ01')`)).not.toBeNull();
-    expect(await denied(`insert into absences (id, person_id, type, date_from, date_to, status, entered_by, note) values ('t_bs2', 'SPEC03', 'BS', '2027-03-01', '2027-03-02', 'approved', 'TAJ01', 'diagnoza')`)).not.toBeNull();
+  it('admin enters sick leave for someone', () => as('admin', async () => {
+    await q(`insert into absences (id, person_id, type, date_from, date_to, status, entered_by) values ('t_bs_adm', 'SPEC03', 'BS', '2027-03-01', '2027-03-02', 'approved', 'SPEC01')`);
+    await q(`delete from absences where id = 't_bs_adm'`);
   }));
   it('EZP editor sees approved absences of his unit without the reason', () => as('editor', async () => {
     const r = await q<{ id: string; note: string | null }>(`select id, note from absence_overview where person_id = 'SPEC02'`);
@@ -267,9 +262,8 @@ describe('swaps', () => {
     });
     await db.exec(`delete from swaps where id = 't_sw_y'`);
   });
-  it('admin approves, secretary reads the log, outsiders see only the market', async () => {
+  it('admin approves and reads the log, outsiders see only the market', async () => {
     await as('admin', async () => { expect(await count('select 1 from swaps')).toBe(5); });
-    await as('secretary', async () => { expect(await count('select 1 from swaps')).toBe(5); });
     await as('editor', async () => {
       expect((await q<{ type: string }>(`select distinct type from swaps`)).map((r) => r.type)).toEqual(['market']);
     });
@@ -295,9 +289,8 @@ describe('notifications and audit', () => {
     await as('a', async () => { expect(await affected(`update notifications set read = true where id = 't_ntf_a'`)).toBe(1); });
     await as('b', async () => { expect(await affected(`update notifications set read = true where id = 't_ntf_a'`)).toBe(0); });
   });
-  it('audit: admin and secretary read, employee does not', async () => {
+  it('audit: admin reads, employee does not', async () => {
     await as('admin', async () => { expect(await count('select 1 from audit')).toBeGreaterThan(0); });
-    await as('secretary', async () => { expect(await count('select 1 from audit')).toBeGreaterThan(0); });
     await as('b', async () => { expect(await count('select 1 from audit')).toBe(0); });
   });
   it('everyone writes audit through the function only, with own actor', () => as('b', async () => {

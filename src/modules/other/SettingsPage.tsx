@@ -380,7 +380,7 @@ function RestRules() {
     ['BN: točno 2 na noč', 'Pokritost nočne na EzB; nastavljivo v zavihku Pokritost.', true],
     ['Samostojnost', 'Nesamostojen zdravnik (specializant) ne sme ostati brez samostojnega v isti skupini izmen tisti dan. Menjava, ki zmanjša število samostojnih, gre v odobritev adminu.', false],
     ['Enota', 'Oseba lahko prevzame samo izmeno v enoti, v katero je razporejena.', false],
-    ['Menjave 1:1', 'Enakovredna menjava brez kršitev in brez spremembe pokritosti je odobrena samodejno; obveščena sta admin in tajnica, predstojnik ne.', true],
+    ['Menjave 1:1', 'Enakovredna menjava brez kršitev in brez spremembe pokritosti je odobrena samodejno; obveščen je admin, predstojnik ne.', true],
     ['Odsotnost v urniku', 'Koda odsotnosti se vpiše na delovne dni in na dni z razpisano izmeno; vsak tak dan šteje 12 ur kot v Excelu.', false],
   ];
   return (

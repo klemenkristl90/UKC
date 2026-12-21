@@ -1,4 +1,4 @@
-// Menjave: new request, "waiting for me", shift market, my requests; admin list and the secretary's change log.
+// Menjave: new request, "waiting for me", shift market, my requests; admin list and the admin's change log.
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -42,11 +42,10 @@ function Outcome({ e }: { e: SwapEvaluation }) {
 }
 
 export function SwapsPage() {
-  const { person, isAdmin, hasRole } = useSession();
+  const { person, isAdmin } = useSession();
   const [view, setView] = useState<'mine' | 'all' | 'log'>('mine');
   if (!person) return <section><h2>Menjave</h2><Empty>Za menjave se prijavi.</Empty></section>;
-  const seesLog = isAdmin || hasRole('secretary');
-  const options: ['mine' | 'all' | 'log', string][] = [['mine', 'Moje menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as ['all', string]] : []), ...(seesLog ? [['log', 'Dnevnik sprememb'] as ['log', string]] : [])];
+  const options: ['mine' | 'all' | 'log', string][] = [['mine', 'Moje menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as ['all', string]] : []), ...(isAdmin ? [['log', 'Dnevnik sprememb'] as ['log', string]] : [])];
   const current = options.some(([v]) => v === view) ? view : 'mine';
   return (
     <section className="ot" key={person.id}>

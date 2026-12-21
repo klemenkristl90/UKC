@@ -32,7 +32,6 @@ export function seed(): ModuleSeed {
     persons: [
       person('PRED01', 'Predstojnik', '01', { units: ['EZP', 'MK'], rostered: false }),
       person('UREJ01', 'Urejevalec EzP', '01', { units: ['EZP', 'MK'] }),
-      person('TAJ01', 'Tajnica', '01', { category: 'guest', units: [], independent: false, rostered: false }),
       person('KROZ01', 'Krožeči', '01', {
         category: 'rotating_specializant', independent: false, mentorId: 'SPEC02',
         rotationFrom: '2027-01-01', rotationTo: '2027-03-31', homeInstitution: 'Splošna bolnišnica (demo)',
@@ -43,7 +42,6 @@ export function seed(): ModuleSeed {
     accounts: [
       account('PRED01', 'active', ['head', 'employee']),
       account('UREJ01', 'active', ['unit_editor', 'employee'], { editorOf: ['EZP', 'MK'] }),
-      account('TAJ01', 'active', ['secretary']),
       account('KROZ01', 'active', ['rotating']),
       account('CAKA01', 'pending_approval', ['employee'], { createdAt: '2026-12-18T19:42:00Z' }),
       account('POV01', 'invited', ['rotating'], { invitedBy: 'SPEC01', createdAt: '2026-12-19T09:15:00Z' }),
@@ -51,7 +49,7 @@ export function seed(): ModuleSeed {
   };
 }
 
-const ROLE_ORDER: Role[] = ['superadmin', 'head', 'unit_editor', 'secretary', 'rotating', 'employee'];
+const ROLE_ORDER: Role[] = ['superadmin', 'head', 'unit_editor', 'rotating', 'employee'];
 const mainRole = (roles: Role[]) => ROLE_ORDER.find((r) => roles.includes(r));
 
 /** Header widget: who is signed in, sign-out, and the demo person switcher. */

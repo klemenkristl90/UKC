@@ -14,7 +14,7 @@ export interface Unit {
   layout: 'people' | 'posts';
 }
 
-export type Role = 'superadmin' | 'unit_editor' | 'head' | 'secretary' | 'employee' | 'rotating';
+export type Role = 'superadmin' | 'unit_editor' | 'head' | 'employee' | 'rotating';
 
 export type PersonCategory =
   | 'specialist'
@@ -48,7 +48,7 @@ export interface Person {
   homeInstitution?: string;
   /** What and how the person wants to be notified; defaults in domain/notificationPrefs.ts. */
   notificationPrefs?: import('./notificationPrefs').NotificationPrefs;
-  /** false = never placed on rosters (e.g. secretary). Missing = rostered. */
+  /** false = never placed on rosters (e.g. head of department). Missing = rostered. */
   rostered?: boolean;
   /** Schedule editor's note about the person (visible to editors only). */
   scheduleNote?: string;
@@ -211,7 +211,7 @@ export interface Absence {
   status: 'requested' | 'approved' | 'rejected';
   note?: string;
   createdAt: string;
-  /** Who entered it when not the person (secretary, admin). */
+  /** Who entered it when not the person (admin). */
   enteredBy?: Id;
   decidedBy?: Id;
   decidedAt?: string;

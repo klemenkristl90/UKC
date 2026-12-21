@@ -105,7 +105,7 @@ create table public.accounts (
   email         text not null,
   status        text not null check (status in ('invited','pending_approval','active','disabled')),
   roles         text[] not null default '{}'
-                  check (roles <@ array['superadmin','unit_editor','head','secretary','employee','rotating']),
+                  check (roles <@ array['superadmin','unit_editor','head','employee','rotating']),
   editor_of     text[] not null default '{}' check (editor_of <@ array['EZB','EZP','MK','POD','PRIP']),
   created_at    timestamptz not null default now(),
   invited_by    text references public.persons(id),

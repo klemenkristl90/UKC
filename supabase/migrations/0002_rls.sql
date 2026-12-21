@@ -242,8 +242,8 @@ create policy assignments_write on public.assignments for all to authenticated
   with check (app.is_superadmin() or app.editor_of_version(version_id));
 
 -- ---------------------------------------------------------------- absences
--- BASE table: owner + superadmin (reason included). Secretary may enter sick leave (sick.enter).
--- Unit editors and secretary read APPROVED absences through absence_overview, reason nulled.
+-- BASE table: owner + superadmin (reason included; the superadmin also enters sick leave, sick.enter).
+-- Unit editors read APPROVED absences through absence_overview, reason nulled.
 -- ASSUMPTION: unit editors do NOT see absence reasons (ROLE_GRANTS gives 'unit'); the stricter reading is used.
 
 grant select, insert, update, delete on public.absences to authenticated;
@@ -253,10 +253,6 @@ create policy absences_select_own_or_admin on public.absences for select to auth
 create policy absences_insert_own on public.absences for insert to authenticated
   with check (person_id = (select app.current_person_id()) and status = 'requested'
               and entered_by is null and decided_by is null and decided_at is null and decision_note is null);
--- sick.enter: secretary enters sick leave for someone; no reason text (health data), approved at once.
-create policy absences_insert_secretary on public.absences for insert to authenticated
-  with check (app.has_role('secretary') and type = 'BS' and status = 'approved'
-              and entered_by = (select app.current_person_id()) and note is null);
 create policy absences_update_own on public.absences for update to authenticated
   using (person_id = (select app.current_person_id()) and status = 'requested')
   with check (person_id = (select app.current_person_id()) and status = 'requested');
@@ -289,11 +285,11 @@ select a.id, a.person_id, a.type, a.date_from, a.date_to, a.status, a.created_at
 from public.absences a
 where a.person_id = app.current_person_id()
    or app.is_superadmin()
-   or (a.status = 'approved' and (app.has_role('secretary') or app.editor_of_person(a.person_id)));
+   or (a.status = 'approved' and app.editor_of_person(a.person_id));
 grant select on public.absence_overview to authenticated;
 
 -- ---------------------------------------------------------------- swaps
--- swaps.request: own. Read: requester, counterpart, superadmin, secretary (change log); the open market for all.
+-- swaps.request: own. Read: requester, counterpart, superadmin (change log); the open market for all.
 
 grant select, insert, update, delete on public.swaps to authenticated;
 
@@ -302,7 +298,6 @@ create policy swaps_select on public.swaps for select to authenticated
     requester_id = (select app.current_person_id())
     or counterpart_id = (select app.current_person_id())
     or app.is_superadmin()
-    or app.has_role('secretary')
     or (type = 'market' and status = 'waiting_counterpart' and app.is_member())
   );
 -- Only the initiator creates a request, and it starts waiting for the counterpart.
@@ -352,17 +347,14 @@ create trigger swaps_guard before update on public.swaps
   for each row execute function app.guard_swap_update();
 
 -- ---------------------------------------------------------------- open shifts
--- BASE table: superadmin, editors of the version's unit, secretary (sick leave only). The reason and the
+-- BASE table: superadmin, editors of the version's unit. The reason and the
 -- person who dropped out are health-related, so offered people read open_shift_offers instead.
 -- ASSUMPTION: accepting an offer (status -> filled, assignment written) needs a server function later.
 
 grant select, insert, update, delete on public.open_shifts to authenticated;
 
 create policy open_shifts_select on public.open_shifts for select to authenticated
-  using (app.is_superadmin() or app.editor_of_version(version_id)
-         or (reason = 'sick' and app.has_role('secretary')));
-create policy open_shifts_insert_secretary on public.open_shifts for insert to authenticated
-  with check (reason = 'sick' and app.has_role('secretary'));
+  using (app.is_superadmin() or app.editor_of_version(version_id));
 create policy open_shifts_write on public.open_shifts for all to authenticated
   using (app.is_superadmin() or app.editor_of_version(version_id))
   with check (app.is_superadmin() or app.editor_of_version(version_id));
@@ -394,12 +386,12 @@ create policy notifications_insert_member on public.notifications for insert to 
   with check (app.is_member());
 
 -- ---------------------------------------------------------------- audit
--- audit.read: superadmin and secretary. Nobody writes directly (no insert/update/delete grant):
+-- audit.read: superadmin. Nobody writes directly (no insert/update/delete grant):
 -- every signed-in user appends through audit_log(), which fixes actor and time.
 
 grant select on public.audit to authenticated;
 create policy audit_select on public.audit for select to authenticated
-  using (app.is_superadmin() or app.has_role('secretary'));
+  using (app.is_superadmin());
 
 create function public.audit_log(p_action text, p_detail text) returns text
 language plpgsql security definer set search_path = ''

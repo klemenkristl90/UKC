@@ -30,8 +30,8 @@ const shift = (date: ISODate, code: string) => `${code} ${formatDate(date)}`;
 export function staff(...roles: Role[]): string[] {
   return [...new Set(db.list('accounts').filter((a) => a.status === 'active' && roles.some((r) => a.roles.includes(r))).map((a) => a.personId))];
 }
-/** Admin and secretary are told about every change of the published schedule. The head is deliberately not. */
-const changeAudience = () => staff('superadmin', 'secretary');
+/** Only the admin is told about every change of the published schedule. The head is deliberately not. */
+const changeAudience = () => staff('superadmin');
 
 export function notify(personIds: (string | undefined)[], kind: string, text: string, link: string, except?: string) {
   const ids = [...new Set(personIds.filter((p): p is string => !!p && p !== except))];
@@ -42,7 +42,7 @@ export function notify(personIds: (string | undefined)[], kind: string, text: st
 export function log(actorId: string, action: string, detail: string) {
   db.upsert('audit', { id: newId('aud'), at: nowIso(), actorId, action, detail });
 }
-/** Audit action of entries that form the secretary's change log. */
+/** Audit action of entries that form the admin's change log. */
 export const SCHEDULE_CHANGE = 'schedule.change';
 
 export function describeSwap(s: SwapRequest): string {
