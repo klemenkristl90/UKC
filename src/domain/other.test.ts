@@ -272,3 +272,22 @@ describe('one month of one person', () => {
     expect(defaultStatsMonth([], '2026-12')).toBeUndefined();
   });
 });
+
+import { currentStatus } from './status';
+import { DEFAULT_SHIFT_TYPES } from './shiftTypes';
+describe('currentStatus', () => {
+  const types = DEFAULT_SHIFT_TYPES.map((t) => ({ ...t, id: t.code }));
+  const asg = [{ date: '2026-12-01', code: 'BD1' }, { date: '2026-12-02', code: 'LD' }, { date: '2026-12-30', code: 'LD' }];
+  it('uses opening balance and counts planned leave separately', () => {
+    const s = currentStatus({ employmentPct: 100, openingBalance: { month: '2026-12', leaveDays: 10, hours: 5 } }, asg, types, [], '2026-12-04');
+    expect(s.leave).toEqual({ start: 10, used: 1, remaining: 9, planned: 1, afterPlanned: 8 });
+    // 12 h + 8 h (LD) − 4 working days × 8 h + 5 h opening
+    expect(s.hoursBalance).toBe(5 + 20 - 32);
+    expect(s.openingAssumed).toBe(false);
+  });
+  it('assumes full quota from January without opening balance', () => {
+    const s = currentStatus({ employmentPct: 100 }, [], types, [], '2026-02-02');
+    expect(s.leave.remaining).toBe(25);
+    expect(s.openingAssumed).toBe(true);
+  });
+});

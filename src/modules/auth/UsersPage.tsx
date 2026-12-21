@@ -229,6 +229,10 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
     category: person.category, employmentPct: person.employmentPct, units: person.units,
   });
   const [independent, setIndependent] = useState(person.independent);
+  const [openMonth, setOpenMonth] = useState(person.openingBalance?.month ?? '');
+  const [openLeave, setOpenLeave] = useState(String(person.openingBalance?.leaveDays ?? ''));
+  const [openHours, setOpenHours] = useState(String(person.openingBalance?.hours ?? ''));
+  const [quota, setQuota] = useState(String(person.annualLeaveDays ?? ''));
   const [mentorId, setMentorId] = useState(person.mentorId ?? '');
   const [roles, setRoles] = useState<Role[]>(account.roles);
   const [editorOf, setEditorOf] = useState<UnitId[]>(account.editorOf);
@@ -250,6 +254,9 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
       ...person, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), email: draft.email,
       category: draft.category as PersonCategory, employmentPct: draft.employmentPct, units: draft.units,
       independent, mentorId: mentorId || undefined,
+      annualLeaveDays: quota.trim() !== '' && Number.isFinite(Number(quota)) ? Number(quota) : undefined,
+      openingBalance: openMonth && openLeave.trim() !== '' && openHours.trim() !== '' && Number.isFinite(Number(openLeave)) && Number.isFinite(Number(openHours.replace(',', '.')))
+        ? { month: openMonth, leaveDays: Number(openLeave), hours: Number(openHours.replace(',', '.')) } : undefined,
     }, roles, editorOf);
     onDone(`${draft.firstName} ${draft.lastName}: spremembe so shranjene.`);
   };
@@ -259,6 +266,16 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
       <p className="note">Stanje računa: <span className={`auth-status ${statusClass(account)}`}>{statusLabel(account)}</span></p>
       <form onSubmit={save} noValidate>
         <PersonFields value={draft} onChange={setDraft} errors={errors} />
+        <fieldset className="auth-fieldset">
+          <legend>Dopust in ure (začetno stanje)</legend>
+          <p className="note">Stanje na začetku izbranega meseca; aplikacija nato prišteva objavljene urnike do danes. Prazno = od 1. 1. s polno kvoto in 0 h.</p>
+          <div className="auth-grid2">
+            <label>Letna kvota dopusta (dni)<input type="number" min={0} max={60} value={quota} onChange={(e) => setQuota(e.target.value)} /></label>
+            <label>Začetni mesec<input type="month" value={openMonth} onChange={(e) => setOpenMonth(e.target.value)} /></label>
+            <label>Ostanek dopusta (dni)<input type="number" min={-30} max={90} value={openLeave} onChange={(e) => setOpenLeave(e.target.value)} /></label>
+            <label>Saldo ur (h)<input type="text" inputMode="decimal" value={openHours} onChange={(e) => setOpenHours(e.target.value)} /></label>
+          </div>
+        </fieldset>
         <div className="auth-grid2">
           <Field label="Samostojnost">
             {(p) => (

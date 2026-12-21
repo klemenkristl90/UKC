@@ -7,6 +7,7 @@ import { myShifts, nextShift, publishedVersions, type MyShift } from '@/domain/m
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { cellClass } from './shared';
 import { today as getToday } from './today';
+import { StatusPanel } from '@/modules/other/StatusPanel';
 import { PersonalDownloads } from '@/modules/exports/PersonalDownloads';
 
 const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
@@ -76,6 +77,8 @@ export function MySchedulePage() {
     <section className="sch-my">
       <h2>Moj urnik</h2>
       <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot.</p>
+
+      <StatusPanel person={person} compact />
 
       <div className="panel sch-today">
         <h3>Danes</h3>

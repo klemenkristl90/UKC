@@ -231,3 +231,57 @@ export function defaultStatsMonth(published: YearMonth[], currentMonth: YearMont
   const upTo = sorted.filter((m) => m <= currentMonth);
   return [...upTo].reverse().find(hasDays) ?? upTo[upTo.length - 1] ?? sorted[sorted.length - 1];
 }
+
+export interface PersonFacts {
+  workDays: number;
+  /** Longest run of consecutive days with a shift. */
+  longestStreak: { days: number; from: ISODate } | null;
+  /** Weekday (0 = Monday) with the most shifts. */
+  busiestWeekday: { weekday: number; count: number } | null;
+  /** Most frequent shift code. */
+  topCode: { code: string; count: number } | null;
+  nightShare: number;
+  /** Colleagues who most often had the same shift code on the same day (not the whole schedule: top 3 only). */
+  topCoworkers: { personId: string; count: number }[];
+  /** Weekends (Sat+Sun pair) without any shift. */
+  freeWeekends: number;
+}
+
+/** Fun facts about one person from the published schedule. `all` = everybody's assignments in the same period. */
+export function personFacts(
+  personId: string,
+  all: Pick<Assignment, 'personId' | 'date' | 'code'>[],
+  types: ShiftType[],
+): PersonFacts {
+  const map = shiftTypeMap(types);
+  const mine = all.filter((a) => a.personId === personId && map.get(a.code)?.kind === 'shift');
+  const dates = [...new Set(mine.map((a) => a.date))].sort();
+  let best: PersonFacts['longestStreak'] = null, run = 0, runFrom = '';
+  dates.forEach((d, i) => {
+    if (i > 0 && addDays(dates[i - 1], 1) === d) run += 1; else { run = 1; runFrom = d; }
+    if (!best || run > best.days) best = { days: run, from: runFrom };
+  });
+  const wd = new Array<number>(7).fill(0);
+  const codes: Record<string, number> = {};
+  let nights = 0;
+  for (const a of mine) { wd[weekday(a.date)] += 1; codes[a.code] = (codes[a.code] ?? 0) + 1; if (map.get(a.code)?.isNight) nights += 1; }
+  const bw = wd.indexOf(Math.max(...wd));
+  const tc = Object.entries(codes).sort((x, y) => y[1] - x[1])[0];
+  const co: Record<string, number> = {};
+  const byKey = new Map<string, string[]>();
+  for (const a of all) if (map.get(a.code)?.kind === 'shift') byKey.set(`${a.date}|${a.code}`, [...(byKey.get(`${a.date}|${a.code}`) ?? []), a.personId]);
+  for (const a of mine) for (const o of byKey.get(`${a.date}|${a.code}`) ?? []) if (o !== personId) co[o] = (co[o] ?? 0) + 1;
+  const have = new Set(dates);
+  const sats = new Set<string>();
+  const first = dates[0], lastD = dates[dates.length - 1];
+  let free = 0;
+  if (first && lastD) for (let d = first; d <= lastD; d = addDays(d, 1)) if (weekday(d) === 5) { sats.add(d); if (!have.has(d) && !have.has(addDays(d, 1))) free += 1; }
+  return {
+    workDays: dates.length, longestStreak: best,
+    busiestWeekday: mine.length ? { weekday: bw, count: wd[bw] } : null,
+    topCode: tc ? { code: tc[0], count: tc[1] } : null,
+    nightShare: mine.length ? Math.round((nights / mine.length) * 100) : 0,
+    topCoworkers: Object.entries(co).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, count]) => ({ personId: id, count })),
+    freeWeekends: free,
+  };
+}

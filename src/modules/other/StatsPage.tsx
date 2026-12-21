@@ -3,9 +3,10 @@
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
-import { formatMonth } from '@/domain/dates';
-import { defaultStatsMonth } from '@/domain/stats';
+import { formatDate, formatMonth } from '@/domain/dates';
+import { defaultStatsMonth, personFacts } from '@/domain/stats';
 import { MonthView } from './StatsMonth';
+import { StatusPanel } from './StatusPanel';
 import {
   DEFAULT_OUTLIER_FACTOR, fairness, FAIRNESS_METRICS, leaveBalance, OUTLIER_MIN_COUNT, personPeriodStats,
   type FairnessMetric, type FairnessRow,
@@ -17,6 +18,7 @@ import { CATEGORY_LABEL, Empty, Field, num, Segments, signed, usePublished } fro
 
 export const METRIC_LABEL: Record<FairnessMetric, string> = { nights: 'Nočne', weekendShifts: 'Vikendi', holidayShifts: 'Prazniki' };
 export const UNIT_LABEL: Record<string, string> = { EZB: 'EzB', EZP: 'EzP', MK: 'MK', POD: 'Opazovalnica', PRIP: 'Pripravniki', '–': 'Brez enote (ADM, V …)' };
+const WEEKDAY_NAMES = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
 const ABSENCE_COLS = ['LD', 'BS', 'SI', 'ŠD', 'KU'];
 
 export function StatsPage() {
@@ -68,11 +70,16 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   const avg = fair.averages.find((a) => a.category === person.category);
   const leave = leaveBalance(person, year, mine);
   const t = stats.total;
+  const periodAll = useMemo(() => assignments.filter((a) => months.some((m) => a.date.startsWith(m))), [assignments, months]);
+  const facts = useMemo(() => personFacts(person.id, periodAll, types), [person.id, periodAll, types]);
+  const nameOf = (id: string) => persons.find((p) => p.id === id)?.displayName ?? id;
+  const maxAbs = Math.max(1, ...stats.months.map((m) => Math.abs(m.balance)));
 
   if (mode === 'year' && !months.length) return <Empty>Za leto {year} še ni objavljenega urnika.</Empty>;
   if (!allMonths.length) return <Empty>Ni objavljenih urnikov.</Empty>;
   return (
     <div>
+      <StatusPanel person={person} />
       <div className="row ot-filters">
         <Segments label="Obdobje" value={mode} onChange={setMode} options={[['month', 'Mesec'], ['year', 'Leto']]} />
         {canPick && (
@@ -110,6 +117,32 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
         <Tile label="Vikendi" value={String(t.weekendShifts)} sub="izmene v soboto ali nedeljo" />
         <Tile label="Prazniki" value={String(t.holidayShifts)} sub="izmene na praznik" />
         <Tile label="Dopust" value={String(leave.remaining)} sub={`ostane od ${leave.quota} dni${leave.quotaAssumed ? ' (predpostavka)' : ''}`} />
+      </div>
+
+      <div className="panel">
+        <h3>Zanimivosti {year}</h3>
+        <div className="facts">
+          <div className="fact"><span className="note">Dni z izmeno</span><b>{facts.workDays}</b></div>
+          <div className="fact"><span className="note">Najdaljši niz zaporednih izmen</span><b>{facts.longestStreak ? `${facts.longestStreak.days} dni` : '–'}</b>{facts.longestStreak && <span className="note">od {formatDate(facts.longestStreak.from)}</span>}</div>
+          <div className="fact"><span className="note">Najbolj zasedeni dan v tednu</span><b>{facts.busiestWeekday ? WEEKDAY_NAMES[facts.busiestWeekday.weekday] : '–'}</b>{facts.busiestWeekday && <span className="note">{facts.busiestWeekday.count} izmen</span>}</div>
+          <div className="fact"><span className="note">Najpogostejša izmena</span><b>{facts.topCode?.code ?? '–'}</b>{facts.topCode && <span className="note">{facts.topCode.count}×</span>}</div>
+          <div className="fact"><span className="note">Delež nočnih izmen</span><b>{facts.nightShare} %</b></div>
+          <div className="fact"><span className="note">Vikendi brez izmene</span><b>{facts.freeWeekends}</b></div>
+        </div>
+        {facts.topCoworkers.length > 0 && <p className="note">Največkrat v isti izmeni s: {facts.topCoworkers.map((c) => `${nameOf(c.personId)} (${c.count}×)`).join(', ')}.</p>}
+      </div>
+
+      <div className="panel">
+        <h3>Saldo ur po mesecih</h3>
+        <div className="trend" role="img" aria-label={`Saldo po mesecih: ${stats.months.map((m) => `${formatMonth(m.month)} ${signed(m.balance)} h`).join('; ')}`}>
+          {stats.months.map((m) => (
+            <div key={m.month} className="col" title={`${formatMonth(m.month)}: ${signed(m.balance)} h`}>
+              <span>{signed(Math.round(m.balance))}</span>
+              <div className={`bar ${m.balance < 0 ? 'neg' : ''}`} style={{ height: `${Math.max(4, (Math.abs(m.balance) / maxAbs) * 70)}px` }} />
+              <span className="note">{formatMonth(m.month).slice(0, 3)}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="two">

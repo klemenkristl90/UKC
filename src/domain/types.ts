@@ -54,6 +54,12 @@ export interface Person {
   scheduleNote?: string;
   /** Annual leave quota in days. Missing = DEFAULT_ANNUAL_LEAVE_DAYS (assumption, see domain/stats.ts). */
   annualLeaveDays?: number;
+  /**
+   * Opening status entered by the admin (from HR): at the START of `month` the person had `leaveDays` days of leave left and
+   * an hours balance of `hours`. The app adds the published schedule from that month on (domain/status.ts).
+   * Missing = the year starts at 0 h and with the full quota.
+   */
+  openingBalance?: { month: YearMonth; leaveDays: number; hours: number };
   /** Profile picture chosen by the person: a built-in preset or a small uploaded image. Missing = initials. */
   avatar?: PersonAvatar;
   /** Phone and e-mail visible to other employees in the directory. Missing = true (shared by default). */

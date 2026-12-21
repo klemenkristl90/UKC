@@ -1,0 +1,43 @@
+// "Moje stanje": leave days and hours balance today. Shown in Moj urnik and at the top of Moja statistika.
+// Only the person's own numbers (or the admin's view of someone else), see canSeeBalance in domain/permissions.ts.
+import { useMemo } from 'react';
+import { useTable } from '@/data/db';
+import { currentStatus } from '@/domain/status';
+import type { Person } from '@/domain/types';
+import { num, signed, usePublished } from './ui';
+import { today } from './published';
+
+export function StatusPanel({ person, compact = false }: { person: Person; compact?: boolean }) {
+  const types = useTable('shiftTypes');
+  const holidays = useTable('holidays');
+  const { assignments } = usePublished();
+  const t = today();
+  const st = useMemo(
+    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t),
+    [person, assignments, types, holidays, t],
+  );
+  const total = Math.max(st.leave.start, 1);
+  const usedPct = Math.min(100, (st.leave.used / total) * 100);
+  const plannedPct = Math.min(100 - usedPct, (st.leave.planned / total) * 100);
+  return (
+    <div className={`panel status-panel ${compact ? 'compact' : ''}`} aria-label="Moje stanje dopusta in ur">
+      <h3>Moje stanje danes</h3>
+      <div className="status-grid">
+        <div className="status-card">
+          <div className="ot-label">Dopust</div>
+          <div className="big">{st.leave.remaining} <small>dni</small></div>
+          <div className="status-bar" role="img" aria-label={`Porabljeno ${st.leave.used}, načrtovano ${st.leave.planned} od ${st.leave.start} dni`}>
+            <span className="used" style={{ width: `${usedPct}%` }} /><span className="planned" style={{ width: `${plannedPct}%` }} />
+          </div>
+          <div className="note">porabljeno {st.leave.used}{st.leave.planned > 0 ? `, načrtovano še ${st.leave.planned} (po načrtu ostane ${st.leave.afterPlanned})` : ''}</div>
+        </div>
+        <div className="status-card">
+          <div className="ot-label">Ure</div>
+          <div className={`big ${st.hoursBalance < 0 ? 'red' : ''}`}>{signed(st.hoursBalance)} <small>h</small></div>
+          <div className="note">{st.hoursBalance < 0 ? 'primanjkljaj do danes' : 'presežek do danes'}: {num(st.hours)} h opravljenih, obveza {num(st.obligation)} h</div>
+        </div>
+      </div>
+      {st.openingAssumed && <p className="note">Začetno stanje še ni vneseno: štetje od 1. 1. z {person.annualLeaveDays ?? 25} dnevi dopusta in 0 h. Admin ga vnese pri uporabniku.</p>}
+    </div>
+  );
+}
