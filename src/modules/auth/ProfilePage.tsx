@@ -15,6 +15,7 @@ import { saveOwnProfile } from './actions';
 import { prepareAvatar } from './avatarUpload';
 import { LoginPage } from './LoginPage';
 import { DemoNote, Field, useToast } from './ui';
+import { PrefsPanel } from '@/ui/PrefsControls';
 
 export function ProfilePage() {
   const { person } = useSession();
@@ -36,6 +37,7 @@ function Profile({ person }: { person: Person }) {
   return (
     <section>
       <h2>Moj profil</h2>
+      <PrefsPanel />
       <p className="note">Kontaktne podatke in obvestila urejaš sam(a). Kategorijo, delež zaposlitve, enote in vloge ureja admin urnika.</p>
       <div className="two">
         <div>

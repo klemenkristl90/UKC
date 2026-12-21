@@ -48,6 +48,8 @@ export interface Person {
   homeInstitution?: string;
   /** What and how the person wants to be notified; defaults in domain/notificationPrefs.ts. */
   notificationPrefs?: import('./notificationPrefs').NotificationPrefs;
+  /** Place in the organigram of the emergency centre (Imenik). Missing = an ordinary member of the category. */
+  orgRole?: 'head' | 'deputy' | 'scheduler';
   /** false = never placed on rosters (e.g. head of department). Missing = rostered. */
   rostered?: boolean;
   /** Schedule editor's note about the person (visible to editors only). */

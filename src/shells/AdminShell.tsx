@@ -10,6 +10,7 @@ import { isRostered } from '@/domain/persons';
 import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
+import { PrefsButtons } from '@/ui/PrefsControls';
 import { navigate, useRoute } from '@/ui/router';
 import type { AppRoute } from '@/ui/routes';
 import { Avatar } from '@/ui/Avatar';
@@ -22,12 +23,12 @@ const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
   ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in bolniška'],
-  ['statistika', 'Statistika in pravičnost'], ['placa', 'Moja plača'], ['izvozi', 'Izvozi'], ['imenik', 'Imenik'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
+  ['statistika', 'Statistika in pravičnost'], ['placa', 'Moja plača'], ['izvozi', 'Izvozi'], ['imenik', 'Organigram'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
   ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in bolniška'],
-  ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
+  ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
 ];
 
 function useCounters(): Record<string, number> {
@@ -124,6 +125,7 @@ export function AdminShell() {
             <Icon name="iskanje" size={18} /><span>Išči …</span><kbd>Ctrl K</kbd>
           </button>
           {person && <StatusChips person={person} />}
+          <PrefsButtons />
           <Bell />
           {person && <a className="adm-user" href="#profil" title="Moj profil"><Avatar person={person} size={36} /><span className="adm-user-name">{person.displayName}</span></a>}
         </header>

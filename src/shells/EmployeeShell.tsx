@@ -9,6 +9,7 @@ import { Bell } from '@/modules/other/Notifications';
 import { StatusChips } from '@/modules/other/StatusPanel';
 import { useRoute } from '@/ui/router';
 import { Avatar } from '@/ui/Avatar';
+import { PrefsButtons } from '@/ui/PrefsControls';
 import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
@@ -26,7 +27,8 @@ export function EmployeeShell() {
   // Routes of this build: nothing marked admin-only, nothing meant for the admin app.
   const routes = ROUTES.filter((r) => !r.admin && (!r.audience || r.audience.includes('employee')));
   // The old alias of the official schedule opens the new tab.
-  const current = pickRoute(routes, tabRoute(route), START);
+  const tab = tabRoute(route);
+  const current = pickRoute(routes, tab === 'imenik' ? 'uradni-urnik' : tab, START);
   const byPath = (p: string) => routes.find((r) => r.path === p);
   const moreRoutes = MORE.map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
   const inMore = moreRoutes.some((r) => r.path === current.path);
@@ -54,7 +56,7 @@ export function EmployeeShell() {
         </nav>
         <div className="emp-top-actions">
           {person && <StatusChips person={person} />}
-          <a className="emp-dir" href="#imenik" title="Imenik zaposlenih" aria-label="Imenik zaposlenih"><Icon name="imenik" size={22} /></a>
+          <PrefsButtons />
           <Bell />
           {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={36} /></a>}
         </div>
@@ -84,6 +86,7 @@ export function EmployeeShell() {
             </li>
           ))}
           <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span></a></li>
+          <li className="emp-sheet-prefs"><span>Videz in jezik</span><PrefsButtons /></li>
         </ul>
         <details className="emp-demo">
           <summary><Icon name="demo" /><span>Demo</span></summary>

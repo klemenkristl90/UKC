@@ -106,3 +106,46 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .status-chips .chip{display:inline-flex;align-items:center;gap:3px;padding:4px 8px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);font-size:.8rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
 .status-chips .chip.neg{color:#b80f2f;border-color:#e2a495}
 @media(max-width:480px){.emp-brand-text .emp-sub{display:none}.emp-top-actions{gap:5px}.emp-dir,.emp-top-actions .bell,.emp-top-actions button{width:38px;height:38px}.status-chips .chip{padding:3px 6px;font-size:.74rem}}
+
+/* ---------- redesign pass (employee): calmer header, clearer cards, theme and language controls ---------- */
+.prefs-buttons{display:inline-flex;gap:6px;align-items:center}
+.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:16px;line-height:1;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.prefs-btn:hover{background:var(--hover)}
+.prefs-lang{font-size:12px;letter-spacing:.03em}
+.prefs-row{gap:12px;flex-wrap:wrap}
+.emp-sheet-prefs{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 6px;border-top:1px solid var(--line);font-weight:600}
+@media(min-width:720px){.emp-sheet-prefs{display:none}}
+@media(max-width:719px){
+  .emp-top{flex-wrap:wrap;row-gap:4px;padding-bottom:8px}
+  .emp-top .status-chips{order:5;flex:1 0 100%;display:flex;gap:8px}
+  .emp-dir,.emp-top .prefs-buttons{display:none}
+  
+}
+.emp-main h2{font-size:clamp(22px,5vw,28px);margin-bottom:4px}
+.emp-main .panel{border-radius:var(--r-lg);border:1px solid var(--line);box-shadow:var(--shadow);padding:16px}
+.emp-main .panel h3{margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.emp-main .sch-next{background:linear-gradient(135deg,var(--brand-soft),var(--bg));border-color:var(--brand)}
+.emp-main .sch-next .big{color:var(--brand);font-size:2.4rem;line-height:1.1}
+.emp-main .sch-today{border-left:4px solid var(--brand-bg)}
+.emp-main .sch-handover{grid-template-columns:1fr;gap:2px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.emp-main .sch-handover dt{margin-top:10px;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.emp-main .sch-handover dd{display:block}
+.emp-main .sch-people{display:flex;flex-wrap:wrap;gap:6px 14px}
+.emp-main .sch-person{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+@media(min-width:720px){
+  .emp-main .sch-handover{grid-template-columns:200px 1fr;gap:10px 16px}
+  .emp-main .sch-handover dt{margin-top:0}
+}
+.emp-bar .active{background:var(--brand-soft)}
+.emp-bar .active::before{display:none}
+.emp-bar a,.emp-bar button{border-radius:12px;margin:4px 2px;min-height:52px}
+.emp-bar{padding:0 4px env(safe-area-inset-bottom)}
+.emp-main .seg button{min-height:40px}
+.emp-main button,.emp-main select,.emp-main input{min-height:40px}
+.emp-main .note{line-height:1.45}
+:root[data-theme=dark] .emp-bar,:root[data-theme=dark] .emp-top{box-shadow:none}
+@media(max-width:719px){
+  .emp-top-actions{display:contents}
+  .emp-top .bell{margin-left:auto}
+  .emp-top .emp-avatar{margin-left:0}
+}

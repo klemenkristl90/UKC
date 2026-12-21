@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
-import { CATEGORIES, CATEGORY_LABELS } from '@/domain/accounts';
+import { CATEGORY_LABELS } from '@/domain/accounts';
 import { canSeeContact } from '@/domain/permissions';
 import { isRostered } from '@/domain/persons';
 import type { Person, PersonCategory } from '@/domain/types';
@@ -49,43 +49,58 @@ function Card({ p, units, seeContact, viewerIsAdmin, me }: { p: Person; units: s
   );
 }
 
+const TOP: [NonNullable<Person['orgRole']>, string][] = [['head', 'Vodja urgence'], ['deputy', 'Pomočnik vodje urgence'], ['scheduler', 'Urniki']];
+const GROUPS: [string, PersonCategory[]][] = [
+  ['Specialisti', ['specialist']],
+  ['Specializanti', ['specializant', 'sekundarij']],
+  ['Pripravniki', ['pripravnik']],
+  ['Gostujoči', ['rotating_specializant', 'guest']],
+];
+
+/** Organigram of the emergency centre: leadership on top, then the groups. Opens on request from the team schedule. */
 export function DirectoryPage() {
   const { person: meP, isAdmin } = useSession();
   const persons = useTable('persons');
   const unitsT = useTable('units');
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<PersonCategory | ''>('');
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return persons.filter(isRostered)
-      .filter((p) => (!cat || p.category === cat) && (!needle || `${p.displayName} ${p.title ?? ''}`.toLowerCase().includes(needle)))
-      .sort((a, b) => collator.compare(a.displayName, b.displayName));
-  }, [persons, q, cat]);
+  const needle = q.trim().toLowerCase();
+  const all = useMemo(() => persons.filter(isRostered).concat(persons.filter((p) => !isRostered(p) && p.orgRole)), [persons]);
+  const match = (p: Person) => !needle || `${p.displayName} ${p.title ?? ''}`.toLowerCase().includes(needle);
   const unitNames = (p: Person) => p.units.map((u) => unitsT.find((x) => x.id === u)?.name ?? u).join(', ') || 'brez enote';
-  const present = useMemo(() => CATEGORIES.filter((c) => persons.some((p) => isRostered(p) && p.category === c)), [persons]);
+  const card = (p: Person) => <Card key={p.id} p={p} units={unitNames(p)} seeContact={canSeeContact(isAdmin, meP?.id, p)} viewerIsAdmin={isAdmin} me={p.id === meP?.id} />;
+  const top = TOP.map(([role, label]) => ({ role, label, people: all.filter((p) => p.orgRole === role && match(p)).sort((a, b) => collator.compare(a.displayName, b.displayName)) })).filter((t) => t.people.length);
+  const groups = GROUPS.map(([label, cats]) => ({ label, people: all.filter((p) => !p.orgRole && cats.includes(p.category) && match(p)).sort((a, b) => collator.compare(a.displayName, b.displayName)) })).filter((g) => g.people.length);
+  const total = top.reduce((n, t) => n + t.people.length, 0) + groups.reduce((n, g) => n + g.people.length, 0);
 
   return (
     <section className="dir">
-      <h2>Imenik</h2>
+      <p className="dir-back"><a href="#uradni-urnik">‹ Uradni urnik</a></p>
+      <h2>Organigram</h2>
       <p className="note">Telefon in e-naslov vidiš samo pri kolegih, ki ju delijo. Svojo izbiro spremeniš v <a href="#profil">profilu</a>.</p>
       <div className="dir-bar">
         <label className="dir-search">
           <span className="sch-vh">Išči po imenu</span>
           <input type="search" placeholder="Išči po imenu ali nazivu …" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <label>
-          <span className="sch-vh">Kategorija</span>
-          <select value={cat} onChange={(e) => setCat(e.target.value as PersonCategory | '')} aria-label="Kategorija">
-            <option value="">Vse kategorije</option>
-            {present.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
-          </select>
-        </label>
-        <span className="note" role="status">{list.length} {list.length === 1 ? 'oseba' : 'oseb'}</span>
+        <span className="note" role="status">{total} {total === 1 ? 'oseba' : 'oseb'}</span>
       </div>
-      {list.length === 0 ? <p className="placeholder">Ni zadetkov.</p> : (
-        <ul className="dir-list">
-          {list.map((p) => <Card key={p.id} p={p} units={unitNames(p)} seeContact={canSeeContact(isAdmin, meP?.id, p)} viewerIsAdmin={isAdmin} me={p.id === meP?.id} />)}
-        </ul>
+      {total === 0 ? <p className="placeholder">Ni zadetkov.</p> : (
+        <div className="org">
+          {top.map((t, i) => (
+            <div key={t.role} className={`org-tier ${i < top.length - 1 || groups.length ? 'org-link' : ''}`}>
+              <h3 className="org-label">{t.label}</h3>
+              <ul className="dir-list org-top">{t.people.map(card)}</ul>
+            </div>
+          ))}
+          <div className="org-groups">
+            {groups.map((g) => (
+              <details key={g.label} className="org-group" open={!!needle || g.label === 'Specialisti'}>
+                <summary><span>{g.label}</span><span className="badge">{g.people.length}</span></summary>
+                <ul className="dir-list">{g.people.map(card)}</ul>
+              </details>
+            ))}
+          </div>
+        </div>
       )}
     </section>
   );

@@ -10,6 +10,8 @@ import { BOARDS, boardPersons, latestPublished, type Board, type BoardId } from 
 import type { Assignment, Person, ShiftType, WorkPost } from '@/domain/types';
 import { cellClass, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today as getToday } from './today';
+import { useRoute } from '@/ui/router';
+import { DirectoryPage } from '@/modules/auth/DirectoryPage';
 
 const UNIT_LABEL: Record<BoardId, string> = { EZB: 'EzB in POD', EZP: 'EzP in MK', PRIP: 'Pripravniki' };
 const GROUPS: [string, Person['category'][]][] = [
@@ -24,6 +26,7 @@ const postClass = (code: string) => (code === 'PRN' ? 'c-night' : code === 'PRP'
 interface DayInfo { date: string; we: boolean; hol: string | null }
 
 export function OfficialSchedule() {
+  const route = useRoute();
   const { person } = useSession();
   const me = person?.id;
   const today = getToday();
@@ -56,6 +59,7 @@ export function OfficialSchedule() {
   const idx = months.indexOf(month);
   const step = (n: number) => { const m = months[idx + n]; if (m) setMonth(m); };
 
+  if (route === 'imenik') return <DirectoryPage />;
   return (
     <section className="off-page">
       <h2>Uradni urnik</h2>
@@ -73,6 +77,7 @@ export function OfficialSchedule() {
           {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
         </select>
         <button type="button" className="small" onClick={() => step(1)} disabled={idx < 0 || idx >= months.length - 1} aria-label="Naslednji objavljeni mesec">›</button>
+        <a className="off-org" href="#imenik">👥 Organigram</a>
       </div>
 
       {!version ? (

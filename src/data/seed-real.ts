@@ -18,6 +18,9 @@ export const REAL_EMPLOYEE_ID = 'golc_jasmina';
 export const REAL_MONTHS = Object.keys(data.months).sort();
 export const REAL_VERSION_ID = (month: string) => `ver_EZB_${month}_1`;
 
+/** Head of the emergency centre, deputy and the person who prepares the schedule (UC workbook legend). */
+const ORG_ROLES: Record<string, Person['orgRole']> = { gregor_prosen: 'head', andrej_hohnec: 'deputy', dragana_stojnic: 'scheduler' };
+
 export function buildRealSeed(): State {
   const persons: Person[] = data.persons.map((o) => {
     const [first, ...rest] = o.displayName.split(' ');
@@ -26,6 +29,7 @@ export function buildRealSeed(): State {
       id: o.id, firstName: first, lastName: rest.join(' '), displayName: o.displayName, email: `${o.id}@ukc.invalid`,
       category: guest ? 'rotating_specializant' : o.category, employmentPct: o.pct, units: ['EZB', 'EZP', 'POD'],
       independent: o.category === 'specialist', active: true,
+      ...(ORG_ROLES[o.id] ? { orgRole: ORG_ROLES[o.id] } : {}),
     };
   });
   const accounts: UserAccount[] = persons.map((p) => ({
