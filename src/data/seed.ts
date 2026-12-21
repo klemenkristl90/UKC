@@ -1,0 +1,70 @@
+// Anonymised demo data. Never put real names or e-mails here.
+import raw from './seed-uc-2027-01.json';
+import type { Assignment, Person, Tables, TableName, UserAccount } from '@/domain/types';
+import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
+import { DEFAULT_COVERAGE_RULES } from '@/domain/coverage';
+import { slovenianHolidays } from '@/domain/holidays';
+import { iso } from '@/domain/dates';
+
+interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
+const seed = raw as unknown as { mesec: string; osebe: RawPerson[] };
+
+export const SEED_MONTH = seed.mesec; // '2027-01'
+export const SEED_VERSION_ID = 'ver_EZB_2027-01_1';
+export const ADMIN_PERSON_ID = 'SPEC01';
+
+export function buildSeed(): { [K in TableName]: Tables[K][] } {
+  const [year, month] = SEED_MONTH.split('-').map(Number);
+  const persons: Person[] = seed.osebe.map((o) => {
+    // The source sheet has junk in the percent column for some rows (0–6): treat as 100 %.
+    const pct = o.zaposlitev_pct > 10 ? o.zaposlitev_pct : 100;
+    const [first, ...rest] = o.ime.split(' ');
+    return {
+      id: o.id, firstName: first, lastName: rest.join(' '), displayName: o.ime,
+      email: `${o.id.toLowerCase()}@demo.invalid`,
+      category: o.vloga === 'specialist' ? 'specialist' : 'specializant',
+      employmentPct: pct, units: ['EZB', 'EZP', 'POD'], independent: o.vloga === 'specialist', active: true,
+    };
+  });
+  const accounts: UserAccount[] = persons.map((p) => ({
+    id: `acc_${p.id}`, personId: p.id, email: p.email, status: 'active',
+    roles: p.id === ADMIN_PERSON_ID ? ['superadmin', 'employee'] : ['employee'],
+    editorOf: [], createdAt: '2026-12-01T08:00:00Z',
+  }));
+  const assignments: Assignment[] = seed.osebe.flatMap((o) =>
+    Object.entries(o.izmene).map(([day, code]) => ({
+      id: `as_${o.id}_${day}`, versionId: SEED_VERSION_ID, personId: o.id,
+      date: iso(year, month, Number(day)), code: normalizeCode(code), source: 'import' as const,
+    })),
+  );
+  return {
+    units: [
+      { id: 'EZB', name: 'Enota za bolezni', layout: 'people' },
+      { id: 'EZP', name: 'Enota za poškodbe', layout: 'people' },
+      { id: 'MK', name: 'Mali kirurški', layout: 'people' },
+      { id: 'POD', name: 'Opazovalnica', layout: 'people' },
+      { id: 'PRIP', name: 'Pripravniki', layout: 'posts' },
+    ],
+    persons,
+    accounts,
+    shiftTypes: DEFAULT_SHIFT_TYPES.map((t) => ({ ...t, id: t.code })),
+    coverageRules: DEFAULT_COVERAGE_RULES,
+    holidays: [...slovenianHolidays(2026), ...slovenianHolidays(2027)].map((h) => ({ ...h, id: h.date })),
+    periods: [
+      { id: '2027-01', month: '2027-01', wishDeadline: '2026-12-15', status: 'published' },
+      { id: '2027-02', month: '2027-02', wishDeadline: '2027-01-15', status: 'collecting' },
+    ],
+    wishes: [],
+    standingWishes: [],
+    wishSubmissions: [],
+    versions: [{
+      id: SEED_VERSION_ID, month: SEED_MONTH, unit: 'EZB', status: 'published', number: 1,
+      createdBy: ADMIN_PERSON_ID, createdAt: '2026-12-20T10:00:00Z', publishedAt: '2026-12-22T10:00:00Z',
+    }],
+    assignments,
+    absences: [],
+    swaps: [],
+    notifications: [],
+    audit: [],
+  };
+}

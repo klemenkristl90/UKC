@@ -1,0 +1,245 @@
+// Shared domain model. Table and field names are English; UI text is Slovenian.
+// Every module reads and writes these shapes through src/data/db.ts.
+
+export type ISODate = string; // 'YYYY-MM-DD'
+export type YearMonth = string; // 'YYYY-MM'
+export type Id = string;
+
+export type UnitId = 'EZB' | 'EZP' | 'MK' | 'POD' | 'PRIP';
+
+export interface Unit {
+  id: UnitId;
+  name: string;
+  /** 'people' = people in rows, days in columns. 'posts' = days in rows, work posts in columns (pripravniki). */
+  layout: 'people' | 'posts';
+}
+
+export type Role = 'superadmin' | 'unit_editor' | 'head' | 'secretary' | 'employee' | 'rotating';
+
+export type PersonCategory =
+  | 'specialist'
+  | 'specializant'
+  | 'rotating_specializant'
+  | 'sekundarij'
+  | 'pripravnik'
+  | 'guest';
+
+export interface Person {
+  id: Id;
+  firstName: string;
+  lastName: string;
+  /** Display name, e.g. "Specialist 01". Demo data is anonymised. */
+  displayName: string;
+  email: string;
+  category: PersonCategory;
+  /** Employment share in percent, 0–100. */
+  employmentPct: number;
+  /** Units the person may work in. */
+  units: UnitId[];
+  /** May work alone (false = needs a supervisor on the same shift). */
+  independent: boolean;
+  mentorId?: Id;
+  active: boolean;
+}
+
+export interface UserAccount {
+  id: Id;
+  personId: Id;
+  email: string;
+  /** Demo only: plain marker, never a real password. */
+  status: 'invited' | 'pending_approval' | 'active' | 'disabled';
+  roles: Role[];
+  /** For unit_editor: which units they edit. */
+  editorOf: UnitId[];
+  createdAt: string;
+}
+
+export type ShiftKind = 'shift' | 'absence' | 'other';
+
+export interface ShiftType {
+  code: string;
+  name: string;
+  unit: UnitId | null;
+  kind: ShiftKind;
+  /** 'HH:MM', weekday times. */
+  start?: string;
+  end?: string;
+  /** Weekend/holiday times when they differ. */
+  weekendStart?: string;
+  weekendEnd?: string;
+  /** Hours credited toward the monthly obligation. */
+  creditHours: number;
+  isNight: boolean;
+  /** Coverage group this code counts toward, e.g. BD1..BD4 -> 'BD'. */
+  group: string;
+  color: string;
+  /** Unverified rule or meaning; shown in settings as "predpostavka". */
+  assumption?: boolean;
+}
+
+export interface CoverageRule {
+  id: Id;
+  unit: UnitId;
+  group: string;
+  /** 'all' | 'weekday' | 'weekend_holiday' */
+  dayType: 'all' | 'weekday' | 'weekend_holiday';
+  min: number;
+  max: number | null;
+  assumption?: boolean;
+}
+
+export interface Holiday {
+  date: ISODate;
+  name: string;
+}
+
+export interface MonthPeriod {
+  month: YearMonth;
+  wishDeadline: ISODate;
+  status: 'collecting' | 'locked' | 'draft' | 'published';
+}
+
+export type WishType =
+  | 'WD' // želim dan
+  | 'WN' // želim noč
+  | 'X' // ne morem
+  | 'XD' // ne dan
+  | 'XN' // ne noč
+  | 'F' // prosto prosim
+  | 'LD' // dopust
+  | 'SI' // izobraževanje
+  | 'EXT' // zunanja obveznost
+  | 'MENTOR'; // mentorski dan
+
+export interface Wish {
+  id: Id;
+  personId: Id;
+  date: ISODate;
+  type: WishType;
+  priority: 'must' | 'nice';
+  /** Wishes sharing an altGroup mean "one of these days". */
+  altGroup?: string;
+  /** For EXT: 'HH:MM'–'HH:MM' and a label, e.g. "FZV do 13.00". */
+  from?: string;
+  to?: string;
+  label?: string;
+  note?: string;
+}
+
+export interface StandingWish {
+  id: Id;
+  personId: Id;
+  /** 0 = Monday … 6 = Sunday; null = every day. */
+  weekday: number | null;
+  /** Applies only to weekends when true. */
+  weekendOnly?: boolean;
+  type: WishType;
+  note?: string;
+}
+
+/** One submission per person and month (Moj mesec). */
+export interface WishSubmission {
+  id: Id;
+  personId: Id;
+  month: YearMonth;
+  status: 'draft' | 'submitted';
+  submittedAt?: string;
+  rotationPlace?: string;
+  wantedDayShifts?: number;
+  wantedNightShifts?: number;
+  noOvertime?: boolean;
+  awayWholeMonth?: boolean;
+  freeText?: string;
+  /** Visible to the admin only. */
+  confidentialNote?: string;
+}
+
+export interface ScheduleVersion {
+  id: Id;
+  month: YearMonth;
+  unit: UnitId;
+  status: 'draft' | 'review' | 'published';
+  /** 1, 2, 3 … per month and unit. */
+  number: number;
+  createdBy: Id;
+  createdAt: string;
+  publishedAt?: string;
+}
+
+export interface Assignment {
+  id: Id;
+  versionId: Id;
+  personId: Id;
+  date: ISODate;
+  /** Normalised shift code (see shiftTypes). */
+  code: string;
+  /** For 'posts' layout units: the work post (column), e.g. 'DOP1'. */
+  post?: string;
+  locked?: boolean;
+  source: 'manual' | 'import' | 'generator' | 'swap';
+}
+
+export interface Absence {
+  id: Id;
+  personId: Id;
+  type: 'LD' | 'SI' | 'KU' | 'BS' | 'ŠD' | 'OTHER';
+  from: ISODate;
+  to: ISODate;
+  status: 'requested' | 'approved' | 'rejected';
+  note?: string;
+  createdAt: string;
+}
+
+export interface SwapRequest {
+  id: Id;
+  type: 'swap' | 'takeover' | 'market';
+  requesterId: Id;
+  /** Requester's shift. */
+  fromDate: ISODate;
+  fromCode: string;
+  counterpartId?: Id;
+  /** Counterpart's shift (swap only). */
+  toDate?: ISODate;
+  toCode?: string;
+  status: 'waiting_counterpart' | 'waiting_admin' | 'approved' | 'rejected' | 'cancelled';
+  note?: string;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: Id;
+  personId: Id;
+  kind: string;
+  text: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: Id;
+  at: string;
+  actorId: Id;
+  action: string;
+  detail: string;
+}
+
+/** All tables of the app. Add a table here, then it is available through db. */
+export interface Tables {
+  units: Unit;
+  persons: Person;
+  accounts: UserAccount;
+  shiftTypes: ShiftType & { id: Id };
+  coverageRules: CoverageRule;
+  holidays: Holiday & { id: Id };
+  periods: MonthPeriod & { id: Id };
+  wishes: Wish;
+  standingWishes: StandingWish;
+  wishSubmissions: WishSubmission;
+  versions: ScheduleVersion;
+  assignments: Assignment;
+  absences: Absence;
+  swaps: SwapRequest;
+  notifications: AppNotification;
+  audit: AuditEntry;
+}
+export type TableName = keyof Tables;

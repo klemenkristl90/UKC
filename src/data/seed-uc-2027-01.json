@@ -1,0 +1,677 @@
+{
+ "mesec": "2027-01",
+ "vir": "Razpored UC 01 JANUAR 2027 (anonimizirano)",
+ "osebe": [
+  {
+   "id": "SPEC01",
+   "ime": "Specialist 01",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "KU",
+    "3": "BD1",
+    "4": "PA1D",
+    "6": "BN1",
+    "9": "BD1",
+    "10": "BD1",
+    "11": "PAN",
+    "16": "BN1",
+    "19": "PA1D",
+    "20": "BN1",
+    "25": "BD1",
+    "26": "PA1D",
+    "27": "BN1"
+   }
+  },
+  {
+   "id": "SPEC02",
+   "ime": "Specialist 02",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "4": "BD1",
+    "6": "BD1",
+    "9": "BN1",
+    "13": "BD1",
+    "14": "BD1",
+    "15": "BD1",
+    "17": "BN1",
+    "20": "BD1",
+    "23": "BD1",
+    "24": "BD1",
+    "25": "BN1",
+    "28": "BD1",
+    "29": "BN1",
+    "31": "PAN"
+   }
+  },
+  {
+   "id": "SPEC03",
+   "ime": "Specialist 03",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "BN1",
+    "5": "PA1D",
+    "6": "BD1",
+    "8": "BN1",
+    "11": "PA1D",
+    "12": "BD1",
+    "18": "BN1",
+    "21": "BD1",
+    "22": "BD1",
+    "24": "BD1",
+    "25": "PAN",
+    "28": "BD1",
+    "29": "BD1",
+    "30": "BN1"
+   }
+  },
+  {
+   "id": "SPEC04",
+   "ime": "Specialist 04",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "PAN",
+    "4": "POD",
+    "10": "BN1",
+    "13": "POD",
+    "15": "POD",
+    "16": "BD1",
+    "17": "BD1",
+    "20": "POD",
+    "22": "POD",
+    "23": "BN1",
+    "27": "POD",
+    "29": "POD",
+    "30": "BD1"
+   }
+  },
+  {
+   "id": "SPEC05",
+   "ime": "Specialist 05",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "2": "BN1",
+    "8": "BD1",
+    "9": "PAN",
+    "14": "BN1",
+    "19": "BD1",
+    "21": "BN1",
+    "25": "BD1",
+    "26": "BD1",
+    "29": "BN1"
+   }
+  },
+  {
+   "id": "SPEC06",
+   "ime": "Specialist 06",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "6": "BN1",
+    "9": "BD1",
+    "11": "BD1",
+    "13": "BD1",
+    "14": "BD1",
+    "15": "BN1",
+    "18": "PA1D",
+    "19": "BN1",
+    "22": "BD1",
+    "23": "PAN",
+    "26": "BN1",
+    "29": "BD1",
+    "31": "PA1D"
+   }
+  },
+  {
+   "id": "SPEC07",
+   "ime": "Specialist 07",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "3": "BD1",
+    "5": "BD1",
+    "8": "PA1D",
+    "11": "ADM",
+    "13": "LD",
+    "14": "LD",
+    "18": "BD1",
+    "20": "PA1D",
+    "22": "BD1",
+    "24": "BD1",
+    "26": "ADM",
+    "27": "ADM",
+    "28": "BD1",
+    "29": "ADM"
+   }
+  },
+  {
+   "id": "SPEC08",
+   "ime": "Specialist 08",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "4": "LD",
+    "5": "LD",
+    "7": "LD",
+    "8": "LD",
+    "11": "LD",
+    "12": "LD",
+    "14": "LD",
+    "15": "LD",
+    "17": "BD1",
+    "19": "PA2D",
+    "21": "BD1",
+    "25": "PA2D",
+    "27": "BD1"
+   }
+  },
+  {
+   "id": "SPEC09",
+   "ime": "Specialist 09",
+   "vloga": "specialist",
+   "zaposlitev_pct": 80.0,
+   "izmene": {
+    "2": "BD1",
+    "4": "BD1",
+    "5": "BN1",
+    "10": "BD1",
+    "11": "BN1",
+    "13": "LD",
+    "14": "LD",
+    "15": "LD",
+    "19": "LD",
+    "20": "LD",
+    "22": "LD",
+    "25": "LD",
+    "27": "LD",
+    "29": "LD"
+   }
+  },
+  {
+   "id": "SPEC10",
+   "ime": "Specialist 10",
+   "vloga": "specialist",
+   "zaposlitev_pct": 70.0,
+   "izmene": {
+    "1": "BD1",
+    "4": "BD1",
+    "5": "V",
+    "6": "V",
+    "7": "V",
+    "8": "BD1",
+    "10": "BD1",
+    "12": "BD1",
+    "13": "PA1D",
+    "16": "BD1",
+    "19": "V",
+    "22": "V",
+    "29": "BD1"
+   }
+  },
+  {
+   "id": "SPEC11",
+   "ime": "Specialist 11",
+   "vloga": "specialist",
+   "zaposlitev_pct": 70.0,
+   "izmene": {
+    "1": "LD",
+    "5": "BD1",
+    "7": "BD1",
+    "12": "PA1D",
+    "14": "BD1",
+    "18": "BD1",
+    "20": "BD1",
+    "23": "BD1",
+    "27": "BD1",
+    "31": "BD1"
+   }
+  },
+  {
+   "id": "SPEC12",
+   "ime": "Specialist 12",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "3": "BN1",
+    "11": "BN1",
+    "15": "BD1",
+    "22": "POD",
+    "23": "BD1",
+    "24": "BN1",
+    "27": "BD1",
+    "28": "POD"
+   }
+  },
+  {
+   "id": "SPEC13",
+   "ime": "Specialist 13",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "5": "BN1",
+    "13": "BD1",
+    "16": "PA1D",
+    "17": "PA2D",
+    "18": "PAN",
+    "19": "PAN",
+    "22": "PAN",
+    "27": "PA1D",
+    "30": "BD1",
+    "31": "BN1"
+   }
+  },
+  {
+   "id": "SPEC14",
+   "ime": "Specialist 14",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "4": "BN1",
+    "10": "BN1",
+    "12": "BD1",
+    "17": "BD1",
+    "21": "POD",
+    "22": "BN1",
+    "25": "LD",
+    "28": "LD",
+    "29": "LD"
+   }
+  },
+  {
+   "id": "SPEC15",
+   "ime": "Specialist 15",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC16",
+   "ime": "Specialist 16",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "6": "BD1",
+    "7": "BN1",
+    "12": "BN1",
+    "15": "SI",
+    "16": "SI",
+    "20": "BN1",
+    "25": "LD",
+    "28": "LD"
+   }
+  },
+  {
+   "id": "SPEC17",
+   "ime": "Specialist 17",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "3": "BD1",
+    "7": "BD1",
+    "11": "BD1",
+    "13": "BN1",
+    "16": "BD1",
+    "21": "PA1D",
+    "22": "BN1",
+    "27": "BN1"
+   }
+  },
+  {
+   "id": "SPEC18",
+   "ime": "Specialist 18",
+   "vloga": "specialist",
+   "zaposlitev_pct": 60.0,
+   "izmene": {
+    "4": "BN1",
+    "8": "BD1",
+    "9": "BN1",
+    "15": "PA1D",
+    "17": "BN1",
+    "20": "PAN",
+    "22": "LD",
+    "25": "LD",
+    "28": "LD"
+   }
+  },
+  {
+   "id": "SPEC19",
+   "ime": "Specialist 19",
+   "vloga": "specialist",
+   "zaposlitev_pct": 50.0,
+   "izmene": {
+    "2": "BD1",
+    "5": "BD1",
+    "19": "BD1",
+    "20": "SI",
+    "21": "SI",
+    "23": "BN1",
+    "26": "BD1",
+    "28": "BN1",
+    "31": "BD1"
+   }
+  },
+  {
+   "id": "SPEC20",
+   "ime": "Specialist 20",
+   "vloga": "specialist",
+   "zaposlitev_pct": 50.0,
+   "izmene": {
+    "1": "BD1",
+    "8": "BD1",
+    "30": "BD1"
+   }
+  },
+  {
+   "id": "SPEC21",
+   "ime": "Specialist 21",
+   "vloga": "specialist",
+   "zaposlitev_pct": 20.0,
+   "izmene": {
+    "5": "BD1",
+    "12": "BD1",
+    "19": "BD1",
+    "26": "BD1"
+   }
+  },
+  {
+   "id": "SPEC22",
+   "ime": "Specialist 22",
+   "vloga": "specialist",
+   "zaposlitev_pct": 20.0,
+   "izmene": {
+    "4": "BD1",
+    "11": "BD1",
+    "18": "BD1",
+    "25": "BD1"
+   }
+  },
+  {
+   "id": "SPEC23",
+   "ime": "Specialist 23",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC24",
+   "ime": "Specialist 24",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {
+    "13": "BN1",
+    "21": "BD1"
+   }
+  },
+  {
+   "id": "SPEC25",
+   "ime": "Specialist 25",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC26",
+   "ime": "Specialist 26",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC27",
+   "ime": "Specialist 27",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC28",
+   "ime": "Specialist 28",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {}
+  },
+  {
+   "id": "SPEC29",
+   "ime": "Specialist 29",
+   "vloga": "specialist",
+   "zaposlitev_pct": 100,
+   "izmene": {
+    "7": "BD1",
+    "15": "BD1",
+    "18": "BD1"
+   }
+  },
+  {
+   "id": "SPZ01",
+   "ime": "Specializant 01",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "BN1",
+    "3": "BN1",
+    "17": "BD1",
+    "18": "BN1",
+    "25": "BD1"
+   },
+   "letnik": 2
+  },
+  {
+   "id": "SPZ02",
+   "ime": "Specializant 02",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "PA1D",
+    "7": "BN1",
+    "11": "LD",
+    "12": "LD",
+    "13": "LD",
+    "18": "PAN",
+    "21": "BN1",
+    "23": "PA2D",
+    "30": "PA2D",
+    "31": "BD1"
+   },
+   "letnik": 1
+  },
+  {
+   "id": "SPZ03",
+   "ime": "Specializant 03",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "2": "BD1",
+    "4": "PAN",
+    "9": "BD1",
+    "10": "PA1D",
+    "16": "BN1",
+    "24": "PA2D",
+    "26": "BN1",
+    "28": "SI",
+    "29": "SI",
+    "30": "SI"
+   },
+   "letnik": 2
+  },
+  {
+   "id": "SPZ04",
+   "ime": "Specializant 04",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "2": "BN1",
+    "6": "BD1",
+    "7": "SI",
+    "8": "BN1",
+    "11": "BD1",
+    "12": "PA2D",
+    "14": "BD1",
+    "15": "BD1",
+    "19": "BN1",
+    "22": "BD1",
+    "23": "PA1D",
+    "26": "LD",
+    "28": "LD",
+    "29": "LD",
+    "31": "BD1"
+   },
+   "letnik": 6
+  },
+  {
+   "id": "SPZ05",
+   "ime": "Specializant 05",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "2": "PA1D",
+    "3": "BD1",
+    "12": "BN1",
+    "16": "BD1",
+    "24": "BD1",
+    "25": "BN1",
+    "28": "SI",
+    "29": "SI",
+    "30": "SI"
+   },
+   "letnik": 3
+  },
+  {
+   "id": "SPZ06",
+   "ime": "Specializant 06",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "6": "PA1D",
+    "7": "BD1",
+    "9": "PA1D",
+    "10": "PAN",
+    "13": "PA2D",
+    "14": "BN1",
+    "17": "PA1D",
+    "20": "PA2D",
+    "21": "PA2D",
+    "25": "PA1D",
+    "26": "BD1",
+    "27": "PA2D",
+    "28": "SI",
+    "29": "SI",
+    "30": "SI",
+    "31": "BN1"
+   },
+   "letnik": 2
+  },
+  {
+   "id": "SPZ07",
+   "ime": "Specializant 07",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {},
+   "letnik": 0
+  },
+  {
+   "id": "SPZ08",
+   "ime": "Specializant 08",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "LD",
+    "3": "PAN",
+    "23": "BD1",
+    "24": "BN1",
+    "30": "BN1"
+   },
+   "letnik": 1
+  },
+  {
+   "id": "SPZ09",
+   "ime": "Specializant 09",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "LD",
+    "4": "PA2D",
+    "14": "PA1D",
+    "15": "BN1",
+    "20": "BD1",
+    "28": "BN1"
+   },
+   "letnik": 1
+  },
+  {
+   "id": "SPZ10",
+   "ime": "Specializant 10",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "5": "BD1",
+    "14": "BD1",
+    "22": "BD1",
+    "29": "BD1"
+   },
+   "letnik": 4
+  },
+  {
+   "id": "SPZ11",
+   "ime": "Specializant 11",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "PAN",
+    "13": "BD1",
+    "17": "PA2D",
+    "24": "BD1",
+    "28": "BD1"
+   },
+   "letnik": 3
+  },
+  {
+   "id": "SPZ12",
+   "ime": "Specializant 12",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "1": "LD",
+    "6": "BD1",
+    "11": "BD1",
+    "13": "bn1",
+    "21": "BD1",
+    "27": "BD1"
+   },
+   "letnik": 4
+  },
+  {
+   "id": "SPZ13",
+   "ime": "Specializant 13",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "7": "BD1",
+    "10": "bn1",
+    "16": "BD2",
+    "18": "BD1",
+    "20": "SI",
+    "21": "SI",
+    "25": "LD"
+   },
+   "letnik": 2
+  },
+  {
+   "id": "SPZ14",
+   "ime": "Specializant 14",
+   "vloga": "specializant",
+   "zaposlitev_pct": 100.0,
+   "izmene": {
+    "8": "BD1",
+    "9": "BD1",
+    "12": "BD1",
+    "20": "SI",
+    "21": "SI"
+   },
+   "letnik": 3
+  }
+ ]
+}
