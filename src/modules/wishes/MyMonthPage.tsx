@@ -187,7 +187,7 @@ function MyMonth({ person, month, onMonth }: { person: Person; month: YearMonth;
               <p className="note wi-hint" aria-live="polite">
                 {altGroup ? 'Označi dneve, med katerimi naj admin izbere enega. Ko končaš, izklopi »Eden od teh dni«.'
                   : rangeMode ? 'Tapni prvi dan, nato zadnji dan razpona.'
-                    : 'Tapni dan za vpis izbrane vrste; ponoven tap jo odstrani. Z miško povleci čez več dni ali uporabi Shift+klik. Tipkovnica: puščice, Enter, Delete.'}
+                    : <>Tapni dan za vpis izbrane vrste; ponoven tap jo odstrani.<span className="wi-hint-more"> Z miško povleci čez več dni ali uporabi Shift+klik. Tipkovnica: puščice, Enter, Delete.</span></>}
               </p>
             </div>
           )}
