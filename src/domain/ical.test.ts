@@ -107,9 +107,9 @@ describe('iCal generator', () => {
     const enc = new TextEncoder();
     for (const l of folded.split('\r\n')) expect(enc.encode(l).length).toBeLessThanOrEqual(75);
     expect(folded.replace(/\r\n /g, '')).toBe(`DESCRIPTION:${'čšž'.repeat(40)}`);
-    const ics = generateICal({ ...base, personName: 'Žiga Čuš', entries: [{ date: '2027-01-05', code: 'XX', versionNumber: 1 }] });
+    const ics = generateICal({ ...base, personName: 'Žarnica Čebula', entries: [{ date: '2027-01-05', code: 'XX', versionNumber: 1 }] });
     for (const l of ics.split('\r\n')) expect(enc.encode(l).length).toBeLessThanOrEqual(75);
-    expect(unfold(ics)).toContain('X-WR-CALNAME:Urnik UC – Žiga Čuš');
+    expect(unfold(ics)).toContain('X-WR-CALNAME:Urnik UC – Žarnica Čebula');
     expect(unfold(ics)).toContain('SUMMARY:XX Neznana koda');
   });
 });

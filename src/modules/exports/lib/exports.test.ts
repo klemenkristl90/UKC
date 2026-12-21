@@ -40,8 +40,8 @@ const seed = {
   versions: fullSeed.versions.filter((v) => v.id === SEED_VERSION_ID),
 };
 const guests: Person[] = [
-  { id: 'GOST01', firstName: 'Žiga', lastName: 'Čuš', displayName: 'Gost Žiga Čuš', email: 'gost01@demo.invalid', category: 'guest', employmentPct: 20, units: ['EZB'], independent: true, active: true },
-  { id: 'KROZ01', firstName: 'Špela', lastName: 'Đorđević', displayName: 'Krožeča Špela Đorđević', email: 'kroz01@demo.invalid', category: 'rotating_specializant', employmentPct: 100, units: ['EZB'], independent: false, active: true },
+  { id: 'GOST01', firstName: 'Žarnica', lastName: 'Čebula', displayName: 'Gost Žarnica Čebula', email: 'gost01@demo.invalid', category: 'guest', employmentPct: 20, units: ['EZB'], independent: true, active: true },
+  { id: 'KROZ01', firstName: 'Špranja', lastName: 'Đuveč', displayName: 'Krožeča Špranja Đuveč', email: 'kroz01@demo.invalid', category: 'rotating_specializant', employmentPct: 100, units: ['EZB'], independent: false, active: true },
 ];
 const draft: ScheduleVersion = { id: 'ver_draft', month: SEED_MONTH, unit: 'EZB', status: 'draft', number: 2, createdBy: 'SPEC01', createdAt: '2027-01-04T09:00:00Z' };
 const prip: ScheduleVersion = { id: 'ver_prip', month: SEED_MONTH, unit: 'PRIP', status: 'published', number: 1, createdBy: 'SPEC01', createdAt: '2026-12-20T09:00:00Z', publishedAt: '2026-12-22T09:00:00Z' };
@@ -84,7 +84,7 @@ describe('schedule export data', () => {
   it('builds the posts table for pripravniki', () => {
     const p = buildScheduleExport(prip, tables);
     expect(p.posts?.posts).toEqual(['DOP1', 'DOP2', 'POP1', 'NOČNI INP', 'A1D', 'Opaz. Dop']);
-    expect(p.posts?.rows[0][0]).toBe('Đorđević');
+    expect(p.posts?.rows[0][0]).toBe('Đuveč');
     expect(p.posts?.rows[10].every((c) => c === '')).toBe(true);
   });
 });
@@ -116,8 +116,8 @@ describe('PDF', () => {
     expect(Buffer.from(bytes.subarray(bytes.length - 6)).toString('latin1')).toBe('%%EOF\n');
     expect(doc.pages).toHaveLength(1);
     const text = pdfText(bytes);
-    expect(text).toContain('Gost Žiga Čuš');
-    expect(text).toContain('Krožeča Špela Đorđević');
+    expect(text).toContain('Gost Žarnica Čebula');
+    expect(text).toContain('Krožeča Špranja Đuveč');
     expect(text).toContain('GOSTUJOČI IN KROŽEČI');
     expect(text).toContain('JANUAR 2027');
     expect(text).toContain('Izmene');
@@ -239,8 +239,8 @@ describe('Excel in the existing layout', () => {
 
     // The other sheets keep the same layout; names with č, š, ž and đ survive.
     const guestsSheet = wb.getWorksheet('GOSTUJOČI')!;
-    expect(guestsSheet.getCell('B6').value).toBe('Gost Žiga Čuš');
-    expect(guestsSheet.getCell('B7').value).toBe('Krožeča Špela Đorđević');
+    expect(guestsSheet.getCell('B6').value).toBe('Gost Žarnica Čebula');
+    expect(guestsSheet.getCell('B7').value).toBe('Krožeča Špranja Đuveč');
     expect(guestsSheet.getCell('G6').value).toBe('BD2');
     expect(guestsSheet.getCell('AL6').value).toBe(20);
     expect(layouts['GOSTUJOČI'].codeCols.D).toBeDefined();
@@ -262,6 +262,6 @@ describe('Excel in the existing layout', () => {
     const ws = wb.getWorksheet('PRIPRAVNIKI')!;
     expect(ws.getCell('C4').value).toBe('DOP1');
     expect(ws.getCell('B5').value).toBe(1);
-    expect(ws.getCell('C5').value).toBe('Đorđević');
+    expect(ws.getCell('C5').value).toBe('Đuveč');
   });
 });
