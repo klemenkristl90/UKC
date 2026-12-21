@@ -7,6 +7,7 @@ import type { UserAccount } from '@/domain/types';
 import { navigate } from '@/ui/router';
 import { acceptInvitation } from './actions';
 import { DemoNote, Field } from './ui';
+import { EMPLOYEE_PERSON_ID } from '@/data/seed';
 
 type Step =
   | { kind: 'form' }
@@ -57,7 +58,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
 
   const back = <button type="button" onClick={() => setStep({ kind: 'form' })}>Nazaj</button>;
   const demoAccounts = accounts.filter((a) => a.status !== 'disabled')
-    .filter((a) => a.roles.some((r) => r !== 'employee') || a.status !== 'active' || a.personId === 'SPEC02' || a.personId === 'SPZ01');
+    .filter((a) => a.roles.some((r) => r !== 'employee') || a.status !== 'active' || a.personId === EMPLOYEE_PERSON_ID);
 
   return (
     <section className="auth-card">

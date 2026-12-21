@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
-import { ADMIN_PERSON_ID } from '@/data/seed';
+import { ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID } from '@/data/seed';
 import { ROUTES } from '@/modules';
 import { AuthGate, HeaderUser } from '@/modules/auth';
 import { HeaderExtras } from '@/modules/other';
@@ -12,7 +12,7 @@ import { EmployeeShell } from '@/shells/EmployeeShell';
 
 const START = 'urnik';
 /** Demo employee of the employee app (an active specialist without the admin role). */
-export const EMPLOYEE_PERSON_ID = 'SPEC02';
+export { EMPLOYEE_PERSON_ID };
 
 /** The full shell: one app for everything (dev server and `build:single`). */
 function FullShell() {
@@ -37,8 +37,8 @@ function FullShell() {
           <div className="app-brand">
             <span className="app-mark" aria-hidden="true">UC</span>
             <div>
-              <h1>Urnik UC<span className="app-demo-tag">demo</span></h1>
-              <div className="sub">Urgentni center · anonimizirani podatki</div>
+              <h1>Urnik UC<span className="app-demo-tag">pravi podatki</span></h1>
+              <div className="sub">Urgentni center · urniki 2026</div>
             </div>
           </div>
           <div className="app-actions">
@@ -67,8 +67,31 @@ function FullShell() {
   );
 }
 
+/** Preview with a person switcher: Dragana Stojnić (admin app) or Jasmina Golc (employee app), same real data. */
+const PERSPECTIVES: [id: string, label: string][] = [[ADMIN_PERSON_ID, 'Dragana Stojnić · admin'], [EMPLOYEE_PERSON_ID, 'Jasmina (Mina) Golc · zaposlena']];
+function PerspectiveApp() {
+  const [id, setId] = useState(() => { try { return localStorage.getItem('ukc-perspective') ?? ADMIN_PERSON_ID; } catch { return ADMIN_PERSON_ID; } });
+  const pick = (v: string) => { setId(v); try { localStorage.setItem('ukc-perspective', v); } catch { /* memory only */ } window.location.hash = ''; };
+  return (
+    <>
+      <div className="persp-bar" role="group" aria-label="Pogled">
+        <span>Pogled iz perspektive:</span>
+        {PERSPECTIVES.map(([pid, label]) => (
+          <button key={pid} className={`small ${pid === id ? 'pri' : ''}`} aria-pressed={pid === id} onClick={() => pick(pid)}>{label}</button>
+        ))}
+      </div>
+      <div className="persp-body" key={id}>
+        {id === ADMIN_PERSON_ID
+          ? <SessionProvider fixedPersonId={id}><AdminShell /></SessionProvider>
+          : <SessionProvider fixedPersonId={id} lock><EmployeeShell /></SessionProvider>}
+      </div>
+    </>
+  );
+}
+
 export default function App() {
   const mode = appMode();
+  if (mode === 'perspective') return <PerspectiveApp />;
   if (mode === 'employee') return <SessionProvider fixedPersonId={EMPLOYEE_PERSON_ID} lock><EmployeeShell /></SessionProvider>;
   if (mode === 'admin') return <SessionProvider fixedPersonId={ADMIN_PERSON_ID}><AdminShell /></SessionProvider>;
   return <SessionProvider><FullShell /></SessionProvider>;

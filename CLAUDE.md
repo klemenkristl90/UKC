@@ -30,3 +30,7 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 - `src/App.tsx` – po `appMode()` (`src/ui/mode.ts`, iz `import.meta.env.MODE`) izbere lupino: `src/shells/EmployeeShell.tsx`, `src/shells/AdminShell.tsx` ali polno (`full`). Poti so v skupnem `ROUTES`; `audience` na poti pove, v kateri različici je v glavni navigaciji. Moduli se ne podvajajo, razlika je samo v lupini (razredi `emp-` in `adm-` v `src/shells/shells.css`).
 - Demo datum je v `src/domain/clock.ts` (`DEMO_TODAY`, za produkcijo `null`).
 - Osebe izven razporeda (predstojnik, čakajoči računi) izloči `isRostered()` iz `src/domain/persons.ts`; uporabi ga v vseh mrežah, izračunih in izbirnikih.
+
+
+## Real data (decision 21. 12. 2026)
+Klemen replaced the anonymised demo with REAL 2026 schedules (names, no e-mails/phones: placeholders `@ukc.invalid`). `scripts/import-real-uc.py` reads the UC workbooks -> `src/data/real-uc.json` -> `src/data/seed-real.ts`. The app uses real data in every Vite mode; vitest and the SQL/RLS tooling still use the anonymised demo seed (`buildDemoSeed`). Repo must stay private. Admin = Dragana Stojnic (prepares the schedule), employee preview = Jasmina (Mina) Golc. `npm run build:perspective` makes the app with a person switcher. Not yet imported: EzP/MK sheets, pripravniki, wishes responses.

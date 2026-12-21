@@ -89,7 +89,7 @@ export function AdminShell() {
       <aside className="adm-side" id="adm-drawer" popover="auto" ref={drawerRef} aria-label="Navigacija">
         <a className="adm-brand" href={`#${asPerson ? START_AS_PERSON : START}`}>
           <span className="app-mark" aria-hidden="true">UC</span>
-          <span><b>Urnik UC</b><span className="adm-brand-sub">Admin · demo</span></span>
+          <span><b>Urnik UC</b><span className="adm-brand-sub">Admin · urniki 2026</span></span>
         </a>
         <nav className="adm-nav" aria-label="Glavna navigacija">
           {nav.map(({ route: r, label }) => {
@@ -105,7 +105,7 @@ export function AdminShell() {
           })}
         </nav>
         <div className="adm-side-foot">
-          <label htmlFor="adm-viewas" className="adm-viewas-label">Demo: poglej kot …</label>
+          <label htmlFor="adm-viewas" className="adm-viewas-label">Poglej kot …</label>
           <select id="adm-viewas" className="small" value={person?.id ?? ''} onChange={(e) => e.target.value && viewAs(e.target.value)}>
             {active.map(({ a, p }) => {
               const r = a.roles.includes('superadmin') ? 'superadmin' : a.roles.find((x) => x !== 'employee');

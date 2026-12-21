@@ -8,6 +8,10 @@ import { slovenianHolidays } from '@/domain/holidays';
 import { iso } from '@/domain/dates';
 import { AVATAR_PRESETS } from '@/domain/accounts';
 import { moduleSeeds } from '@/modules';
+import { buildRealSeed, REAL_ADMIN_ID, REAL_EMPLOYEE_ID } from './seed-real';
+
+/** Real UC data in the app; the anonymised demo data only in tests and the SQL/RLS tooling (no Vite mode there). */
+export const USE_REAL_DATA = ['development', 'production', 'single', 'admin', 'employee', 'perspective'].includes(String(import.meta.env?.MODE));
 
 interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
 const seed = raw as unknown as { mesec: string; osebe: RawPerson[] };
@@ -18,12 +22,17 @@ export const DEC_VERSION_ID = 'ver_EZB_2026-12_1';
 
 export const SEED_MONTH = seed.mesec; // '2027-01'
 export const SEED_VERSION_ID = 'ver_EZB_2027-01_1';
-export const ADMIN_PERSON_ID = 'SPEC01';
+export const ADMIN_PERSON_ID = USE_REAL_DATA ? REAL_ADMIN_ID : 'SPEC01';
+export const EMPLOYEE_PERSON_ID = USE_REAL_DATA ? REAL_EMPLOYEE_ID : 'SPEC02';
 
 type State = { [K in TableName]: Tables[K][] };
 
 /** Base seed plus the rows each module adds (src/modules/<m>/index.tsx -> seed()). */
 export function buildSeed(): State {
+  return USE_REAL_DATA ? buildRealSeed() : buildDemoSeed();
+}
+
+export function buildDemoSeed(): State {
   const base = baseSeed();
   for (const extra of moduleSeeds()) {
     for (const k of Object.keys(extra) as TableName[]) {

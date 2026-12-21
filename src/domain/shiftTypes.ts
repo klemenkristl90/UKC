@@ -18,6 +18,9 @@ export const DEFAULT_SHIFT_TYPES: ShiftType[] = [
     weekendStart: '10:00', weekendEnd: '22:00', creditHours: 12, isNight: false, group: 'PA2D', color: ezp },
   { code: 'PAN', name: 'EzP nočna', unit: 'EZP', kind: 'shift', start: '15:30', end: '07:30',
     weekendStart: '19:30', weekendEnd: '07:30', creditHours: 12, isNight: true, group: 'PAN', color: night },
+  { code: 'PA1N', name: 'EzP nočna 1', unit: 'EZP', kind: 'shift', start: '19:00', end: '07:00', creditHours: 12, isNight: true, group: 'PAN', color: night, assumption: true },
+  { code: 'PON', name: 'Opazovalnica nočna', unit: 'POD', kind: 'shift', start: '19:00', end: '08:30', creditHours: 12, isNight: true, group: 'PON', color: '#dff4e7' },
+  { code: 'MOPD', name: 'EzP operacijska dnevna', unit: 'EZP', kind: 'shift', creditHours: 12, isNight: false, group: 'MOP', color: ezp, assumption: true },
   { code: 'POD', name: 'Opazovalnica', unit: 'POD', kind: 'shift', start: '10:00', end: '22:00',
     creditHours: 12, isNight: false, group: 'POD', color: '#dff4e7' },
   { code: 'MOP', name: 'EzP operacijska', unit: 'EZP', kind: 'shift', creditHours: 12, isNight: false, group: 'MOP', color: ezp },
@@ -33,7 +36,7 @@ export const DEFAULT_SHIFT_TYPES: ShiftType[] = [
   { code: 'SI', name: 'Strokovno izobraževanje', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SI', color: abs },
   { code: 'KU', name: 'Koriščenje ur', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'KU', color: abs },
   { code: 'BS', name: 'Bolniški stalež', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'BS', color: abs },
-  { code: 'SV', name: 'SV (odsotnost, pomen ni potrjen)', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SV', color: abs, assumption: true },
+  { code: 'SV', name: 'Slovenska vojska', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SV', color: abs },
   { code: 'PT', name: 'PT (posebna odsotnost)', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'PT', color: abs, assumption: true },
   { code: 'ŠD', name: 'Študijski dopust', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'ŠD', color: abs, assumption: true },
 ];

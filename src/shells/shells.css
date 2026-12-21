@@ -95,3 +95,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .adm-asbar{padding:8px 14px}
   .adm-main{padding:16px 14px 48px}
 }
+
+/* Perspective preview: person switcher above the app */
+.persp-bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:#0f2a43;color:#fff;font-size:.85rem}
+.persp-bar button{border-color:#ffffff55}

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build:admin": "tsc --noEmit && vite build --mode admin",
-    "build:employee": "tsc --noEmit && vite build --mode employee"
+    "build:employee": "tsc --noEmit && vite build --mode employee",
+    "build:perspective": "tsc --noEmit && vite build --mode perspective"
   },
   "dependencies": {
     "fflate": "^0.8.4",

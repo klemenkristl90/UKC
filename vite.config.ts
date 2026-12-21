@@ -5,7 +5,7 @@ import path from 'node:path';
 
 // `--mode single` builds one self-contained index.html with the full shell (for previews).
 // `--mode admin` / `--mode employee` build the two separate single-file apps into dist-admin / dist-employee.
-const OUT: Record<string, string> = { single: 'dist', admin: 'dist-admin', employee: 'dist-employee' };
+const OUT: Record<string, string> = { single: 'dist', admin: 'dist-admin', employee: 'dist-employee', perspective: 'dist-perspective' };
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode in OUT ? [viteSingleFile()] : [])],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
