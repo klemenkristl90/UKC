@@ -17,8 +17,8 @@ const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
 const BAR: [path: string, label: string][] = [['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave']];
 /** Everything, in the order of the "Več" sheet and the desktop menu. */
-const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'statistika', 'placa', 'profil'];
-const MORE = ['uradni-urnik', 'statistika', 'placa', 'profil'];
+const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'zahteve', 'ure', 'statistika', 'placa', 'profil'];
+const MORE = ['uradni-urnik', 'zahteve', 'ure', 'statistika', 'placa', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik', profil: 'Moj račun' };
 
 export function EmployeeShell() {

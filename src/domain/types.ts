@@ -114,6 +114,8 @@ export interface ShiftType {
   color: string;
   /** Unverified rule or meaning; shown in settings as "predpostavka". */
   assumption?: boolean;
+  /** How the informative pay calculation treats the hours: on-call duty (dežurstvo) or standby (pripravljenost). Missing = ordinary work. */
+  payKind?: 'duty' | 'standby';
 }
 
 export interface CoverageRule {
@@ -374,6 +376,71 @@ export interface Tables {
   openShifts: OpenShift;
   sickReports: SickReport;
   payslips: Payslip;
+  requests: StaffRequest;
+  timeAdjustments: TimeAdjustment;
+  payRates: PayRates;
+  monthConfirmations: MonthConfirmation;
+}
+
+export type RequestType = 'leave' | 'sick' | 'childcare' | 'education' | 'shift_wish' | 'unavailable' | 'swap' | 'hours' | 'other';
+export type RequestStatus = 'draft' | 'submitted' | 'in_review' | 'approved' | 'rejected' | 'cancelled';
+/** A request of an employee that the administrator approves or rejects (Zahteve). */
+export interface StaffRequest {
+  id: Id;
+  personId: Id;
+  type: RequestType;
+  from: ISODate;
+  to: ISODate;
+  description: string;
+  status: RequestStatus;
+  /** shift_wish: the wanted shift code. */
+  shiftCode?: string;
+  /** hours: correction of recorded hours (+/-) for the month of `from`. */
+  hours?: number;
+  /** Small attachment (e.g. a certificate) as a data URL, 1.5 MB at most. */
+  attachmentName?: string;
+  attachmentData?: string;
+  /** Administrator's answer, shown to the requester. */
+  adminComment?: string;
+  decidedBy?: Id;
+  decidedAt?: string;
+  /** What approval wrote into the schedule or records (shown on the request). */
+  applied?: string;
+  createdAt: string;
+  submittedAt?: string;
+  updatedAt: string;
+}
+/** Manual correction of recorded hours for one person and month (administrator, or an approved request). */
+export interface TimeAdjustment {
+  id: Id;
+  personId: Id;
+  month: YearMonth;
+  hours: number;
+  note: string;
+  enteredBy: Id;
+  createdAt: string;
+  requestId?: Id;
+}
+/** Adjustable rates of the informative pay calculation. One row, id 'default'. All values are assumptions until HR confirms them. */
+export interface PayRates {
+  id: Id;
+  /** Gross hourly rate per staff category, EUR. */
+  hourly: Record<PersonCategory, number>;
+  /** Allowances in percent of the hourly rate. */
+  overtimePct: number;
+  nightPct: number;
+  sundayPct: number;
+  holidayPct: number;
+  dutyPct: number;
+  /** Standby (pripravljenost) is paid per hour, EUR. */
+  standbyHourly: number;
+}
+/** The administrator confirmed the hours of a month; corrections are closed after that. */
+export interface MonthConfirmation {
+  id: Id;
+  month: YearMonth;
+  confirmedBy: Id;
+  confirmedAt: string;
 }
 export interface PayslipDetails {
   /** Hours paid (fond ur, plačane ure), leave (dopust), public holidays (praznik), sick leave (bolniška), night work hours. */

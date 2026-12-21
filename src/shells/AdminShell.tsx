@@ -22,27 +22,33 @@ const START = 'plosca';
 const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
-  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in bolniška'],
+  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in bolniška'], ['zahteve', 'Zahteve'], ['ure', 'Ure in obračun'],
   ['statistika', 'Statistika in pravičnost'], ['placa', 'Moja plača'], ['izvozi', 'Izvozi'], ['imenik', 'Organigram'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in bolniška'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in bolniška'], ['zahteve', 'Zahteve'], ['ure', 'Ure in obračun'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
 ];
+
+/** Schedule editor (vodja urnika): the editor plus their own personal pages. */
+const EDITOR_NAV: [path: string, label: string][] = [['urnik', 'Urnik (urejanje)'], ...PERSON_NAV];
 
 function useCounters(): Record<string, number> {
   const swaps = useTable('swaps');
   const sick = useTable('sickReports');
   const accounts = useTable('accounts');
+  const requests = useTable('requests');
   return {
+    zahteve: requests.filter((r) => r.status === 'submitted' || r.status === 'in_review').length,
     menjave: swaps.filter((s) => s.status === 'waiting_admin').length + sick.filter((a) => a.status === 'reported').length,
     uporabniki: accounts.filter((a) => a.status === 'pending_approval').length,
   };
 }
 
 export function AdminShell() {
-  const { person, isAdmin, signInAs } = useSession();
+  const { person, isAdmin, signInAs, hasRole } = useSession();
+  const isEditor = !isAdmin && hasRole('unit_editor');
   const route = useRoute();
   const persons = useTable('persons');
   const accounts = useTable('accounts');
@@ -53,12 +59,12 @@ export function AdminShell() {
 
   // Every route is registered (the admin may open the employee pages through "Gledaš kot ...").
   const asPerson = !isAdmin;
-  const nav = (asPerson ? PERSON_NAV : ADMIN_NAV)
+  const nav = (isEditor ? EDITOR_NAV : asPerson ? PERSON_NAV : ADMIN_NAV)
     .map(([path, label]) => ({ route: ROUTES.find((r) => r.path === path), label }))
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
   // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
-  const current = pickRoute(allowed, tabRoute(route), asPerson ? START_AS_PERSON : START);
+  const current = pickRoute(allowed, tabRoute(route), isEditor ? 'urnik' : asPerson ? START_AS_PERSON : START);
   const currentNav = nav.find((n) => n.route === current);
   const title = currentNav?.label ?? current.label;
   useDocumentTitle(`${title} · Urnik UC admin`);
