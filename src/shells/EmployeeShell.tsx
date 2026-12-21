@@ -8,13 +8,13 @@ import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
 import { useRoute } from '@/ui/router';
 import { Avatar } from '@/ui/Avatar';
-import { Icon, pickRoute, useDocumentTitle } from './shared';
+import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
 const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
 const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Mesec'], ['menjave', 'Menjave']];
-const MORE = ['bolniska', 'statistika', 'profil'];
+const MORE = ['statistika', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik' };
 
 export function EmployeeShell() {
@@ -25,7 +25,7 @@ export function EmployeeShell() {
   // Routes of this build: nothing marked admin-only, nothing meant for the admin app.
   const routes = ROUTES.filter((r) => !r.admin && (!r.audience || r.audience.includes('employee')));
   // The old alias of the official schedule opens the new tab.
-  const current = pickRoute(routes, route === 'urniki-enot' ? 'uradni-urnik' : route, START);
+  const current = pickRoute(routes, tabRoute(route), START);
   const byPath = (p: string) => routes.find((r) => r.path === p);
   const moreRoutes = MORE.map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
   const inMore = moreRoutes.some((r) => r.path === current.path);

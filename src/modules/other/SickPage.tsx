@@ -2,7 +2,6 @@
 // Employee: report days, see the status of own reports. Admin: open reports with ranked candidates, confirm or reject.
 // Leave and other absences are not requested here any more (they are entered in the schedule).
 import { useMemo, useState } from 'react';
-import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import type { OpenShift, SickReport } from '@/domain/types';
 import { formatDate } from '@/domain/dates';
@@ -17,36 +16,25 @@ import { CATEGORY_LABEL, dayLabel, Empty, Feedback, Field, signed, timeLabel, us
 
 const period = (r: Pick<SickReport, 'from' | 'to'>) => (r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)}–${formatDate(r.to)}`);
 
-/** Route "bolniska"; the old route "odsotnosti" opens the same page. */
-export function SickPage() {
-  const { person, isAdmin } = useSession();
-  if (!person) return <section><h2>Bolniška</h2><Empty>Za prijavo bolniške se prijavi.</Empty></section>;
-  // Keyed by person: switching the user resets forms and messages.
-  return <Page key={person.id} meId={person.id} isAdmin={isAdmin} />;
-}
-
-function Page({ meId, isAdmin }: { meId: string; isAdmin: boolean }) {
+/** Sick-leave part of the combined tab "Menjave in bolniška" (SwapsPage). Keyed by person by the caller. */
+export function SickPanel({ meId, isAdmin }: { meId: string; isAdmin: boolean }) {
   return (
-    <section className="ot">
-      <h2>Bolniška</h2>
-      <Offers meId={meId} />
-      <div className="two">
-        <div>
-          {isAdmin && <OpenReports meId={meId} />}
-          {isAdmin && <OpenShifts meId={meId} isAdmin skipId={null} />}
-          <MyReports meId={meId} />
-          {isAdmin && <AllReports />}
-        </div>
-        <div>
-          <ReportForm meId={meId} staffView={isAdmin} />
-        </div>
+    <div className="two">
+      <div>
+        {isAdmin && <OpenReports meId={meId} />}
+        {isAdmin && <OpenShifts meId={meId} isAdmin skipId={null} />}
+        <MyReports meId={meId} />
+        {isAdmin && <AllReports />}
       </div>
-    </section>
+      <div>
+        <ReportForm meId={meId} staffView={isAdmin} />
+      </div>
+    </div>
   );
 }
 
 /** Offers of urgent replacement addressed to me. */
-function Offers({ meId }: { meId: string }) {
+export function Offers({ meId }: { meId: string }) {
   const open = useTable('openShifts');
   const [result, setResult] = useState<Result | null>(null);
   const mine = open.filter((o) => o.status === 'open' && o.offeredTo.includes(meId));

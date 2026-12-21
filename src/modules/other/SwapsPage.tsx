@@ -1,6 +1,8 @@
 // Menjave: new request, "waiting for me", shift market, my requests, the whole schedule for swaps (grid);
 // admin list (every swap is confirmed by the admin) and the admin's change log.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRoute } from '@/ui/router';
+import { Offers, SickPanel } from './SickPage';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import type { Assignment, SwapRequest } from '@/domain/types';
@@ -42,21 +44,34 @@ export function Outcome({ e }: { e: SwapEvaluation }) {
   return <span className="note red">Ni mogoče: {e.reasons.join('; ')}.</span>;
 }
 
-type View = 'mine' | 'grid' | 'all' | 'log';
+type View = 'mine' | 'sick' | 'grid' | 'all' | 'log';
 
+/** One tab for swaps and sick leave (decision of 21. 12. 2026): both end with the admin changing the schedule. */
 export function SwapsPage() {
   const { person, isAdmin } = useSession();
-  const [view, setView] = useState<View>('mine');
-  if (!person) return <section><h2>Menjave</h2><Empty>Za menjave se prijavi.</Empty></section>;
-  const options: [View, string][] = [['mine', 'Moje menjave'], ['grid', 'Urnik za menjave'], ...(isAdmin ? [['all', 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : [])];
+  const route = useRoute();
+  const sickRoute = route === 'bolniska' || route === 'odsotnosti';
+  const [view, setView] = useState<View>(sickRoute ? 'sick' : 'mine');
+  const sickReports = useTable('sickReports');
+  const swaps = useTable('swaps');
+  useEffect(() => { if (sickRoute) setView('sick'); }, [sickRoute, route]);
+  if (!person) return <section><h2>Menjave in bolniška</h2><Empty>Za menjave in bolniško se prijavi.</Empty></section>;
+  const waitingSwaps = swaps.filter((x) => x.status === 'waiting_admin').length;
+  const openSick = sickReports.filter((r) => r.status === 'reported').length;
+  const options: [View, string][] = [
+    ['mine', 'Moje menjave'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'], ['grid', 'Urnik za menjave'],
+    ...(isAdmin ? [['all', waitingSwaps ? `Vse prošnje (${waitingSwaps})` : 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : []),
+  ];
   const current = options.some(([v]) => v === view) ? view : 'mine';
   return (
     <section className="ot" key={person.id}>
       <div className="row ot-head">
-        <h2>Menjave in prevzemi</h2>
-        {options.length > 1 && <Segments label="Pogled" value={current} onChange={setView} options={options} />}
+        <h2>Menjave in bolniška</h2>
+        <Segments label="Pogled" value={current} onChange={setView} options={options} />
       </div>
+      <Offers meId={person.id} />
       {current === 'mine' && <Mine key={person.id} meId={person.id} />}
+      {current === 'sick' && <SickPanel key={person.id} meId={person.id} isAdmin={isAdmin} />}
       {current === 'grid' && <SwapGrid key={person.id} meId={person.id} isAdmin={isAdmin} />}
       {current === 'all' && <AdminList meId={person.id} />}
       {current === 'log' && <ChangeLog />}

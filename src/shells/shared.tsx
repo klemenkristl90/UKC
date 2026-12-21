@@ -7,6 +7,9 @@ export function pickRoute(routes: AppRoute[], hash: string, start: string): AppR
   return routes.find((r) => r.path === hash) ?? routes.find((r) => r.path === start) ?? routes[0];
 }
 
+/** Routes that are views of another tab: the tab stays highlighted. */
+export const tabRoute = (hash: string) => (hash === 'urniki-enot' ? 'uradni-urnik' : hash === 'bolniska' || hash === 'odsotnosti' ? 'menjave' : hash);
+
 export function useDocumentTitle(title: string) {
   useEffect(() => { document.title = title; }, [title]);
 }

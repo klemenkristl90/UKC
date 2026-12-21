@@ -13,19 +13,19 @@ import { Bell } from '@/modules/other/Notifications';
 import { navigate, useRoute } from '@/ui/router';
 import type { AppRoute } from '@/ui/routes';
 import { Avatar } from '@/ui/Avatar';
-import { Icon, pickRoute, useDocumentTitle } from './shared';
+import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
 const START = 'plosca';
 const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
-  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave'], ['bolniska', 'Bolniška'],
+  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in bolniška'],
   ['statistika', 'Statistika in pravičnost'], ['izvozi', 'Izvozi'], ['imenik', 'Imenik'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave'], ['bolniska', 'Bolniška'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave in bolniška'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 
@@ -34,8 +34,7 @@ function useCounters(): Record<string, number> {
   const sick = useTable('sickReports');
   const accounts = useTable('accounts');
   return {
-    menjave: swaps.filter((s) => s.status === 'waiting_admin').length,
-    bolniska: sick.filter((a) => a.status === 'reported').length,
+    menjave: swaps.filter((s) => s.status === 'waiting_admin').length + sick.filter((a) => a.status === 'reported').length,
     uporabniki: accounts.filter((a) => a.status === 'pending_approval').length,
   };
 }
@@ -57,7 +56,7 @@ export function AdminShell() {
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
   // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
-  const current = pickRoute(allowed, route === 'urniki-enot' ? 'uradni-urnik' : route, asPerson ? START_AS_PERSON : START);
+  const current = pickRoute(allowed, tabRoute(route), asPerson ? START_AS_PERSON : START);
   const currentNav = nav.find((n) => n.route === current);
   const title = currentNav?.label ?? current.label;
   useDocumentTitle(`${title} · Urnik UC admin`);
