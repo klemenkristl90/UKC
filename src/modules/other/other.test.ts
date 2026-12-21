@@ -58,3 +58,27 @@ describe('demo seed of the module matches the January 2027 schedule', () => {
     expect(i.belowMin.map((b) => b.group)).toEqual(['PA1D', 'BN']);
   });
 });
+
+describe('changes of the published schedule reach newer drafts', () => {
+  it('a swap approved after a draft was copied is also in the draft', async () => {
+    const { db } = await import('@/data/db');
+    const { respondSwap, writePublishedChange } = await import('./actions');
+    db.reset();
+    const pub = db.list('versions').find((x) => x.month === '2027-01' && x.unit === 'EZB' && x.status === 'published')!;
+    const draft: ScheduleVersion = { ...pub, id: 'ver_draft_test', number: pub.number + 1, status: 'draft', publishedAt: undefined };
+    db.upsert('versions', draft);
+    db.upsert('assignments', ...db.list('assignments').filter((a) => a.versionId === pub.id).map((a) => ({ ...a, id: `${a.id}_d`, versionId: draft.id })));
+    expect(respondSwap('SPEC01', 'swp_demo_1', true).ok).toBe(true);
+    const inDraft = (date: string) => db.list('assignments').filter((a) => a.versionId === draft.id && a.date === date && a.code === 'BD1').map((a) => a.personId).sort();
+    expect(inDraft('2027-01-22')).toContain('SPEC01');
+    expect(inDraft('2027-01-22')).not.toContain('SPEC03');
+    expect(inDraft('2027-01-10')).toContain('SPEC03');
+    expect(inDraft('2027-01-10')).not.toContain('SPEC01');
+    // A cell the editor already changed in the draft is left alone.
+    const edited = db.list('assignments').find((a) => a.versionId === draft.id && a.date === '2027-01-15')!;
+    db.upsert('assignments', { ...edited, code: 'ADM' });
+    writePublishedChange([], [{ id: 'x1', versionId: pub.id, personId: edited.personId, date: '2027-01-15', code: 'BD4', source: 'swap' }]);
+    expect(db.list('assignments').filter((a) => a.versionId === draft.id && a.personId === edited.personId && a.date === '2027-01-15').map((a) => a.code)).toEqual(['ADM']);
+    db.reset();
+  });
+});

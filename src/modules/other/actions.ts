@@ -56,6 +56,37 @@ export function describeSwap(s: SwapRequest): string {
 
 const ACTIVE: SwapRequest['status'][] = ['waiting_counterpart', 'waiting_admin'];
 
+/**
+ * Write a change of the published schedule. The same change goes into newer drafts of that month and unit
+ * (sub-versions the editor started from the published one), otherwise publishing the draft would silently undo
+ * an approved swap, absence or replacement. A draft cell the editor already changed is left as it is.
+ */
+export function writePublishedChange(removed: Assignment[], added: Assignment[]) {
+  const versions = db.list('versions');
+  const all = db.list('assignments');
+  const draftsAfter = (versionId: string) => {
+    const v = versions.find((x) => x.id === versionId);
+    return v ? versions.filter((d) => d.month === v.month && d.unit === v.unit && d.status !== 'published' && d.number > v.number) : [];
+  };
+  const same = (a: Assignment, b: Assignment) => a.personId === b.personId && a.date === b.date && a.code === b.code && (a.post ?? '') === (b.post ?? '');
+  const drop = new Set(removed.map((a) => a.id));
+  for (const r of removed) {
+    for (const d of draftsAfter(r.versionId)) {
+      const m = all.find((x) => x.versionId === d.id && same(x, r));
+      if (m) drop.add(m.id);
+    }
+  }
+  const put: Assignment[] = [...added];
+  for (const a of added) {
+    for (const d of draftsAfter(a.versionId)) {
+      const taken = all.some((x) => x.versionId === d.id && !drop.has(x.id) && x.date === a.date && (a.post ? x.post === a.post : x.personId === a.personId));
+      if (!taken) put.push({ ...a, id: `${a.id}@${d.id}`, versionId: d.id });
+    }
+  }
+  const putIds = new Set(put.map((a) => a.id));
+  db.replace('assignments', [...all.filter((x) => !drop.has(x.id) && !putIds.has(x.id)), ...put]);
+}
+
 // ---------- swaps ----------
 
 export function createSwap(actorId: string, op: SwapOp, note: string): Result {
@@ -100,10 +131,10 @@ function settle(swap: SwapRequest, actorId: string): Result {
 }
 
 function applySwap(swap: SwapRequest, decidedBy: string, decisionNote?: string): Result {
-  const sim = simulateSwap(context().assignments, swap);
+  const published = context().assignments;
+  const sim = simulateSwap(published, swap);
   if (!sim.ok) return err(sim.error ?? 'Menjave ni mogoče izvesti.');
-  db.remove('assignments', ...sim.removedIds);
-  db.upsert('assignments', ...sim.added);
+  writePublishedChange(published.filter((a) => sim.removedIds.includes(a.id)), sim.added);
   const done: SwapRequest = { ...swap, status: 'approved', decidedBy, decidedAt: nowIso(), decisionNote: decisionNote || undefined };
   db.upsert('swaps', done);
   const lines = sim.added.map((a) => `${formatDate(a.date)} ${a.code}: ${personName(a.personId)} (namesto: ${personName(a.personId === swap.requesterId ? swap.counterpartId : swap.requesterId)})`);
@@ -195,8 +226,7 @@ function openShiftsFor(dropped: Assignment[], reason: OpenShift['reason'], absen
 
 function writeAbsence(absence: Absence): OpenShift[] {
   const impact = impactOf(absence);
-  db.remove('assignments', ...impact.dropped.map((a) => a.id));
-  db.upsert('assignments', ...impact.added);
+  writePublishedChange(impact.dropped, impact.added);
   const open = openShiftsFor(impact.dropped, absence.type === 'BS' ? 'sick' : 'absence', absence.id);
   if (open.length) db.upsert('openShifts', ...open);
   return open;
@@ -260,7 +290,7 @@ export function acceptOffer(actorId: string, openId: string): Result {
   if (!o || o.status !== 'open') return err('Izmeno je že prevzel nekdo drug.');
   const me = candidatesFor(o).find((c) => c.personId === actorId);
   if (!me?.eligible) return err(`Izmene ne moreš prevzeti: ${me?.blockers.join('; ') ?? 'nisi med kandidati'}.`);
-  db.upsert('assignments', { id: newId('as'), versionId: o.versionId, personId: actorId, date: o.date, code: o.code, post: o.post, source: 'swap' });
+  writePublishedChange([], [{ id: newId('as'), versionId: o.versionId, personId: actorId, date: o.date, code: o.code, post: o.post, source: 'swap' }]);
   db.upsert('openShifts', { ...o, status: 'filled', filledBy: actorId, filledAt: nowIso() });
   const why = o.reason === 'sick' ? 'BS' : 'odsotnost';
   log(actorId, SCHEDULE_CHANGE, `Zamenjava: ${formatDate(o.date)} ${o.code}: ${personName(actorId)} (namesto: ${personName(o.fromPersonId)}, ${why})`);
@@ -283,7 +313,7 @@ export function assignOpenShift(actorId: string, openId: string, personId: strin
   if (!o || o.status !== 'open') return err('Izmena ni več odprta.');
   const c = candidatesFor(o).find((x) => x.personId === personId);
   if (!c?.eligible) return err(`Oseba izmene ne more prevzeti: ${c?.blockers.join('; ') ?? 'ni med kandidati'}.`);
-  db.upsert('assignments', { id: newId('as'), versionId: o.versionId, personId, date: o.date, code: o.code, post: o.post, source: 'swap' });
+  writePublishedChange([], [{ id: newId('as'), versionId: o.versionId, personId, date: o.date, code: o.code, post: o.post, source: 'swap' }]);
   db.upsert('openShifts', { ...o, status: 'filled', filledBy: personId, filledAt: nowIso() });
   log(actorId, SCHEDULE_CHANGE, `Zamenjava: ${formatDate(o.date)} ${o.code}: ${personName(personId)} (namesto: ${personName(o.fromPersonId)}; vpisal(a) ${personName(actorId)})`);
   notify([personId, o.fromPersonId, ...changeAudience()], 'schedule_change', `Zamenjava: ${shift(o.date, o.code)} prevzame ${personName(personId)}.`, 'odsotnosti', actorId);
