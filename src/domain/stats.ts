@@ -52,6 +52,7 @@ export function personPeriodStats(
     for (const [k, n] of Object.entries(r.absences)) add(total.absences, k, n);
   }
   total.obligation = round1(total.obligation);
+  total.hours = round1(total.hours);
   total.balance = round1(total.hours - total.obligation);
   return { months: rows, total };
 }

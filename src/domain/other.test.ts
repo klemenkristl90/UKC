@@ -192,3 +192,12 @@ describe('people who are not on rosters', () => {
     expect(rows.map((r) => r.personId)).toEqual(['A']);
   });
 });
+
+describe('period totals', () => {
+  it('rounds summed hours (fractional credit hours do not leave float noise)', () => {
+    const types = T.map((t) => (t.code === 'BD-8' ? { ...t, creditHours: 8.1 } : t));
+    const rows = [1, 2, 3].map((n) => ({ date: `2027-0${n}-05`, code: 'BD-8' }));
+    const { total } = personPeriodStats({ employmentPct: 100 }, ['2027-01', '2027-02', '2027-03'], rows, types, H);
+    expect(total.hours).toBe(24.3);
+  });
+});
