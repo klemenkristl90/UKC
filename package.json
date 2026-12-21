@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "build:admin": "tsc --noEmit && vite build --mode admin",
     "build:employee": "tsc --noEmit && vite build --mode employee",
-    "build:perspective": "tsc --noEmit && vite build --mode perspective"
+    "build:perspective": "tsc --noEmit && vite build --mode perspective",
+    "build:perspective-demo": "tsc --noEmit && vite build --mode perspective-demo"
   },
   "dependencies": {
     "fflate": "^0.8.4",

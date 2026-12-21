@@ -3,5 +3,5 @@
 export type AppMode = 'admin' | 'employee' | 'perspective' | 'full';
 
 export function appMode(mode: string = import.meta.env.MODE): AppMode {
-  return mode === 'admin' || mode === 'employee' || mode === 'perspective' ? mode : 'full';
+  return mode === 'admin' || mode === 'employee' ? mode : mode === 'perspective' || mode === 'perspective-demo' ? 'perspective' : 'full';
 }

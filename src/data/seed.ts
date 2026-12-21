@@ -8,10 +8,16 @@ import { slovenianHolidays } from '@/domain/holidays';
 import { iso } from '@/domain/dates';
 import { AVATAR_PRESETS } from '@/domain/accounts';
 import { moduleSeeds } from '@/modules';
-import { buildRealSeed, REAL_ADMIN_ID, REAL_EMPLOYEE_ID } from './seed-real';
+import { buildRealSeed } from './seed-real';
+
+// Same ids as in seed-real.ts (kept here so the data file can be dropped from builds that must not contain it).
+const REAL_ADMIN_ID = 'dragana_stojnic';
+const REAL_EMPLOYEE_ID = 'golc_jasmina';
 
 /** Real UC data in the app; the anonymised demo data only in tests and the SQL/RLS tooling (no Vite mode there). */
-export const USE_REAL_DATA = ['development', 'production', 'single', 'admin', 'employee', 'perspective'].includes(String(import.meta.env?.MODE));
+// Written as plain comparisons so the bundler can drop the real data from the anonymised export (mode perspective-demo).
+const MODE = import.meta.env?.MODE;
+export const USE_REAL_DATA = MODE === 'development' || MODE === 'production' || MODE === 'single' || MODE === 'admin' || MODE === 'employee' || MODE === 'perspective';
 
 interface RawPerson { id: string; ime: string; vloga: string; zaposlitev_pct: number; izmene: Record<string, string> }
 const seed = raw as unknown as { mesec: string; osebe: RawPerson[] };
