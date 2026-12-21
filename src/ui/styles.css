@@ -869,3 +869,8 @@ a.btn.pri:hover{background:var(--brand-hover)}
 .sch-cal-day .sch-chip{font-size:11px;padding:0 5px;border-radius:999px}
 .sch-my-foot{display:grid;gap:10px;margin-top:16px}
 @media(min-width:720px){.sch-my-foot{grid-template-columns:1fr 1fr}}
+/* Schedule grid in the approved look: rounded frame, black group band */
+.grid-wrap{border:1.5px solid var(--ink);border-radius:var(--r-lg);overflow:auto}
+table.grid tr.group td{background:var(--brand-deep)!important;color:#fff!important;font-weight:700;border-color:var(--brand-deep)}
+table.grid tr.group td span{color:#fff}
+.wi-day,button.wi-day{border-radius:12px}
