@@ -6,6 +6,7 @@ import { useTable } from '@/data/db';
 import { formatDate, formatMonth, iso, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
 import { buildICalEvents, generateICal, type ICalEntry } from '@/domain/ical';
 import type { Person, ScheduleVersion, UnitId, YearMonth } from '@/domain/types';
+import { isRostered } from '@/domain/persons';
 import { DocPreview } from './DocPreview';
 import { copyText, isEmbedded, prepareHostDownloads, saveFile, type ActionResult } from './lib/download';
 import type { PageSize } from './lib/draw';
@@ -375,7 +376,7 @@ export function ExportsPage() {
   const version = choices.find((v) => v.id === versionPick) ?? choices.find((v) => v.status === 'published') ?? choices[0];
   const data = useMemo(() => (version ? buildScheduleExport(version, tables) : null), [version, tables]);
 
-  const people = useMemo(() => [...persons].sort((a, b) => a.displayName.localeCompare(b.displayName, 'sl')), [persons]);
+  const people = useMemo(() => persons.filter((p) => isRostered(p) || p.id === person?.id).sort((a, b) => a.displayName.localeCompare(b.displayName, 'sl')), [persons, person?.id]);
   const subject = (isAdmin ? people.find((p) => p.id === personPick) : null) ?? person;
   // Personal exports use the latest published version of every unit; admin may look at the newest drafts instead.
   const personalVersions = useMemo(() => {
