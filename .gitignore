@@ -2,3 +2,9 @@ node_modules
 dist
 *.local
 dist-*
+
+.data/
+test-results/
+playwright-report/
+dist-server/
+.netlify/

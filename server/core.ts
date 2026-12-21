@@ -1,0 +1,319 @@
+// The whole API as one function: Request in, Response out. Runs unchanged in the local Node server,
+// in tests and as a Netlify Function. Passwords are scrypt hashes, sessions are random tokens in an
+// HttpOnly cookie (only their SHA-256 is stored), every read and write goes through server/policy.ts.
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { Forbidden, guard, readable, type Me, type Tables } from './policy';
+import { update, type Store } from './store';
+
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+type Row = Record<string, any>;
+interface User { accountId: string; email: string; pass: string | null; createdAt: string }
+interface Session { accountId: string; exp: number }
+export interface SeedData { tables: Tables; users: { accountId: string; email: string; password: string }[] }
+export interface Env { seed?: () => SeedData; secure?: boolean; now?: () => number }
+
+const COOKIE = 'uc_session';
+const DAY = 86400_000;
+const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations'];
+const CATEGORIES = ['specialist', 'specializant', 'rotating_specializant', 'sekundarij', 'pripravnik', 'guest'];
+const UNITS = ['EZB', 'EZP', 'MK', 'POD', 'PRIP'];
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+const fail = (status: number, error: string, extra: Row = {}) => json(status, { error, ...extra });
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const newId = (p: string) => `${p}_${Date.now().toString(36)}${randomBytes(4).toString('hex')}`;
+const normEmail = (s: unknown) => String(s ?? '').trim().toLowerCase();
+const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) && s.length <= 200;
+
+export async function hashPassword(pw: string): Promise<string> {
+  const salt = randomBytes(16);
+  return `scrypt$${salt.toString('hex')}$${(await scrypt(pw, salt, 64)).toString('hex')}`;
+}
+async function checkPassword(pw: string, stored: string | null): Promise<boolean> {
+  const [, saltHex, hashHex] = (stored ?? 'scrypt$00$00').split('$');
+  const got = await scrypt(pw, Buffer.from(saltHex, 'hex'), 64);
+  const want = Buffer.from(hashHex, 'hex');
+  return !!stored && want.length === got.length && timingSafeEqual(got, want);
+}
+export function passwordProblem(pw: unknown): string | null {
+  if (typeof pw !== 'string' || pw.length < 8) return 'Geslo naj ima vsaj 8 znakov.';
+  if (pw.length > 200) return 'Geslo je predolgo.';
+  if (!/[A-Za-zČŠŽčšž]/.test(pw) || !/\d/.test(pw)) return 'Geslo naj vsebuje vsaj eno črko in eno številko.';
+  return null;
+}
+
+const tkey = (name: string) => `tbl:${name}`;
+async function loadTables(store: Store, names = TABLE_NAMES): Promise<Tables> {
+  const got = await Promise.all(names.map((n) => store.get<Row[]>(tkey(n))));
+  return Object.fromEntries(names.map((n, i) => [n, got[i]?.value ?? []]));
+}
+const bumpRev = (store: Store) => store.set('rev', `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`);
+
+async function ensureSeed(store: Store, env: Env) {
+  if (await store.get('meta')) return;
+  if (!(await store.set('meta', { seededAt: new Date().toISOString() }, null))) return;
+  const seed = env.seed?.();
+  if (!seed) return;
+  for (const [name, rows] of Object.entries(seed.tables)) await store.set(tkey(name), rows);
+  const users: User[] = [];
+  for (const u of seed.users) users.push({ accountId: u.accountId, email: normEmail(u.email), pass: await hashPassword(u.password), createdAt: new Date().toISOString() });
+  await store.set('users', users);
+  await bumpRev(store);
+}
+
+function cookieOf(req: Request): string | null {
+  const m = (req.headers.get('cookie') ?? '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
+  return m ? m[1] : null;
+}
+function setCookie(token: string, maxAge: number | null, env: Env): string {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${env.secure ? '; Secure' : ''}${maxAge === null ? '' : `; Max-Age=${maxAge}`}`;
+}
+
+async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: Me; account: Row; person: Row } | null> {
+  const token = cookieOf(req);
+  if (!token) return null;
+  const s = await store.get<Session>(`sess:${sha(token)}`);
+  if (!s || s.value.exp < (env.now?.() ?? Date.now())) return null;
+  const t = await loadTables(store, ['accounts', 'persons']);
+  const account = t.accounts.find((a) => a.id === s.value.accountId);
+  if (!account || account.status !== 'active') return null;
+  const person = t.persons.find((p) => p.id === account.personId);
+  if (!person) return null;
+  return { me: { personId: person.id, accountId: account.id, roles: account.roles ?? [], editorOf: account.editorOf ?? [] }, account, person };
+}
+
+async function body(req: Request): Promise<Row> {
+  if (!(req.headers.get('content-type') ?? '').includes('application/json')) throw new Forbidden('Pričakovan je JSON.');
+  const text = await req.text();
+  if (text.length > 6_000_000) throw new Forbidden('Zahteva je prevelika.');
+  const v = JSON.parse(text || '{}');
+  if (!v || typeof v !== 'object') throw new Forbidden('Neveljavna zahteva.');
+  return v as Row;
+}
+
+/** Too many wrong passwords for one e-mail: a short lock. */
+async function throttled(store: Store, email: string, now: number): Promise<boolean> {
+  const f = await store.get<{ n: number; until: number }>(`fail:${sha(email)}`);
+  return !!f && f.value.n >= 8 && f.value.until > now;
+}
+async function noteFailure(store: Store, email: string, now: number) {
+  await update(store, `fail:${sha(email)}`, { n: 0, until: 0 }, (c) => (c.until < now ? { n: 1, until: now + 10 * 60_000 } : { n: c.n + 1, until: c.until }));
+}
+
+async function register(req: Request, store: Store): Promise<Response> {
+  const b = await body(req);
+  const errors: Record<string, string> = {};
+  const firstName = String(b.firstName ?? '').trim(), lastName = String(b.lastName ?? '').trim();
+  const email = normEmail(b.email), phone = String(b.phone ?? '').trim();
+  const units = Array.isArray(b.units) ? b.units.filter((u: unknown) => UNITS.includes(u as string)) : [];
+  if (firstName.length < 2 || firstName.length > 60) errors.firstName = 'Vpiši ime.';
+  if (lastName.length < 2 || lastName.length > 60) errors.lastName = 'Vpiši priimek.';
+  if (!validEmail(email)) errors.email = 'Vpiši veljaven e-naslov.';
+  const pw = passwordProblem(b.password);
+  if (pw) errors.password = pw;
+  if (b.password !== b.passwordConfirm) errors.passwordConfirm = 'Gesli se ne ujemata.';
+  if (!/^\+?[\d\s/()-]{6,20}$/.test(phone)) errors.phone = 'Vpiši telefonsko številko, npr. 040 123 456.';
+  if (!CATEGORIES.includes(b.category)) errors.category = 'Izberi delovno mesto.';
+  if (!units.length) errors.units = 'Izberi vsaj en oddelek.';
+  if (b.terms !== true) errors.terms = 'Za registracijo se moraš strinjati s pogoji uporabe.';
+  const users = (await store.get<User[]>('users'))?.value ?? [];
+  if (!errors.email && users.some((u) => u.email === email)) errors.email = 'Račun s tem e-naslovom že obstaja.';
+  if (Object.keys(errors).length) return fail(400, 'Popravi označena polja.', { errors });
+
+  const now = new Date().toISOString();
+  const person = {
+    id: newId('p'), firstName, lastName, displayName: `${firstName} ${lastName}`, email, phone, category: b.category,
+    employmentPct: 100, units, independent: b.category === 'specialist', active: false,
+  };
+  const account = { id: newId('acc'), personId: person.id, email, status: 'pending_approval', roles: [b.category === 'rotating_specializant' ? 'rotating' : 'employee'], editorOf: [], createdAt: now, termsAcceptedAt: now };
+  const pass = await hashPassword(b.password);
+  await update<User[]>(store, 'users', [], (list) => {
+    if (list.some((u) => u.email === email)) throw new Forbidden('Račun s tem e-naslovom že obstaja.');
+    return [...list, { accountId: account.id, email, pass, createdAt: now }];
+  });
+  await update<Row[]>(store, tkey('persons'), [], (l) => [...l, person]);
+  const accounts = await update<Row[]>(store, tkey('accounts'), [], (l) => [...l, account]);
+  const admins = accounts.filter((a) => a.status === 'active' && (a.roles ?? []).includes('superadmin')).map((a) => a.personId);
+  await update<Row[]>(store, tkey('notifications'), [], (l) => [...l, ...admins.map((personId) => ({ id: newId('ntf'), personId, kind: 'user_registered', read: false, createdAt: now, link: 'uporabniki', text: `Nova registracija čaka na odobritev: ${person.displayName}.` }))]);
+  await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: now, actorId: person.id, action: 'user.registered', detail: `${person.displayName} čaka na odobritev` }]);
+  await bumpRev(store);
+  return json(201, { ok: true, status: 'pending_approval' });
+}
+
+async function login(req: Request, store: Store, env: Env): Promise<Response> {
+  const b = await body(req);
+  const email = normEmail(b.email);
+  const now = env.now?.() ?? Date.now();
+  if (await throttled(store, email, now)) return fail(429, 'Preveč napačnih poskusov. Poskusi znova čez 10 minut.');
+  const users = (await store.get<User[]>('users'))?.value ?? [];
+  const user = users.find((u) => u.email === email);
+  // Always hash, so the answer takes the same time whether the account exists or not.
+  const ok = await checkPassword(String(b.password ?? ''), user?.pass ?? null);
+  if (!user || !ok) { await noteFailure(store, email, now); return fail(401, 'E-pošta ali geslo ni pravilno.'); }
+  const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === user.accountId);
+  if (!account) return fail(401, 'E-pošta ali geslo ni pravilno.');
+  if (account.status === 'pending_approval') return fail(403, 'Račun čaka na odobritev administratorja. Do takrat podatki urnika niso vidni.', { status: 'pending_approval' });
+  if (account.status !== 'active') return fail(403, account.rejected ? 'Registracija je bila zavrnjena. Obrni se na administratorja urnika.' : 'Račun ni aktiven. Obrni se na administratorja urnika.', { status: 'disabled' });
+  const token = randomBytes(32).toString('base64url');
+  const remember = b.remember !== false;
+  await store.set(`sess:${sha(token)}`, { accountId: account.id, exp: now + (remember ? 30 * DAY : DAY / 2) } satisfies Session);
+  await store.delete(`fail:${sha(email)}`);
+  return json(200, { ok: true }, { 'set-cookie': setCookie(token, remember ? 30 * 86400 : null, env) });
+}
+
+async function logout(req: Request, store: Store, env: Env): Promise<Response> {
+  const token = cookieOf(req);
+  if (token) await store.delete(`sess:${sha(token)}`);
+  return json(200, { ok: true }, { 'set-cookie': setCookie('', 0, env) });
+}
+
+/** Forgotten password without an e-mail service: the request lands with the administrators, who hand over a one-time link. */
+async function forgot(req: Request, store: Store): Promise<Response> {
+  const email = normEmail((await body(req)).email);
+  const users = (await store.get<User[]>('users'))?.value ?? [];
+  const user = users.find((u) => u.email === email);
+  if (user) {
+    const t = await loadTables(store, ['accounts', 'persons']);
+    const account = t.accounts.find((a) => a.id === user.accountId);
+    const person = t.persons.find((p) => p.id === account?.personId);
+    const admins = t.accounts.filter((a) => a.status === 'active' && (a.roles ?? []).includes('superadmin')).map((a) => a.personId);
+    const now = new Date().toISOString();
+    await update<Row[]>(store, tkey('notifications'), [], (l) => [...l, ...admins.map((personId) => ({ id: newId('ntf'), personId, kind: 'password_reset_requested', read: false, createdAt: now, link: 'uporabniki', text: `${person?.displayName ?? email} prosi za novo geslo. Na strani Uporabniki ustvari povezavo za geslo in mu jo pošlji.` }))]);
+    await bumpRev(store);
+  }
+  // Same answer whether the account exists or not.
+  return json(200, { ok: true });
+}
+
+async function resetLink(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
+  if (!me.roles.includes('superadmin')) return fail(403, 'Povezavo za geslo ustvari administrator.');
+  const { accountId } = await body(req);
+  const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === accountId);
+  if (!account) return fail(404, 'Računa ni.');
+  const token = randomBytes(32).toString('base64url');
+  await store.set(`reset:${sha(token)}`, { accountId, exp: (env.now?.() ?? Date.now()) + DAY });
+  await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: new Date().toISOString(), actorId: me.personId, action: 'user.reset_link', detail: `Povezava za geslo: ${account.email}` }]);
+  return json(200, { token, validHours: 24 });
+}
+
+async function reset(req: Request, store: Store, env: Env): Promise<Response> {
+  const b = await body(req);
+  const key = `reset:${sha(String(b.token ?? ''))}`;
+  const r = await store.get<{ accountId: string; exp: number }>(key);
+  if (!r || r.value.exp < (env.now?.() ?? Date.now())) return fail(400, 'Povezava ni veljavna ali je potekla. Prosi administratorja za novo.');
+  const pw = passwordProblem(b.password);
+  if (pw) return fail(400, pw, { errors: { password: pw } });
+  if (b.password !== b.passwordConfirm) return fail(400, 'Gesli se ne ujemata.', { errors: { passwordConfirm: 'Gesli se ne ujemata.' } });
+  const accounts = (await store.get<Row[]>(tkey('accounts')))?.value ?? [];
+  const account = accounts.find((a) => a.id === r.value.accountId);
+  if (!account) return fail(400, 'Računa ni več.');
+  const pass = await hashPassword(b.password);
+  await update<User[]>(store, 'users', [], (list) => {
+    const rest = list.filter((u) => u.accountId !== account.id);
+    return [...rest, { accountId: account.id, email: normEmail(account.email), pass, createdAt: new Date().toISOString() }];
+  });
+  // An invited person becomes active by setting the password.
+  if (account.status === 'invited') {
+    await update<Row[]>(store, tkey('accounts'), [], (l) => l.map((a) => (a.id === account.id ? { ...a, status: 'active' } : a)));
+    await update<Row[]>(store, tkey('persons'), [], (l) => l.map((p) => (p.id === account.personId ? { ...p, active: true } : p)));
+    await bumpRev(store);
+  }
+  await store.delete(key);
+  return json(200, { ok: true });
+}
+
+async function changePassword(req: Request, store: Store, me: Me): Promise<Response> {
+  const b = await body(req);
+  const users = (await store.get<User[]>('users'))?.value ?? [];
+  const user = users.find((u) => u.accountId === me.accountId);
+  if (!user || !(await checkPassword(String(b.current ?? ''), user.pass))) return fail(400, 'Trenutno geslo ni pravilno.', { errors: { current: 'Trenutno geslo ni pravilno.' } });
+  const pw = passwordProblem(b.password);
+  if (pw) return fail(400, pw, { errors: { password: pw } });
+  const pass = await hashPassword(b.password);
+  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass } : u)));
+  return json(200, { ok: true });
+}
+
+interface Op { table: string; upsert?: Row[]; remove?: string[] }
+
+async function mutate(req: Request, store: Store, me: Me): Promise<Response> {
+  const { ops } = (await body(req)) as { ops: Op[] };
+  if (!Array.isArray(ops) || ops.length > 200) return fail(400, 'Neveljavna zahteva.');
+  for (const op of ops) if (!TABLE_NAMES.includes(op.table)) return fail(400, `Neznana tabela ${op.table}.`);
+  // Check every row against the state before the batch, then write table by table.
+  const before = await loadTables(store);
+  const plan = new Map<string, { put: Map<string, Row>; del: Set<string> }>();
+  try {
+    for (const op of ops) {
+      const p = plan.get(op.table) ?? { put: new Map(), del: new Set() };
+      plan.set(op.table, p);
+      const byId = new Map(before[op.table].map((r) => [r.id as string, r]));
+      for (const row of op.upsert ?? []) {
+        if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 200) return fail(400, 'Vrstica brez veljavnega id.');
+        const kept = guard(op.table, p.put.get(row.id) ?? byId.get(row.id), row, me, before);
+        if (kept) { p.put.set(row.id, kept); p.del.delete(row.id); }
+      }
+      for (const id of op.remove ?? []) {
+        const prev = p.put.get(id) ?? byId.get(id);
+        if (!prev) continue;
+        guard(op.table, prev, undefined, me, before);
+        p.put.delete(id); p.del.add(id);
+      }
+    }
+    // Account e-mail changes by the administrator follow into the sign-in list.
+    const acc = plan.get('accounts');
+    if (acc) {
+      const users = (await store.get<User[]>('users'))?.value ?? [];
+      for (const a of acc.put.values()) {
+        const mail = normEmail(a.email);
+        if (users.some((u) => u.email === mail && u.accountId !== a.id)) return fail(409, `E-naslov ${mail} že uporablja drug račun.`);
+      }
+      await update<User[]>(store, 'users', [], (l) => l.filter((u) => !acc.del.has(u.accountId)).map((u) => (acc.put.has(u.accountId) ? { ...u, email: normEmail(acc.put.get(u.accountId)!.email) } : u)));
+    }
+    for (const [table, p] of plan) {
+      if (!p.put.size && !p.del.size) continue;
+      await update<Row[]>(store, tkey(table), [], (rows) => [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()]);
+    }
+  } catch (e) {
+    if (e instanceof Forbidden) return fail(403, e.message);
+    throw e;
+  }
+  await bumpRev(store);
+  return json(200, { ok: true, rev: (await store.get<string>('rev'))?.value ?? '' });
+}
+
+export async function handle(req: Request, store: Store, env: Env = {}): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api/, '').replace(/\/$/, '') || '/';
+  try {
+    await ensureSeed(store, env);
+    if (req.method === 'GET' && path === '/health') return json(200, { ok: true });
+    if (req.method === 'POST') {
+      // Cross-site forms cannot set this header: a simple CSRF guard on top of SameSite cookies.
+      if (req.headers.get('x-uc') !== '1') return fail(403, 'Manjka glava zahteve.');
+      if (path === '/register') return await register(req, store);
+      if (path === '/login') return await login(req, store, env);
+      if (path === '/logout') return await logout(req, store, env);
+      if (path === '/forgot') return await forgot(req, store);
+      if (path === '/reset') return await reset(req, store, env);
+    }
+    const cur = await currentUser(req, store, env);
+    if (!cur) return fail(401, 'Prijava je potrebna.');
+    if (req.method === 'GET' && path === '/state') {
+      const rev = (await store.get<string>('rev'))?.value ?? '';
+      if (url.searchParams.get('rev') === rev) return json(200, { unchanged: true, rev });
+      return json(200, { rev, me: { personId: cur.me.personId, accountId: cur.me.accountId }, tables: readable(await loadTables(store), cur.me) });
+    }
+    if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me);
+    if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
+    if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
+    return fail(404, 'Ni take poti.');
+  } catch (e) {
+    if (e instanceof Forbidden) return fail(400, e.message);
+    if (e instanceof SyntaxError) return fail(400, 'Neveljaven JSON.');
+    console.error(e);
+    return fail(500, 'Napaka na strežniku. Poskusi znova.');
+  }
+}

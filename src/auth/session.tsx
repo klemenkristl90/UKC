@@ -46,17 +46,19 @@ function initialPersonId(login: boolean): string | null {
  * `fixedPersonId` is for the two separate builds: the session starts as that person, is never read from or written
  * to storage, and `lock` additionally turns signInAs/signOut into no-ops (the employee build cannot become anyone else).
  */
-export function SessionProvider({ children, fixedPersonId, lock = false, login = false }: { children: ReactNode; fixedPersonId?: string; lock?: boolean; login?: boolean }) {
+export function SessionProvider({ children, fixedPersonId, lock = false, login = false, remote }: { children: ReactNode; fixedPersonId?: string; lock?: boolean; login?: boolean; /** Server build: the signed-in person comes from the server session. */ remote?: { personId: string | null; signOut: () => void } }) {
   const accounts = useTable('accounts');
   const persons = useTable('persons');
   // Demo default: signed in as the admin, so the preview works without signing in.
-  const [personId, setPersonId] = useState<string | null>(() => fixedPersonId ?? initialPersonId(login));
+  const [localId, setPersonId] = useState<string | null>(() => fixedPersonId ?? initialPersonId(login));
+  const personId = remote ? remote.personId : localId;
   const value = useMemo<Session>(() => {
     const account = accounts.find((a) => a.personId === personId && a.status === 'active') ?? null;
     const person = account ? persons.find((p) => p.id === account.personId) ?? null : null;
     const hasRole = (...roles: Role[]) => !!account && roles.some((r) => account.roles.includes(r));
     const subject: Subject | null = account ? { personId: account.personId, roles: account.roles, editorOf: account.editorOf } : null;
     const signInAs = (id: string | null, remember = true) => {
+      if (remote) { if (id === null) remote.signOut(); return; }
       if (lock) return;
       setPersonId(id);
       if (fixedPersonId) return;
@@ -77,7 +79,7 @@ export function SessionProvider({ children, fixedPersonId, lock = false, login =
       subject,
       can: (permission, target) => canDo(subject, permission, target),
     };
-  }, [accounts, persons, personId, fixedPersonId, lock, login]);
+  }, [accounts, persons, personId, fixedPersonId, lock, login, remote]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

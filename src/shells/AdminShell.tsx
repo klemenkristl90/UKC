@@ -3,7 +3,7 @@
 // shell and shows a "Gledaš kot ..." strip with a way back.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
-import { db, useTable } from '@/data/db';
+import { db, REMOTE, useTable } from '@/data/db';
 import { ADMIN_PERSON_ID } from '@/data/seed';
 import { ROLE_LABELS } from '@/domain/accounts';
 import { isRostered } from '@/domain/persons';
@@ -105,7 +105,7 @@ export function AdminShell() {
             );
           })}
         </nav>
-        <div className="adm-side-foot">
+        {!REMOTE && <div className="adm-side-foot">
           <label htmlFor="adm-viewas" className="adm-viewas-label">Poglej kot …</label>
           <select id="adm-viewas" className="small" value={person?.id ?? ''} onChange={(e) => e.target.value && viewAs(e.target.value)}>
             {active.map(({ a, p }) => {
@@ -114,7 +114,7 @@ export function AdminShell() {
             })}
           </select>
           <button type="button" className="small" onClick={() => { db.reset(); setGeneration((g) => g + 1); }} title="Povrni demo podatke">Ponastavi demo</button>
-        </div>
+        </div>}
       </aside>
 
       <div className="adm-body">
@@ -129,7 +129,7 @@ export function AdminShell() {
           <Bell />
           {person && <a className="adm-user" href="#profil" title="Moj profil"><Avatar person={person} size={36} /><span className="adm-user-name">{person.displayName}</span></a>}
         </header>
-        {asPerson && person && (
+        {asPerson && person && !REMOTE && (
           <div className="adm-asbar" role="status">
             <span>Gledaš kot <b>{person.displayName}</b>. Spremembe so prave (v demo podatkih).</span>
             <button type="button" className="small" onClick={() => viewAs(ADMIN_PERSON_ID)}>Nazaj na admina</button>

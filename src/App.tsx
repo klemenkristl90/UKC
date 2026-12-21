@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
 import { ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID } from '@/data/seed';
 import { ROUTES } from '@/modules';
 import { AuthGate, HeaderUser, LoginPage, RegisterPage } from '@/modules/auth';
+import { RemoteAuth } from '@/modules/auth/RemoteAuth';
+import { clearRemoteError, signOutRemote, startRemote, useRemote } from '@/data/remote';
+import { Icon } from '@/shells/shared';
 import { PrefsButtons } from '@/ui/PrefsControls';
 import { HeaderExtras } from '@/modules/other';
 import { appMode } from '@/ui/mode';
@@ -91,8 +94,48 @@ function RoleShell() {
   return isAdmin ? <AdminShell /> : <EmployeeShell />;
 }
 
+function AuthFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="auth-screen">
+      <div className="auth-screen-in">
+        <div className="auth-screen-top">
+          <span className="emp-brand"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
+          <PrefsButtons />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Hosted app: real sign-in against the API; the data copy is synchronised by src/data/remote.ts. */
+function RemoteApp() {
+  const remote = useRemote();
+  useEffect(() => { startRemote(); }, []);
+  const session = useMemo(() => ({ personId: remote.personId, signOut: () => { void signOutRemote(); } }), [remote.personId]);
+  if (remote.phase === 'loading') return <div className="app-splash" role="status"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><p>Nalagam Urnik UC …</p></div>;
+  if (remote.phase === 'signed-out') return <AuthFrame>{remote.error && <p className="auth-error" role="alert">{remote.error}</p>}<RemoteAuth /></AuthFrame>;
+  return (
+    <SessionProvider remote={session}>
+      {remote.error && (
+        <div className="app-toast" role="alert">
+          <span>{remote.error}</span>
+          <button type="button" className="small" onClick={clearRemoteError}>V redu</button>
+        </div>
+      )}
+      <RemoteShell />
+    </SessionProvider>
+  );
+}
+function RemoteShell() {
+  const { account, hasRole } = useSession();
+  if (!account) return <div className="app-splash" role="status"><p>Nalagam …</p></div>;
+  return hasRole('superadmin', 'unit_editor') ? <AdminShell /> : <EmployeeShell />;
+}
+
 export default function App() {
   const mode = appMode();
+  if (mode === 'server') return <RemoteApp />;
   if (mode === 'perspective') return <LoginDemoApp />;
   if (mode === 'employee') return <SessionProvider fixedPersonId={EMPLOYEE_PERSON_ID} lock><EmployeeShell /></SessionProvider>;
   if (mode === 'admin') return <SessionProvider fixedPersonId={ADMIN_PERSON_ID}><AdminShell /></SessionProvider>;

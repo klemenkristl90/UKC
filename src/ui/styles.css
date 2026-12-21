@@ -874,3 +874,8 @@ a.btn.pri:hover{background:var(--brand-hover)}
 table.grid tr.group td{background:var(--brand-deep)!important;color:#fff!important;font-weight:700;border-color:var(--brand-deep)}
 table.grid tr.group td span{color:#fff}
 .wi-day,button.wi-day{border-radius:12px}
+.app-splash{min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;color:var(--mute)}
+.app-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:12px;max-width:min(560px,calc(100vw - 24px));padding:12px 14px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow-pop);font-weight:600}
+.app-toast button{background:transparent;color:inherit;border-color:currentColor;flex:none}
+.auth-terms summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center;font-size:14px;text-decoration:underline}
+.auth-quick code{font-family:var(--mono);font-weight:700;user-select:all}

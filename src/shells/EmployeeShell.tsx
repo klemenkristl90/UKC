@@ -2,7 +2,7 @@
 // The session is locked to one demo employee (see App.tsx); there is no person switcher and no link to admin pages.
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
-import { db } from '@/data/db';
+import { db, REMOTE } from '@/data/db';
 import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
@@ -96,11 +96,11 @@ export function EmployeeShell() {
           <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li className="emp-sheet-prefs"><span>Videz in jezik</span><PrefsButtons /></li>
         </ul>
-        <details className="emp-demo">
+        {!REMOTE && <details className="emp-demo">
           <summary><Icon name="demo" /><span>Demo</span></summary>
           <p className="note">Podatki so anonimizirani. Ponastavitev povrne začetno stanje demo podatkov.</p>
           <button type="button" className="small" onClick={() => { db.reset(); setGeneration((g) => g + 1); sheetRef.current?.hidePopover(); }}>Ponastavi demo</button>
-        </details>
+        </details>}
       </div>
     </div>
   );

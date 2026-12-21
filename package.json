@@ -12,17 +12,24 @@
     "build:admin": "tsc --noEmit && vite build --mode admin",
     "build:employee": "tsc --noEmit && vite build --mode employee",
     "build:perspective": "tsc --noEmit && vite build --mode perspective",
-    "build:perspective-demo": "tsc --noEmit && vite build --mode perspective-demo"
+    "build:perspective-demo": "tsc --noEmit && vite build --mode perspective-demo",
+    "build:server": "tsx scripts/build-server-seed.ts && tsc --noEmit && vite build --mode server",
+    "start": "tsx server/dev.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
+    "@netlify/blobs": "^11.1.15",
     "fflate": "^0.8.4",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
