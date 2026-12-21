@@ -28,7 +28,9 @@ type DialogKind = null | 'new' | 'publish' | 'compare' | 'delete';
 interface Toast { text: string; tone: 'err' | 'info'; n: number }
 
 export function SchedulePage() {
-  const { account, person, isAdmin } = useSession();
+  const { account, person, isAdmin, hasRole } = useSession();
+  // The head is notified when a draft goes to review (editor.ts), so they may read versions in review.
+  const reviewer = hasRole('head');
   const me = person?.id ?? 'unknown';
   const persons = useTable('persons');
   const versions = useTable('versions');
@@ -69,11 +71,12 @@ export function SchedulePage() {
     return [...set].sort();
   }, [periods, versions, month]);
 
-  // Versions of this board and month the user may see: editors all, others only published ones.
+  // Versions of this board and month the user may see: editors all, the head also those in review, others only published ones.
   const visible = useMemo(() => {
     if (!board) return [];
-    return versions.filter((v) => v.month === month && v.unit === board.unit && (canEdit || v.status === 'published')).sort((a, b) => b.number - a.number);
-  }, [versions, month, board, canEdit]);
+    return versions.filter((v) => v.month === month && v.unit === board.unit && (canEdit || v.status === 'published' || (reviewer && v.status === 'review')))
+      .sort((a, b) => b.number - a.number);
+  }, [versions, month, board, canEdit, reviewer]);
   const latest = board ? latestVersion(versions, month, board.unit) : undefined;
   const published = board ? latestPublished(versions, month, board.unit) : undefined;
   const version: ScheduleVersion | undefined = visible.find((v) => v.id === picked[key]) ?? (canEdit ? visible[0] : published);
