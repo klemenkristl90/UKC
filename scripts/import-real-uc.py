@@ -12,13 +12,15 @@ def norm(n): return re.sub(r'\s+',' ',str(n).strip()).casefold()
 def slug(n):
     t=norm(n).translate(str.maketrans('čšžćđ','cszcd'))
     return re.sub(r'[^a-z0-9]+','_',t).strip('_')
+import re as _r
+def _clean(n): return _r.sub(r"\(.*?\)|\('[^ ]*|\bUM\b|[()']",' ',str(n))
 TITLES={'dr','doc','prof','asist','izr','red','mag','(s)','s','dr.','prof.'}
 ALIAS={'trneska':'treneska'}
 def toks(n):
-    t=[x for x in re.sub(r'\s+',' ',str(n).replace(',',' ').strip()).split(' ') if x and not x.endswith('.') and x.lower() not in TITLES]
+    t=[x for x in re.sub(r'\s+',' ',_clean(str(n).replace(',',' ')).strip()).split(' ') if x and not x.endswith('.') and x.lower() not in TITLES]
     return [ALIAS.get(x.lower().translate(str.maketrans('čšžćđ','cszcd')),x.lower().translate(str.maketrans('čšžćđ','cszcd'))) for x in t]
 def swap(n):
-    p=[t for t in re.sub(r'\s+',' ',str(n).replace(',',' ').strip()).split(' ') if t and not t.lower().endswith('.') and t.lower()!='(s)']
+    p=[t for t in re.sub(r'\s+',' ',_clean(str(n).replace(',',' ')).strip()).split(' ') if t and not t.lower().endswith('.')]
     return ' '.join(p[1:]+p[:1]) if len(p)>1 else p[0]
 ids=[]  # list of token frozensets seen so far, merged when one is a subset of another with >=2 shared tokens
 def canon(n):

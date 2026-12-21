@@ -14,7 +14,7 @@ import './shells.css';
 const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
 const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Mesec'], ['menjave', 'Menjave']];
-const MORE = ['bolniska', 'statistika', 'imenik', 'profil'];
+const MORE = ['bolniska', 'statistika', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik' };
 
 export function EmployeeShell() {
@@ -52,6 +52,7 @@ export function EmployeeShell() {
           ))}
         </nav>
         <div className="emp-top-actions">
+          <a className="emp-dir" href="#imenik" title="Imenik zaposlenih" aria-label="Imenik zaposlenih"><Icon name="imenik" size={22} /></a>
           <Bell />
           {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={36} /></a>}
         </div>

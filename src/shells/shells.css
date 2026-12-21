@@ -99,3 +99,5 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 /* Perspective preview: person switcher above the app */
 .persp-bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;background:#0f2a43;color:#fff;font-size:.85rem}
 .persp-bar button{border-color:#ffffff55}
+
+.emp-dir{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:var(--r-md,10px);color:var(--ink);background:var(--bg)}
