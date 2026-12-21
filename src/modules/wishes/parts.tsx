@@ -235,8 +235,6 @@ export function SubmissionSummary({ submission, showNote }: { submission?: WishS
   if (!s) return <p className="note">Oddaje še ni.</p>;
   return (
     <div className="kv wi-summary">
-      <span>Ne želim nadur</span><b>{s.noOvertime ? 'da' : 'ne'}</b>
-      <span>Ta mesec me ni</span><b>{s.awayWholeMonth ? 'da' : 'ne'}</b>
       {showNote && <><span>Opomba za admina (vidi jo samo admin urnika)</span><b className="wi-text">{s.freeText || '–'}</b></>}
     </div>
   );

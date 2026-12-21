@@ -268,12 +268,10 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
 
           {!admin && (
             <>
-              <h3>Podatki oddaje</h3>
+              <h3>Opomba za admina</h3>
               {state === 'open' ? (
                 <fieldset className="wi-form" disabled={!editable}>
-                  <legend className="wi-vh">Podatki oddaje</legend>
-                  <label className="wi-check"><input type="checkbox" checked={away} onChange={(e) => patchSubmission(person.id, month, { awayWholeMonth: e.target.checked })} /> Ta mesec me ni (cel mesec)</label>
-                  <label className="wi-check"><input type="checkbox" checked={!!submission?.noOvertime} onChange={(e) => patchSubmission(person.id, month, { noOvertime: e.target.checked })} /> Ne želim nadur (samo polna obveza)</label>
+                  <legend className="wi-vh">Opomba za admina</legend>
                   <label className="wi-field"><span>Opomba za admina (vidi jo samo admin urnika)</span>
                     <textarea rows={3} value={submission?.freeText ?? ''} maxLength={600} placeholder="Kar ne gre v koledar."
                       onChange={(e) => patchSubmission(person.id, month, { freeText: e.target.value })} /></label>
@@ -285,7 +283,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
           )}
           {admin && (
             <>
-              <h3>Podatki oddaje</h3>
+              <h3>Opomba za admina</h3>
               <SubmissionSummary submission={submission} showNote />
             </>
           )}

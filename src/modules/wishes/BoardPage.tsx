@@ -278,7 +278,7 @@ function PersonView({ person, month, onBack }: { person: Person; month: YearMont
               ))}
             </ul>
           )}
-          <h3>Podatki oddaje</h3>
+          <h3>Opomba za admina</h3>
           <SubmissionSummary submission={submission} showNote />
         </div>
         <CounterPanel person={person} month={month} effective={effective} submission={submission} />
