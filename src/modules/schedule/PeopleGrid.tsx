@@ -1,0 +1,367 @@
+// Editor grid for units with people in rows and days in columns (EzB/POD, EzP/MK).
+import { memo, useEffect, useMemo, useState } from 'react';
+import { useTable } from '@/data/db';
+import { coverage } from '@/domain/coverage';
+import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
+import { personMonthStats } from '@/domain/hours';
+import { checkRules } from '@/domain/rules';
+import type { Board } from '@/domain/schedule';
+import { crossUnitConflicts, uniqueAssignments, type UnitAssignment } from '@/domain/scheduleConflicts';
+import { describeWish, wishesForPerson, wishTone, wishViolation, type DayWish } from '@/domain/scheduleWishes';
+import { normalizeCode, shiftTypeMap } from '@/domain/shiftTypes';
+import type { Assignment, Holiday, Person, ShiftType } from '@/domain/types';
+import type { CellEdit } from './editor';
+import { cellClass, ProblemList, useStableMap, type Problem } from './shared';
+import { bounds, useGridSelection } from './useGridSelection';
+
+const GROUPS: [string, Person['category'][]][] = [
+  ['Specialisti', ['specialist']],
+  ['Specializanti', ['specializant']],
+  ['Gostujoči in krožeči', ['rotating_specializant', 'sekundarij', 'guest']],
+  ['Pripravniki', ['pripravnik']],
+];
+const GRID_ID = 'schp';
+const SUMS = ['Izmene', 'Ure', 'Obveza', 'Saldo', 'Nočne', 'Vikendi', 'Prazniki'];
+
+interface DayInfo { date: string; we: boolean; hol: string | null }
+type Cells = (Assignment | undefined)[];
+
+interface RowProps {
+  r: number;
+  person: Person;
+  cells: Cells;
+  days: DayInfo[];
+  month: string;
+  tmap: Map<string, ShiftType>;
+  types: ShiftType[];
+  holidays: Holiday[];
+  wishes: Map<string, DayWish[]> | undefined;
+  flags: Map<string, string[]> | undefined;
+  selFrom: number;
+  selTo: number;
+  act: number;
+  buf: string | null;
+  hints: string[] | null;
+  onName: (id: string) => void;
+}
+
+const Row = memo(function Row(p: RowProps) {
+  const stats = useMemo(
+    () => personMonthStats(p.person, p.month, p.cells.filter((a): a is Assignment => !!a), p.types, p.holidays),
+    [p.person, p.month, p.cells, p.types, p.holidays],
+  );
+  return (
+    <tr role="row">
+      <th className="name" role="rowheader" scope="row">
+        <button type="button" className="sch-name" onClick={() => p.onName(p.person.id)} title="Odpri želje, saldo in opombe osebe">
+          {p.person.displayName}
+        </button>
+        {p.person.employmentPct !== 100 && <span className="note"> {p.person.employmentPct} %</span>}
+      </th>
+      {p.days.map((d, c) => {
+        const a = p.cells[c];
+        const t = a ? p.tmap.get(a.code) : undefined;
+        const wl = p.wishes?.get(d.date);
+        const tone = wishTone(wl);
+        const viol = a ? wishViolation(wl, t) : null;
+        const flags = p.flags?.get(d.date);
+        const selected = c >= p.selFrom && c <= p.selTo;
+        const active = c === p.act;
+        let cls = a ? cellClass(t) || 'sch-c-unknown' : d.we || d.hol ? 'we' : '';
+        if (tone) cls += a ? ` sch-ws sch-ws-${tone}` : ` sch-w-${tone}`;
+        if (viol) cls += viol.hard ? ' sch-viol' : ' sch-viol soft';
+        if (flags) cls += ' sch-bad';
+        if (a?.locked) cls += ' sch-lock';
+        if (selected) cls += ' sch-sel';
+        if (active) cls += ' sch-act';
+        const tip: string[] = [];
+        if (a) tip.push(`${a.code}${t ? `: ${t.name}` : ' (neznana koda)'}`);
+        if (a?.locked) tip.push('Zaklenjeno');
+        if (wl) tip.push(...wl.map((w) => `Želja: ${describeWish(w)}`));
+        if (viol) tip.push(`Proti želji: ${viol.message}`);
+        if (flags) tip.push(...flags);
+        return (
+          <td key={d.date} id={`${GRID_ID}-${p.r}-${c}`} role="gridcell" data-r={p.r} data-c={c} className={cls}
+            aria-selected={selected || undefined} title={tip.length ? tip.join('\n') : undefined}>
+            {active && p.buf !== null ? (
+              <>
+                <span className="sch-buf">{p.buf}</span>
+                {p.hints && p.hints.length > 0 && (
+                  <span className="sch-hints" aria-hidden="true">{p.hints.map((h, i) => <span key={h} className={i === 0 ? 'first' : ''}>{h}</span>)}</span>
+                )}
+              </>
+            ) : a?.code ?? ''}
+          </td>
+        );
+      })}
+      <td className="sum">{stats.shifts}</td>
+      <td className="sum">{stats.hours}</td>
+      <td className="sum">{stats.obligation}</td>
+      <td className={`sum ${stats.balance < 0 ? 'neg' : ''}`}>{stats.balance > 0 ? '+' : ''}{stats.balance}</td>
+      <td className="sum">{stats.nights}</td>
+      <td className="sum">{stats.weekendShifts}</td>
+      <td className="sum">{stats.holidayShifts}</td>
+    </tr>
+  );
+});
+
+export interface PeopleGridProps {
+  board: Board;
+  month: string;
+  dates: string[];
+  persons: Person[];
+  assignments: Assignment[];
+  /** Entries of the other units for the same month (and neighbouring days) for conflicts and shared coverage. */
+  others: UnitAssignment[];
+  editable: boolean;
+  showWishes: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  onEdit: (edits: CellEdit[]) => void;
+  onLock: (cells: { rowId: string; colId: string }[]) => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onPerson: (id: string) => void;
+  notify: (message: string, tone?: 'err' | 'info') => void;
+  focus: { rowId: string; colId: string; n: number } | null;
+}
+
+export function PeopleGrid(props: PeopleGridProps) {
+  const { board, month, dates, assignments, others, editable } = props;
+  const types = useTable('shiftTypes');
+  const rules = useTable('coverageRules');
+  const holidays = useTable('holidays');
+  const allWishes = useTable('wishes');
+  const standing = useTable('standingWishes');
+  const [moreCodes, setMoreCodes] = useState(false);
+
+  const tmap = useMemo(() => shiftTypeMap(types), [types]);
+  const days = useMemo<DayInfo[]>(() => {
+    const h = new Map(holidays.map((x) => [x.date, x.name]));
+    return dates.map((date) => ({ date, we: isWeekend(date), hol: h.get(date) ?? null }));
+  }, [dates, holidays]);
+  const colOf = useMemo(() => new Map(dates.map((d, i) => [d, i])), [dates]);
+
+  const sections = useMemo(() => {
+    const out: { label: string; rows: Person[] }[] = [];
+    for (const [label, cats] of GROUPS) {
+      const rows = props.persons.filter((p) => cats.includes(p.category));
+      if (rows.length) out.push({ label, rows });
+    }
+    return out;
+  }, [props.persons]);
+  const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
+  const rowOf = useMemo(() => new Map(rows.map((p, i) => [p.id, i])), [rows]);
+
+  const cellsByPerson = useStableMap(useMemo(() => {
+    const m = new Map<string, Cells>(rows.map((p) => [p.id, new Array<Assignment | undefined>(dates.length).fill(undefined)]));
+    for (const a of assignments) {
+      const c = colOf.get(a.date);
+      const row = m.get(a.personId);
+      if (row && c !== undefined) row[c] = a;
+    }
+    return m;
+  }, [rows, assignments, dates, colOf]), (cells) => cells.map((a) => (a ? `${a.code}${a.locked ? '!' : ''}` : '')).join(','));
+
+  const wishMaps = useMemo(() => {
+    const m = new Map<string, Map<string, DayWish[]>>();
+    if (!props.showWishes) return m;
+    for (const p of rows) {
+      const w = wishesForPerson(p.id, dates, allWishes, standing);
+      if (w.size) m.set(p.id, w);
+    }
+    return m;
+  }, [props.showWishes, rows, dates, allWishes, standing]);
+
+  const own = useMemo<UnitAssignment[]>(() => assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code, unit: board.id })), [assignments, board.id]);
+  const ruleHits = useMemo(() => checkRules(assignments, types), [assignments, types]);
+  const crossHits = useMemo(
+    () => crossUnitConflicts([...own, ...others], types).filter((c) => c.units.includes(board.id) && c.date.startsWith(month)),
+    [own, others, types, board.id, month],
+  );
+  const cov = useMemo(() => {
+    const union = uniqueAssignments([...own, ...others.filter((a) => a.date.startsWith(month) && !a.post)]);
+    return coverage([...board.coverageGroups, ...board.infoGroups], dates, union, types, rules, holidays);
+  }, [own, others, month, board.coverageGroups, board.infoGroups, dates, types, rules, holidays]);
+
+  const flagsByPerson = useStableMap(useMemo(() => {
+    const m = new Map<string, Map<string, string[]>>();
+    const add = (pid: string, date: string, msg: string) => {
+      const pm = m.get(pid) ?? new Map<string, string[]>();
+      pm.set(date, [...(pm.get(date) ?? []), msg]);
+      m.set(pid, pm);
+    };
+    for (const v of ruleHits) add(v.personId, v.date, v.message);
+    for (const v of crossHits) add(v.personId, v.date, v.message);
+    return m;
+  }, [ruleHits, crossHits]), (pm) => JSON.stringify([...pm]));
+
+  const nameOf = useMemo(() => new Map(rows.map((p) => [p.id, p.displayName])), [rows]);
+  const problems = useMemo<Problem[]>(() => {
+    const out: Problem[] = [];
+    const at = (pid: string, date: string) => ({ r: rowOf.get(pid) ?? -1, c: colOf.get(date) ?? -1 });
+    ruleHits.forEach((v, i) => out.push({ key: `r${i}`, group: 'rule', text: `${nameOf.get(v.personId) ?? v.personId}, ${formatDate(v.date)}: ${v.message}`, ...at(v.personId, v.date) }));
+    crossHits.forEach((v, i) => out.push({ key: `x${i}`, group: 'rule', text: `${nameOf.get(v.personId) ?? v.personId}, ${formatDate(v.date)}: ${v.message}`, ...at(v.personId, v.date) }));
+    for (const g of board.coverageGroups) {
+      for (const cell of cov[g]) {
+        if (cell.ok) continue;
+        const need = cell.max === cell.min ? `${cell.min}` : cell.max === null ? `najmanj ${cell.min}` : `${cell.min}–${cell.max}`;
+        out.push({ key: `c${g}${cell.date}`, group: 'cover', text: `${g}, ${formatDate(cell.date)}: ima ${cell.count}, zahteva ${need}`, r: -1, c: colOf.get(cell.date) ?? -1 });
+      }
+    }
+    if (props.showWishes) {
+      for (const a of assignments) {
+        const v = wishViolation(wishMaps.get(a.personId)?.get(a.date), tmap.get(a.code));
+        if (v && rowOf.has(a.personId)) out.push({ key: `w${a.id}`, group: 'wish', text: `${nameOf.get(a.personId)}, ${formatDate(a.date)}: ${v.message}${v.hard ? '' : ' (zaželeno)'}`, ...at(a.personId, a.date) });
+      }
+      out.sort((x, y) => (x.group === 'wish' && y.group === 'wish' ? x.c - y.c : 0));
+    }
+    return out;
+  }, [ruleHits, crossHits, cov, board.coverageGroups, assignments, wishMaps, tmap, rowOf, colOf, nameOf, props.showWishes]);
+
+  const grid = useGridSelection({
+    id: GRID_ID, rows: rows.length, cols: dates.length, editable,
+    valueAt: (r, c) => cellsByPerson.get(rows[r].id)?.[c]?.code ?? null,
+    parse: (text) => {
+      const code = normalizeCode(text);
+      if (tmap.has(code)) return { value: code };
+      const near = types.filter((t) => t.code.startsWith(code.slice(0, 2))).slice(0, 4).map((t) => t.code);
+      return { error: `Neznana koda »${code}«. ${near.length ? `Morda: ${near.join(', ')}.` : 'Izberi kodo iz palete.'}` };
+    },
+    apply: (edits) => props.onEdit(edits.map((e) => ({ rowId: rows[e.r].id, colId: dates[e.c], value: e.value }))),
+    undo: props.onUndo, redo: props.onRedo, notify: props.notify,
+  });
+  const { sel, buf, jump } = grid;
+  const b = sel ? bounds(sel) : null;
+
+  const { focus } = props;
+  useEffect(() => {
+    if (!focus) return;
+    const r = rowOf.get(focus.rowId), c = colOf.get(focus.colId);
+    if (r !== undefined && c !== undefined) jump(r, c);
+    // Only react to a new jump request, not to re-computed maps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n]);
+
+  const hints = useMemo(() => {
+    if (buf === null) return null;
+    const q = normalizeCode(buf);
+    return q ? types.filter((t) => t.code.startsWith(q)).slice(0, 6).map((t) => t.code) : null;
+  }, [buf, types]);
+
+  const palette = useMemo(() => {
+    const mine = types.filter((t) => t.unit && board.units.includes(t.unit));
+    const common = types.filter((t) => !t.unit);
+    const rest = types.filter((t) => t.unit && !board.units.includes(t.unit) && t.unit !== 'PRIP');
+    return { main: [...mine, ...common.filter((t) => t.kind === 'shift'), ...common.filter((t) => t.kind !== 'shift')], rest };
+  }, [types, board.units]);
+
+  const jumpTo = (p: Problem) => jump(p.r >= 0 ? p.r : sel?.r ?? 0, p.c);
+  const lockSelection = () => {
+    const cells = grid.selectedCells();
+    if (!cells.length) { props.notify('Najprej izberi celico.', 'info'); return; }
+    props.onLock(cells.map((c) => ({ rowId: rows[c.r].id, colId: dates[c.c] })));
+  };
+  const selText = !sel || !b ? 'Ni izbrane celice' : b.r0 === b.r1 && b.c0 === b.c1
+    ? `${rows[sel.r]?.displayName ?? ''}, ${formatDate(dates[sel.c])}`
+    : `${(b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1)} celic (${b.r1 - b.r0 + 1} × ${b.c1 - b.c0 + 1})`;
+
+  let r = -1;
+  return (
+    <div className="sch-editor">
+      {editable && (
+        <div className="sch-palette" role="toolbar" aria-label="Paleta kod">
+          <span className="note sch-seltext" aria-live="polite">{selText}</span>
+          <div className="sch-codes">
+            {(moreCodes ? [...palette.main, ...palette.rest] : palette.main).map((t) => (
+              <button key={t.code} type="button" className={`sch-code ${cellClass(t)}`} title={t.name} onClick={() => grid.fill(t.code)}>{t.code}</button>
+            ))}
+            <button type="button" className="sch-code" onClick={() => setMoreCodes((v) => !v)} aria-expanded={moreCodes}>{moreCodes ? 'Manj kod' : 'Več kod'}</button>
+          </div>
+          <div className="row sch-actions">
+            <button type="button" className="small" onClick={() => grid.fill(null)}>Izbriši</button>
+            <button type="button" className="small" onClick={lockSelection} title="Zaklenjene celice se ne spreminjajo (tudi generator jih pusti)">Zakleni / odkleni</button>
+            <button type="button" className="small" onClick={grid.copy}>Kopiraj</button>
+            <button type="button" className="small" onClick={grid.paste}>Prilepi</button>
+            <button type="button" className="small" onClick={props.onUndo} disabled={!props.canUndo}>Razveljavi</button>
+            <button type="button" className="small" onClick={props.onRedo} disabled={!props.canRedo}>Ponovi</button>
+          </div>
+        </div>
+      )}
+      <div className="grid-wrap sch-wrap" role="grid" aria-label={`Mreža urnika ${board.label}. Puščice premikajo izbiro, tipkanje vpiše kodo, Enter potrdi.`}
+        aria-activedescendant={grid.activeId} aria-readonly={!editable} aria-rowcount={rows.length} aria-colcount={dates.length} {...grid.wrapProps}>
+        <table className="grid sch-grid" role="presentation">
+          <thead>
+            <tr role="row">
+              <th className="name" role="columnheader">Oseba</th>
+              {days.map((d, c) => (
+                <th key={d.date} role="columnheader" title={d.hol ?? undefined}
+                  className={`${d.we ? 'we' : ''} ${d.hol ? 'hol' : ''} ${b && c >= b.c0 && c <= b.c1 ? 'sch-colsel' : ''}`}>
+                  {WEEKDAYS_SHORT[weekday(d.date)]}<br />{dayOf(d.date)}
+                </th>
+              ))}
+              {SUMS.map((s) => <th key={s} className="sum" role="columnheader">{s}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {sections.map((s) => [
+              <tr key={s.label} className="group"><td colSpan={dates.length + 1 + SUMS.length}><span>{s.label} ({s.rows.length})</span></td></tr>,
+              ...s.rows.map((p) => {
+                r += 1;
+                const inSel = b !== null && r >= b.r0 && r <= b.r1;
+                const isAct = sel?.r === r;
+                return (
+                  <Row key={p.id} r={r} person={p} cells={cellsByPerson.get(p.id)!} days={days} month={month} tmap={tmap} types={types}
+                    holidays={holidays} wishes={wishMaps.get(p.id)} flags={flagsByPerson.get(p.id)}
+                    selFrom={inSel ? b!.c0 : -1} selTo={inSel ? b!.c1 : -1} act={isAct ? sel!.c : -1}
+                    buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson} />
+                );
+              }),
+            ])}
+            {!rows.length && <tr><td className="name">Ni oseb</td><td colSpan={dates.length + SUMS.length} /></tr>}
+          </tbody>
+          <tfoot>
+            {[...board.coverageGroups, ...board.infoGroups].map((g, i, list) => {
+              const info = board.infoGroups.includes(g);
+              const rule = info ? undefined : cov[g].find((c) => c.min !== null);
+              return (
+                <tr key={g} style={{ ['--sch-foot' as string]: list.length - 1 - i }}>
+                  <th className="name" scope="row" title={info ? 'Ureja druga enota: samo štetje, brez preverjanja' : undefined}>Št. {g}{rule && <span className="note"> zahteva {rule.max === rule.min ? rule.min : `${rule.min}+`}</span>}{info && <span className="note"> druga enota</span>}</th>
+                  {cov[g].map((c) => (
+                    <td key={c.date} className={c.ok || info ? '' : 'bad'}
+                      title={info || c.min === null ? `${g}, ${formatDate(c.date)}: ${c.count}` : `${g}, ${formatDate(c.date)}: ima ${c.count}, zahteva ${c.max === c.min ? c.min : c.max === null ? `najmanj ${c.min}` : `${c.min}–${c.max}`}`}>
+                      {c.count}
+                    </td>
+                  ))}
+                  <td colSpan={SUMS.length} />
+                </tr>
+              );
+            })}
+          </tfoot>
+        </table>
+      </div>
+      <div className="sch-below">
+        <div className="panel">
+          <h3>Kršitve</h3>
+          <ProblemList problems={problems} onJump={jumpTo} />
+        </div>
+        <div className="panel">
+          <h3>Legenda</h3>
+          <ul className="sch-legend">
+            {props.showWishes && <>
+              <li><i className="sch-w-no" /> ne more (X, ne dnevne, ne nočne)</li>
+              <li><i className="sch-w-want" /> želi izmeno</li>
+              <li><i className="sch-w-free" /> prosi za prosto</li>
+              <li><i className="sch-w-away" /> dopust, izobraževanje, zunanja obveznost</li>
+              <li><i className="sch-viol" /> vpis proti želji (črtkano: zaželeno)</li>
+            </>}
+            <li><i className="sch-bad" /> kršitev trdega pravila ali konflikt z drugo enoto</li>
+            <li><i className="sch-lock c-day" /> zaklenjena celica</li>
+          </ul>
+          {editable && <p className="note">Tipke: puščice, Shift + puščice za obseg, koda + Enter ali Tab, Delete, Ctrl/Cmd + C, V, Z in Shift + Z. Koda ob izbranem obsegu zapolni cel obseg.</p>}
+          <p className="note">Vrstice PA1D, PA2D, PAN in POD štejejo vpise iz obeh urnikov (ta različica in zadnja objavljena različica druge enote); enak vpis v obeh šteje enkrat.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

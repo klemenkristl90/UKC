@@ -80,5 +80,6 @@ function baseSeed(): State {
     swaps: [],
     notifications: [],
     audit: [],
+    posts: [],
   };
 }
