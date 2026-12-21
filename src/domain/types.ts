@@ -40,6 +40,8 @@ export interface Person {
   independent: boolean;
   mentorId?: Id;
   active: boolean;
+  /** Schedule editor's note about the person (visible to editors only). */
+  scheduleNote?: string;
 }
 
 export interface UserAccount {
@@ -223,6 +225,22 @@ export interface AuditEntry {
   detail: string;
 }
 
+/** Work post = a column of a 'posts' layout schedule (pripravniki), e.g. DOP1. Editable code list. */
+export interface WorkPost {
+  id: Id;
+  unit: UnitId;
+  label: string;
+  /** Column group, e.g. 'UC EzB'. */
+  section: string;
+  /** 'HH:MM' */
+  start?: string;
+  end?: string;
+  /** Shift type code credited for a day on this post. */
+  code: string;
+  order: number;
+  assumption?: boolean;
+}
+
 /** All tables of the app. Add a table here, then it is available through db. */
 export interface Tables {
   units: Unit;
@@ -241,5 +259,6 @@ export interface Tables {
   swaps: SwapRequest;
   notifications: AppNotification;
   audit: AuditEntry;
+  posts: WorkPost;
 }
 export type TableName = keyof Tables;
