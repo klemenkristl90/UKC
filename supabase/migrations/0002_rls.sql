@@ -170,6 +170,7 @@ begin
   return v_person;
 end $$;
 
+revoke all on function public.claim_account(), public.register_self(text, text, text) from public, anon;
 grant execute on function public.claim_account(), public.register_self(text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------- wishes

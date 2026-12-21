@@ -8,5 +8,5 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'single' ? [viteSingleFile()] : [])],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   base: './',
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'supabase/**/*.test.ts'] },
 }));
