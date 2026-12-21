@@ -1,0 +1,29 @@
+# Urnik UC – navodila za delo v repozitoriju
+
+Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno demo z anonimiziranimi podatki.
+
+## Ukazi
+- `npm run dev` – razvojni strežnik
+- `npm test` – enotni testi (vitest)
+- `npm run typecheck` – TypeScript
+- `npm run build:single` – ena samostojna `dist/index.html` za ogled
+
+## Pravila
+- Besedilo v vmesniku je v slovenščini, koda, tabele in komentarji v angleščini.
+- Samo anonimizirani podatki. Nikoli pravih imen ali e-naslovov, ne v kodi, ne v testih, ne v seedu.
+- Vsi podatki gredo skozi `src/data/db.ts` (`db.list/get/upsert/remove/replace`, `useTable`). Ne uporabljaj `localStorage` neposredno za podatke aplikacije.
+- Oblike podatkov so v `src/domain/types.ts`. Novo polje dodaj kot neobvezno; novo tabelo dodaj v `Tables` in v `buildSeed()` v `src/data/seed.ts`.
+- Pravila domene (ure, obveza, pokritost, prazniki, kode) so v `src/domain/` in imajo teste. Ne podvajaj izračunov v komponentah.
+- Pravilo, ki ni potrjeno, označi z `assumption: true` in naj bo nastavljivo.
+- Usmerjanje: `src/ui/router.ts`, samo gola imena v hash (`#urnik`), brez poševnic in parametrov. Ostalo stanje pogleda je v React stanju.
+- Brez `alert/confirm/prompt`, brez `window.print`, brez prenosov z `<a download>` kot edine poti: v predogledu so blokirani. Dialoge gradi v strani; pri izvozih ponudi tudi predogled in gumb Kopiraj.
+- Brez zunanjih zahtevkov (fetch na druge gostitelje) in brez novih težkih odvisnosti brez razloga.
+- Videz: razredi in barvne spremenljivke iz `src/ui/styles.css` (črno, belo, signalno rdeča). Mobilno najprej za zaposlene, velik zaslon za admina.
+- Datumi: `d. m. yyyy`, teden se začne s ponedeljkom, pomočniki v `src/domain/dates.ts`.
+
+## Zgradba
+- `src/domain/` – tipi in čista pravila (s testi)
+- `src/data/` – podatkovni sloj in seed
+- `src/auth/session.tsx` – trenutni uporabnik in vloge
+- `src/modules/<modul>/` – strani modulov: `auth`, `wishes`, `schedule`, `exports`, `other`
+- `src/App.tsx` – lupina in tabela poti `ROUTES`
