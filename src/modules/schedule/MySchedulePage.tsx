@@ -146,7 +146,7 @@ export function MySchedulePage() {
         )}
       </div>
 
-      <div className="row sch-my-month">
+      <div className="row sch-my-month panel">
         <button type="button" onClick={() => { setMonth(addMonths(month, -1)); setPicked(null); }} aria-label="Prejšnji mesec">‹</button>
         <h3 aria-live="polite">{formatMonth(month)}</h3>
         <button type="button" onClick={() => { setMonth(addMonths(month, 1)); setPicked(null); }} aria-label="Naslednji mesec">›</button>
@@ -184,12 +184,16 @@ export function MySchedulePage() {
           </div>
           <div>
             {inMonth.length === 0 && <p className="note">Ta mesec nimaš vpisanih izmen.</p>}
-            {upcoming.length > 0 && <><h3>Do konca meseca</h3><ul className="sch-my-list">{upcoming.map(item)}</ul></>}
-            {past.length > 0 && <><h3>Pretekle</h3><ul className="sch-my-list past">{past.map(item)}</ul></>}
+            {upcoming.length > 0 && <div className="panel"><h3>Do konca meseca</h3><ul className="sch-my-list">{upcoming.map(item)}</ul></div>}
+            {past.length > 0 && <div className="panel"><h3>Pretekle</h3><ul className="sch-my-list past">{past.map(item)}</ul></div>}
           </div>
         </div>
       )}
       <PersonalDownloads person={person} month={month} />
+      <div className="sch-my-foot">
+        <a className="btn" href="#moj-mesec">Želje za naslednji mesec → Moje želje</a>
+        <a className="btn pri" href="#menjave">⇄ Odpri menjave</a>
+      </div>
     </section>
   );
 }

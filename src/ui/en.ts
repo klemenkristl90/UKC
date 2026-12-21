@@ -108,3 +108,4 @@ Object.assign(EN, {
   'Vpiši geslo.': 'Enter your password.', 'Geslo naj ima vsaj 8 znakov.': 'Password needs at least 8 characters.', 'Vsaj 8 znakov.': 'At least 8 characters.',
   'Vse strani': 'All pages', 'Moj račun': 'My account', 'Videz in jezik': 'Appearance and language',
 });
+Object.assign(EN, { 'Želje za naslednji mesec → Moje želje': 'Wishes for next month → My wishes', '⇄ Odpri menjave': '⇄ Open swaps' });

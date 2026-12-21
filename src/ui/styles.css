@@ -846,3 +846,26 @@ button.small{padding:2px 12px}
 .auth-actions{margin-top:4px;gap:8px}
 .auth-actions button{min-height:44px}
 button.auth-ghost{border-color:transparent;background:none}
+/* Moj urnik in the approved look */
+a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 16px;border:1px solid var(--line-strong);border-radius:999px;background:var(--bg);color:var(--ink);font-weight:600;text-decoration:none}
+a.btn:hover{background:var(--hover)}
+a.btn.pri{background:var(--brand-bg);border-color:var(--brand-bg);color:var(--on-brand)}
+a.btn.pri:hover{background:var(--brand-hover)}
+.sch-my .panel{margin-bottom:14px}
+.sch-chip{border-radius:8px;border-color:transparent;padding:1px 7px}
+.sch-my-item{grid-template-columns:52px 64px minmax(0,1fr);padding:14px 0}
+.sch-my-item:last-child{border-bottom:0}
+.sch-my-item .sch-chip{border-radius:10px;padding:4px 6px}
+.sch-my-item.today{border-left:0;padding-left:0}
+.sch-my-date b{font-size:16px}
+.sch-gcal{text-decoration:underline;text-underline-offset:3px}
+.sch-my-month{max-width:none;align-items:center;padding:8px 10px!important}
+.sch-my-month h3{font-size:17px!important;text-transform:none!important;letter-spacing:0!important;color:var(--ink)!important;margin:0!important}
+.sch-my-month h3::first-letter{text-transform:uppercase}
+.sch-my-month button{width:44px;min-height:44px;padding:0;border-radius:12px;font-size:18px}
+.sch-cal{gap:4px}
+.sch-cal-day{border-radius:10px;border-color:var(--line);min-height:58px;padding:4px 2px}
+.sch-cal-day.today{border:2px solid var(--brand-bg)}
+.sch-cal-day .sch-chip{font-size:11px;padding:0 5px;border-radius:999px}
+.sch-my-foot{display:grid;gap:10px;margin-top:16px}
+@media(min-width:720px){.sch-my-foot{grid-template-columns:1fr 1fr}}
