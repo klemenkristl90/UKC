@@ -222,3 +222,16 @@ export function generateICal(input: ICalInput): string {
   lines.push('END:VCALENDAR');
   return lines.map(foldICalLine).join('\r\n') + '\r\n';
 }
+
+/**
+ * Link that opens Google Calendar with the event filled in (no connector or sign-in by this app: the person confirms in Google).
+ * Timed events use local wall time with ctz; all-day events use dates (end exclusive).
+ */
+export function googleCalendarUrl(ev: Pick<ICalEvent, 'summary' | 'description' | 'allDay' | 'start' | 'end' | 'date' | 'endDateExclusive'>): string {
+  const t = (s: string) => `${s.replace(/[-:]/g, '').slice(0, 13)}00`;
+  const dates = ev.allDay || !ev.start || !ev.end
+    ? `${ev.date.replace(/-/g, '')}/${(ev.endDateExclusive ?? addDays(ev.date, 1)).replace(/-/g, '')}`
+    : `${t(ev.start)}/${t(ev.end)}`;
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: ev.summary, dates, details: ev.description, ctz: ICAL_TZID });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}

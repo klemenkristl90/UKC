@@ -9,6 +9,8 @@ import { cellClass } from './shared';
 import { today as getToday } from './today';
 import { Avatar } from '@/ui/Avatar';
 import { PersonalDownloads } from '@/modules/exports/PersonalDownloads';
+import { saveFile } from '@/modules/exports/lib/download';
+import { buildICalEvents, generateICal, googleCalendarUrl, type ICalEntry } from '@/domain/ical';
 
 const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
 
@@ -75,6 +77,21 @@ export function MySchedulePage() {
       </dl>
     );
   };
+  const [calMsg, setCalMsg] = useState('');
+  const gcal = (s: MyShift) => {
+    if (s.kind !== 'shift') return null;
+    const [ev] = buildICalEvents({ personId: person?.id ?? '', personName: '', entries: [{ date: s.date, code: s.code, versionNumber: 1 }], shiftTypes: types, holidays, now: new Date(0) });
+    return ev ? <a className="sch-gcal" href={googleCalendarUrl(ev)} target="_blank" rel="noopener noreferrer" aria-label={`Dodaj izmeno ${formatDate(s.date)} v Google Koledar`}>＋ Google Koledar</a> : null;
+  };
+  const monthToCalendar = async () => {
+    if (!person) return;
+    const vById = new Map(published.map((v) => [v.id, v]));
+    const entries: ICalEntry[] = allPublished.filter((a) => a.personId === person.id && a.date.startsWith(month))
+      .map((a) => ({ date: a.date, code: a.code, versionNumber: vById.get(a.versionId)?.number ?? 1, post: a.post }));
+    const text = generateICal({ personId: person.id, personName: person.displayName, entries, shiftTypes: types, holidays, now: new Date() });
+    const r = await saveFile(text, `urnik-uc-${month}.ics`, 'text/calendar;charset=utf-8');
+    setCalMsg(r.message);
+  };
   const withMe = (s: MyShift) => (s.coworkers.length ? s.coworkers.map((id) => nameOf.get(id) ?? id).join(', ') : null);
 
   if (!person) return <section><h2>Moj urnik</h2><p className="note">Ni prijavljene osebe.</p></section>;
@@ -93,6 +110,7 @@ export function MySchedulePage() {
         <div><b>{timesText(s)}</b> {s.times?.special && <span className="badge">vikend / praznik</span>}</div>
         <div className="note">{s.name}{s.isNight && s.times ? `, konec ${formatDate(addDays(s.date, 1))}` : ''}</div>
         {withMe(s) && <div className="note">Z mano: {withMe(s)}</div>}
+        {gcal(s)}
       </div>
     </li>
   );
@@ -105,7 +123,7 @@ export function MySchedulePage() {
       <div className="panel sch-today">
         <h3>Danes</h3>
         <p className="sch-today-date"><b>{WEEKDAY_FULL[weekday(today)]}, {formatDate(today)}</b>{hol.has(today) ? <span className="red"> · {hol.get(today)}</span> : null}</p>
-        {todayShifts.length ? todayShifts.map((s) => <div key={s.code + s.label}><p><b>{s.label}</b> {timesText(s)}</p><Handover s={s} /></div>) : <p>Danes nimaš izmene.</p>}
+        {todayShifts.length ? todayShifts.map((s) => <div key={s.code + s.label}><p><b>{s.label}</b> {timesText(s)}</p><Handover s={s} />{gcal(s)}</div>) : <p>Danes nimaš izmene.</p>}
       </div>
 
       <div className="panel sch-next">
@@ -116,6 +134,7 @@ export function MySchedulePage() {
             <p className="sch-next-when"><b>{WEEKDAY_FULL[weekday(next.date)]}, {formatDate(next.date)}</b> ({whenText(today, next.date)})</p>
             <p>{timesText(next)}{next.times?.special ? ' (vikend / praznik)' : ''}, {next.name}</p>
             <Handover s={next} />
+            {gcal(next)}
           </>
         ) : <p className="note">V objavljenih urnikih nimaš prihodnjih izmen.</p>}
       </div>
@@ -132,6 +151,13 @@ export function MySchedulePage() {
         <h3 aria-live="polite">{formatMonth(month)}</h3>
         <button type="button" onClick={() => { setMonth(addMonths(month, 1)); setPicked(null); }} aria-label="Naslednji mesec">›</button>
       </div>
+      {monthPublished && (
+        <p className="sch-gcal-month">
+          <button type="button" onClick={monthToCalendar}>📅 Cel mesec v koledar (.ics)</button>{' '}
+          <a href="https://calendar.google.com/calendar/u/0/r/settings/export" target="_blank" rel="noopener noreferrer">Odpri uvoz v Google Koledarju</a>
+          {calMsg && <span className="note" role="status"> {calMsg}</span>}
+        </p>
+      )}
       {!monthPublished && <p className="placeholder">Urnik za {formatMonth(month)} še ni objavljen.</p>}
 
       {monthPublished && (

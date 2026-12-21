@@ -113,3 +113,14 @@ describe('iCal generator', () => {
     expect(unfold(ics)).toContain('SUMMARY:XX Neznana koda');
   });
 });
+
+describe('googleCalendarUrl', () => {
+  it('fills a timed event in local time and an all-day event with an exclusive end', async () => {
+    const { googleCalendarUrl } = await import('./ical');
+    const timed = new URL(googleCalendarUrl({ summary: 'D 07.00–19.00', description: 'x', allDay: false, start: '2026-12-21T07:00', end: '2026-12-21T19:00', date: '2026-12-21' }));
+    expect(timed.searchParams.get('dates')).toBe('20261221T070000/20261221T190000');
+    expect(timed.searchParams.get('ctz')).toBe('Europe/Ljubljana');
+    const day = new URL(googleCalendarUrl({ summary: 'LD', description: '', allDay: true, date: '2026-12-31' }));
+    expect(day.searchParams.get('dates')).toBe('20261231/20270101');
+  });
+});
