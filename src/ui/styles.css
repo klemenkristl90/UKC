@@ -170,11 +170,11 @@ button.sch-cal-day{cursor:pointer}
   table.sch-grid th,table.sch-grid td{height:34px}
   table.sch-grid td[data-c]{scroll-margin:48px 16px 16px 120px}
   table.sch-grid tfoot th,table.sch-grid tfoot td{position:static}
-  table.sch-grid tfoot th.name{position:sticky;left:0}
+  table.sch-grid tfoot th.name{position:sticky;left:0;bottom:auto}
   .sch-codes{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}
   button.sch-code{min-height:44px;flex:none}
   .sch-palette .sch-actions button,.sch-versionbar button,.sch-versionbar select,.sch-bar button,.sch-bar select{min-height:44px}
   .sch-seltext{min-width:100%}
   .sch-units{width:100%}.sch-units button{flex:1 1 auto}
 }
-@media(max-height:620px){table.sch-grid tfoot th,table.sch-grid tfoot td{position:static}}
+@media(max-height:620px){table.sch-grid tfoot th,table.sch-grid tfoot td{position:static}table.sch-grid tfoot th.name{position:sticky;left:0;bottom:auto}}

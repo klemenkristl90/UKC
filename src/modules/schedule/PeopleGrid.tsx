@@ -326,7 +326,7 @@ export function PeopleGrid(props: PeopleGridProps) {
               const rule = info ? undefined : cov[g].find((c) => c.min !== null);
               return (
                 <tr key={g} style={{ ['--sch-foot' as string]: list.length - 1 - i }}>
-                  <th className="name" scope="row">Število {g}{rule && <span className="note"> zahteva {rule.max === rule.min ? rule.min : `${rule.min}+`}</span>}{info && <span className="note"> (ureja druga enota)</span>}</th>
+                  <th className="name" scope="row" title={info ? 'Ureja druga enota: samo štetje, brez preverjanja' : undefined}>Št. {g}{rule && <span className="note"> zahteva {rule.max === rule.min ? rule.min : `${rule.min}+`}</span>}{info && <span className="note"> druga enota</span>}</th>
                   {cov[g].map((c) => (
                     <td key={c.date} className={c.ok || info ? '' : 'bad'}
                       title={info || c.min === null ? `${g}, ${formatDate(c.date)}: ${c.count}` : `${g}, ${formatDate(c.date)}: ima ${c.count}, zahteva ${c.max === c.min ? c.min : c.max === null ? `najmanj ${c.min}` : `${c.min}–${c.max}`}`}>

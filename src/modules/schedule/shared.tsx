@@ -1,5 +1,5 @@
 // Small pieces shared by the grids of the schedule module.
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ShiftType } from '@/domain/types';
 
 export function cellClass(t: ShiftType | undefined): string {
@@ -64,9 +64,11 @@ export function ProblemList({ problems, onJump }: { problems: Problem[]; onJump:
 }
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
   return (
     <div className="sch-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`sch-dialog ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}
+      <div className={`sch-dialog ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}
         onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
         <div className="row sch-dialog-head">
           <h3>{title}</h3>
