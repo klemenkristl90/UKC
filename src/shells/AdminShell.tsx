@@ -12,7 +12,8 @@ import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
 import { navigate, useRoute } from '@/ui/router';
 import type { AppRoute } from '@/ui/routes';
-import { Icon, initials, pickRoute, useDocumentTitle } from './shared';
+import { Avatar } from '@/ui/Avatar';
+import { Icon, pickRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
 const START = 'plosca';
@@ -20,12 +21,12 @@ const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
   ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave'], ['odsotnosti', 'Odsotnosti'],
-  ['statistika', 'Statistika in pravičnost'], ['izvozi', 'Izvozi'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
+  ['statistika', 'Statistika in pravičnost'], ['izvozi', 'Izvozi'], ['imenik', 'Imenik'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
   ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave'], ['odsotnosti', 'Odsotnosti'],
-  ['statistika', 'Statistika'], ['izvozi', 'Izvozi'], ['urniki-enot', 'Urniki enot'], ['profil', 'Profil'],
+  ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 
 function useCounters(): Record<string, number> {
@@ -55,7 +56,8 @@ export function AdminShell() {
     .map(([path, label]) => ({ route: ROUTES.find((r) => r.path === path), label }))
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
-  const current = pickRoute(allowed, route, asPerson ? START_AS_PERSON : START);
+  // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
+  const current = pickRoute(allowed, route === 'urniki-enot' ? 'uradni-urnik' : route, asPerson ? START_AS_PERSON : START);
   const currentNav = nav.find((n) => n.route === current);
   const title = currentNav?.label ?? current.label;
   useDocumentTitle(`${title} · Urnik UC admin`);
@@ -122,7 +124,7 @@ export function AdminShell() {
             <Icon name="iskanje" size={18} /><span>Išči …</span><kbd>Ctrl K</kbd>
           </button>
           <Bell />
-          {person && <a className="adm-user" href="#profil" title="Moj profil"><span className="emp-avatar" aria-hidden="true">{initials(person.displayName)}</span><span className="adm-user-name">{person.displayName}</span></a>}
+          {person && <a className="adm-user" href="#profil" title="Moj profil"><Avatar person={person} size={36} /><span className="adm-user-name">{person.displayName}</span></a>}
         </header>
         {asPerson && person && (
           <div className="adm-asbar" role="status">

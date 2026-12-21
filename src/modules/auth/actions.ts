@@ -1,7 +1,7 @@
 // All writes of the auth module. Every approval, role change and deactivation leaves an audit entry.
 import { audit, db, newId } from '@/data/db';
 import {
-  buildPerson, CATEGORY_LABELS, defaultRole, normalizeEmail, ROLE_LABELS, type ImportRow, type PersonInput,
+  buildPerson, CATEGORY_LABELS, defaultRole, isValidAvatar, normalizeEmail, ROLE_LABELS, type ImportRow, type PersonInput,
 } from '@/domain/accounts';
 import { nowIso } from '@/domain/clock';
 import { normalizeRoles } from '@/domain/permissions';
@@ -129,6 +129,7 @@ export function saveAdminEdit(actorId: string, before: { person: Person; account
 /** The person edits their own contact data; the account e-mail (sign-in address) follows. */
 export function saveOwnProfile(person: Person) {
   const next: Person = { ...person, displayName: `${person.firstName.trim()} ${person.lastName.trim()}`.trim(), email: normalizeEmail(person.email) };
+  if (!isValidAvatar(next.avatar)) delete next.avatar; // never store an oversized or foreign image
   const before = db.get('persons', person.id);
   db.upsert('persons', next);
   const account = db.list('accounts').find((a) => a.personId === person.id);

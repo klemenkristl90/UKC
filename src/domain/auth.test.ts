@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { can, canEditSchedule, canSeeAbsenceReason, canSeeHealthReason, canSeePayslip, canSeeWishes, normalizeRoles, scopeOf, type Subject } from './permissions';
-import { detectDelimiter, isLastSuperadmin, parseCategory, parsePct, parsePeopleImport, splitLine, validatePerson } from './accounts';
+import { can, canEditSchedule, canSeeAbsenceReason, canSeeContact, canSeeHealthReason, canSeePayslip, canSeeWishes, normalizeRoles, scopeOf, type Subject } from './permissions';
+import { AVATAR_MAX_DATA_URL, AVATAR_PRESETS, isValidAvatar, isValidPhone, detectDelimiter, isLastSuperadmin, parseCategory, parsePct, parsePeopleImport, splitLine, validatePerson } from './accounts';
 import { channelEnabled, inQuietHours, shouldNotify, type NotificationPrefs } from './notificationPrefs';
 import type { UnitId } from './types';
 
@@ -224,5 +224,37 @@ describe('balance visibility', () => {
     expect(canSeeBalance(false, 'A', 'B')).toBe(false);
     expect(canSeeBalance(false, undefined, 'B')).toBe(false);
     expect(canSeeBalance(true, 'A', 'B')).toBe(true);
+  });
+});
+
+describe('contact sharing and avatars', () => {
+  const shared = { id: 'X', shareContact: undefined };
+  const hidden = { id: 'X', shareContact: false };
+  it('contact is shared by default and hidden from others when switched off', () => {
+    expect(canSeeContact(false, 'B', shared)).toBe(true);
+    expect(canSeeContact(false, 'B', { id: 'X', shareContact: true })).toBe(true);
+    expect(canSeeContact(false, 'B', hidden)).toBe(false);
+    expect(canSeeContact(false, null, hidden)).toBe(false);
+  });
+  it('owner and superadmin always see the contact', () => {
+    expect(canSeeContact(false, 'X', hidden)).toBe(true);
+    expect(canSeeContact(true, 'A', hidden)).toBe(true);
+  });
+  it('avatar: presets are unique and valid, uploads must be small image data URLs', () => {
+    expect(new Set(AVATAR_PRESETS.map((a) => a.id)).size).toBe(AVATAR_PRESETS.length);
+    expect(AVATAR_PRESETS.length).toBeGreaterThanOrEqual(12);
+    expect(isValidAvatar(undefined)).toBe(true);
+    expect(isValidAvatar({ kind: 'preset', id: AVATAR_PRESETS[0].id })).toBe(true);
+    expect(isValidAvatar({ kind: 'preset', id: 'nope' })).toBe(false);
+    expect(isValidAvatar({ kind: 'upload', dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' })).toBe(true);
+    expect(isValidAvatar({ kind: 'upload', dataUrl: 'https://example.invalid/a.png' })).toBe(false);
+    expect(isValidAvatar({ kind: 'upload', dataUrl: 'data:text/html;base64,PGI+' })).toBe(false);
+    expect(isValidAvatar({ kind: 'upload', dataUrl: `data:image/webp;base64,${'A'.repeat(AVATAR_MAX_DATA_URL)}` })).toBe(false);
+  });
+  it('phone numbers: digits, spaces, dashes, optional plus', () => {
+    expect(isValidPhone('+386 40 000 002')).toBe(true);
+    expect(isValidPhone('040-000-002')).toBe(true);
+    expect(isValidPhone('abc')).toBe(false);
+    expect(isValidPhone('12')).toBe(false);
   });
 });

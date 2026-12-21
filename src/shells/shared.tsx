@@ -19,6 +19,8 @@ const PATHS: Record<string, string> = {
   statistika: 'M5 20V11M12 20V5M19 20v-7M3 20h18',
   izvozi: 'M12 4v11m-4-4 4 4 4-4M5 19h14',
   profil: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0',
+  'uradni-urnik': 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5',
+  imenik: 'M6 3h12v18H6zM9 8.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8.5 15.5a3.5 3.5 0 0 1 7 0M3 7h3M3 12h3M3 17h3',
   'urniki-enot': 'M4 5h16v14H4zM4 10h16M10 5v14',
   urnik: 'M4 5h16v14H4zM4 10h16M10 5v14M4 14.5h16',
   plosca: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
@@ -39,4 +41,3 @@ export function Icon({ name, size = 22 }: { name: string; size?: number }) {
   );
 }
 
-export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join('').toUpperCase();

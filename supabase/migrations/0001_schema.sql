@@ -94,7 +94,13 @@ create table public.persons (
   notification_prefs jsonb,
   rostered           boolean,                        -- null = rostered
   schedule_note      text,
-  annual_leave_days  numeric(5,1) check (annual_leave_days is null or annual_leave_days >= 0)
+  annual_leave_days  numeric(5,1) check (annual_leave_days is null or annual_leave_days >= 0),
+  avatar             jsonb check (avatar is null or (
+                       (avatar->>'kind' = 'preset' and avatar ? 'id')
+                       or (avatar->>'kind' = 'upload' and avatar ? 'dataUrl' and length(avatar->>'dataUrl') <= 200000))),
+  share_contact      boolean not null default true,  -- phone and e-mail visible to other employees (person_directory)
+  title              text check (title is null or length(title) <= 80),
+  preferred_contact  text check (preferred_contact is null or preferred_contact in ('phone','email','both'))
 );
 create index persons_units_idx on public.persons using gin (units);
 

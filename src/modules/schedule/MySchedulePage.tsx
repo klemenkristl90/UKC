@@ -7,7 +7,7 @@ import { myShifts, nextShift, publishedVersions, type MyShift } from '@/domain/m
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { cellClass } from './shared';
 import { today as getToday } from './today';
-import { appMode } from '@/ui/mode';
+import { PersonalDownloads } from '@/modules/exports/PersonalDownloads';
 
 const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
 
@@ -100,7 +100,6 @@ export function MySchedulePage() {
         <h3 aria-live="polite">{formatMonth(month)}</h3>
         <button type="button" onClick={() => { setMonth(addMonths(month, 1)); setPicked(null); }} aria-label="Naslednji mesec">›</button>
       </div>
-      {appMode() === 'employee' && <p className="note"><a href="#urniki-enot">Poglej objavljene urnike enot in skupni urnik (samo branje)</a></p>}
       {!monthPublished && <p className="placeholder">Urnik za {formatMonth(month)} še ni objavljen.</p>}
 
       {monthPublished && (
@@ -132,6 +131,7 @@ export function MySchedulePage() {
           </div>
         </div>
       )}
+      <PersonalDownloads person={person} month={month} />
     </section>
   );
 }

@@ -167,6 +167,12 @@ export const canSeeWishNotes = (s: Subject | null | undefined, owner: Owner) => 
 /** Hours balance (ure, obveza, saldo) of a person: the owner and the superadmin only. Decision of 21. 12. 2026. */
 export const canSeeBalance = (isSuperadmin: boolean, meId: string | null | undefined, personId: Id) =>
   isSuperadmin || (!!meId && meId === personId);
+/**
+ * Phone and e-mail of a person in the directory: the owner and the superadmin always, everyone else
+ * only when the person shares them (`shareContact` missing = shared). Mirrors person_directory in the database.
+ */
+export const canSeeContact = (isSuperadmin: boolean, meId: string | null | undefined, person: { id: Id; shareContact?: boolean }) =>
+  isSuperadmin || (!!meId && meId === person.id) || person.shareContact !== false;
 export const canSeePayslip = (s: Subject | null | undefined, ownerId: Id) => can(s, 'payslip.read', { ownerId });
 export const canEditSchedule = (s: Subject | null | undefined, unit: UnitId) => can(s, 'schedule.edit', { unit });
 

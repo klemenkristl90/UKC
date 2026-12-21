@@ -54,7 +54,17 @@ export interface Person {
   scheduleNote?: string;
   /** Annual leave quota in days. Missing = DEFAULT_ANNUAL_LEAVE_DAYS (assumption, see domain/stats.ts). */
   annualLeaveDays?: number;
+  /** Profile picture chosen by the person: a built-in preset or a small uploaded image. Missing = initials. */
+  avatar?: PersonAvatar;
+  /** Phone and e-mail visible to other employees in the directory. Missing = true (shared by default). */
+  shareContact?: boolean;
+  /** Free-text job title shown in the directory, e.g. "specialist urgentne medicine". */
+  title?: string;
+  /** How colleagues should reach the person first. */
+  preferredContact?: 'phone' | 'email' | 'both';
 }
+
+export type PersonAvatar = { kind: 'preset'; id: string } | { kind: 'upload'; dataUrl: string };
 
 export interface UserAccount {
   id: Id;
