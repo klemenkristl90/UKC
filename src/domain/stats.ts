@@ -1,0 +1,135 @@
+// Aggregations for "Moja statistika" and the fairness overview. Hours come from personMonthStats (hours.ts).
+import type { Assignment, Holiday, Person, PersonCategory, ShiftType, YearMonth } from './types';
+import { personMonthStats, round1, type PersonMonthStats } from './hours';
+import { shiftTypeMap } from './shiftTypes';
+
+/** Assumption: annual leave quota when the person has none set. Not confirmed by the department. */
+export const DEFAULT_ANNUAL_LEAVE_DAYS = 25;
+/** Assumption: a value above factor × category average counts as an outlier. Adjustable in the fairness view. */
+export const DEFAULT_OUTLIER_FACTOR = 1.5;
+/** Assumption: values below this count are never flagged (1 night against an average of 0.4 is noise). */
+export const OUTLIER_MIN_COUNT = 2;
+
+export interface MonthRow extends PersonMonthStats {
+  month: YearMonth;
+  /** Shift days per unit ('–' = code without a unit). */
+  byUnit: Record<string, number>;
+  /** Absence days per code (LD, BS, SI, ŠD, KU …). */
+  absences: Record<string, number>;
+}
+
+const add = (rec: Record<string, number>, k: string, n = 1) => { rec[k] = (rec[k] ?? 0) + n; };
+
+/** One row per month plus a total over the given months. `assignments` are the person's own. */
+export function personPeriodStats(
+  person: Pick<Person, 'employmentPct'>,
+  months: YearMonth[],
+  assignments: Pick<Assignment, 'date' | 'code'>[],
+  types: ShiftType[],
+  holidays: Holiday[],
+): { months: MonthRow[]; total: MonthRow } {
+  const map = shiftTypeMap(types);
+  const rows = months.map((month): MonthRow => {
+    const mine = assignments.filter((a) => a.date.startsWith(month));
+    const row: MonthRow = { ...personMonthStats(person, month, mine, types, holidays), month, byUnit: {}, absences: {} };
+    for (const a of mine) {
+      const t = map.get(a.code);
+      if (t?.kind === 'shift') add(row.byUnit, t.unit ?? '–');
+      if (t?.kind === 'absence') add(row.absences, t.code);
+    }
+    return row;
+  });
+  const total: MonthRow = {
+    month: '', shifts: 0, absenceDays: 0, hours: 0, obligation: 0, balance: 0, nights: 0,
+    weekendShifts: 0, holidayShifts: 0, unknownCodes: [], byUnit: {}, absences: {},
+  };
+  for (const r of rows) {
+    total.shifts += r.shifts; total.absenceDays += r.absenceDays; total.hours += r.hours;
+    total.obligation += r.obligation; total.nights += r.nights; total.weekendShifts += r.weekendShifts;
+    total.holidayShifts += r.holidayShifts; total.unknownCodes.push(...r.unknownCodes);
+    for (const [k, n] of Object.entries(r.byUnit)) add(total.byUnit, k, n);
+    for (const [k, n] of Object.entries(r.absences)) add(total.absences, k, n);
+  }
+  total.obligation = round1(total.obligation);
+  total.balance = round1(total.hours - total.obligation);
+  return { months: rows, total };
+}
+
+export interface LeaveBalance { quota: number; used: number; remaining: number; quotaAssumed: boolean }
+
+/** Annual leave: quota, LD days in the published schedule of the year, and what is left. */
+export function leaveBalance(person: Pick<Person, 'annualLeaveDays'>, year: number, assignments: Pick<Assignment, 'date' | 'code'>[]): LeaveBalance {
+  const quota = person.annualLeaveDays ?? DEFAULT_ANNUAL_LEAVE_DAYS;
+  const used = assignments.filter((a) => a.code === 'LD' && a.date.startsWith(`${year}-`)).length;
+  return { quota, used, remaining: quota - used, quotaAssumed: person.annualLeaveDays === undefined };
+}
+
+export type FairnessMetric = 'nights' | 'weekendShifts' | 'holidayShifts';
+export const FAIRNESS_METRICS: FairnessMetric[] = ['nights', 'weekendShifts', 'holidayShifts'];
+
+export interface FairnessRow {
+  personId: string;
+  category: PersonCategory;
+  employmentPct: number;
+  shifts: number;
+  hours: number;
+  balance: number;
+  nights: number;
+  weekendShifts: number;
+  holidayShifts: number;
+  /** Counts divided by the employment share (value per full-time equivalent). */
+  norm: Record<FairnessMetric, number>;
+  /** Normalised value above factor × category average. */
+  outlier: Record<FairnessMetric, boolean>;
+}
+export interface CategoryAverage {
+  category: PersonCategory;
+  /** People with at least one shift in the period: the sample the average is taken over. */
+  n: number;
+  /** Average of the normalised values. */
+  norm: Record<FairnessMetric, number>;
+  balance: number;
+  hours: number;
+}
+
+/**
+ * Fairness table for a period. Counts are normalised to the employment share (nights ÷ share),
+ * averaged per category over people with at least one shift, and flagged when above factor × average.
+ */
+export function fairness(
+  persons: Person[],
+  months: YearMonth[],
+  assignments: Pick<Assignment, 'personId' | 'date' | 'code'>[],
+  types: ShiftType[],
+  holidays: Holiday[],
+  factor = DEFAULT_OUTLIER_FACTOR,
+): { rows: FairnessRow[]; averages: CategoryAverage[] } {
+  const byPerson = new Map<string, Pick<Assignment, 'date' | 'code'>[]>();
+  for (const a of assignments) byPerson.set(a.personId, [...(byPerson.get(a.personId) ?? []), a]);
+  const rows = persons.filter((p) => p.active).map((p): FairnessRow => {
+    const t = personPeriodStats(p, months, byPerson.get(p.id) ?? [], types, holidays).total;
+    const share = p.employmentPct > 0 ? p.employmentPct / 100 : 1;
+    return {
+      personId: p.id, category: p.category, employmentPct: p.employmentPct, shifts: t.shifts, hours: t.hours,
+      balance: t.balance, nights: t.nights, weekendShifts: t.weekendShifts, holidayShifts: t.holidayShifts,
+      norm: { nights: round1(t.nights / share), weekendShifts: round1(t.weekendShifts / share), holidayShifts: round1(t.holidayShifts / share) },
+      outlier: { nights: false, weekendShifts: false, holidayShifts: false },
+    };
+  });
+  const averages: CategoryAverage[] = [];
+  for (const category of [...new Set(rows.map((r) => r.category))]) {
+    const sample = rows.filter((r) => r.category === category && r.shifts > 0);
+    const mean = (f: (r: FairnessRow) => number) => (sample.length ? round1(sample.reduce((s, r) => s + f(r), 0) / sample.length) : 0);
+    const avg: CategoryAverage = {
+      category, n: sample.length, balance: mean((r) => r.balance), hours: mean((r) => r.hours),
+      norm: { nights: mean((r) => r.norm.nights), weekendShifts: mean((r) => r.norm.weekendShifts), holidayShifts: mean((r) => r.norm.holidayShifts) },
+    };
+    averages.push(avg);
+    for (const r of sample) {
+      for (const m of FAIRNESS_METRICS) {
+        r.outlier[m] = sample.length > 1 && r[m] >= OUTLIER_MIN_COUNT && avg.norm[m] > 0 && r.norm[m] > factor * avg.norm[m];
+      }
+    }
+  }
+  return { rows, averages };
+}
