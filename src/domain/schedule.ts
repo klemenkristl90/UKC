@@ -10,14 +10,16 @@ export interface Board {
   units: UnitId[];
   label: string;
   layout: 'people' | 'posts';
-  /** Coverage groups shown in the control rows. */
+  /** Coverage groups checked against the rules in the control rows. */
   coverageGroups: string[];
+  /** Groups another unit is responsible for: counted in the control rows, never flagged. */
+  infoGroups: string[];
 }
 
 export const BOARDS: Board[] = [
-  { id: 'EZB', unit: 'EZB', units: ['EZB', 'POD'], label: 'EzB in POD (urnik UC)', layout: 'people', coverageGroups: ['BD', 'BN', 'POD', 'PA1D', 'PA2D', 'PAN'] },
-  { id: 'EZP', unit: 'EZP', units: ['EZP', 'MK'], label: 'EzP in MK', layout: 'people', coverageGroups: ['PA1D', 'PA2D', 'PAN', 'MK'] },
-  { id: 'PRIP', unit: 'PRIP', units: ['PRIP'], label: 'Pripravniki', layout: 'posts', coverageGroups: [] },
+  { id: 'EZB', unit: 'EZB', units: ['EZB', 'POD'], label: 'EzB in POD (urnik UC)', layout: 'people', coverageGroups: ['BD', 'BN', 'POD'], infoGroups: ['PA1D', 'PA2D', 'PAN'] },
+  { id: 'EZP', unit: 'EZP', units: ['EZP', 'MK'], label: 'EzP in MK', layout: 'people', coverageGroups: ['PA1D', 'PA2D', 'PAN', 'MK'], infoGroups: ['POD'] },
+  { id: 'PRIP', unit: 'PRIP', units: ['PRIP'], label: 'Pripravniki', layout: 'posts', coverageGroups: [], infoGroups: [] },
 ];
 
 export function boardOf(unit: UnitId): Board {

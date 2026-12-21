@@ -1,0 +1,128 @@
+// Employee view: my shifts from the latest published versions of all units. Mobile first.
+import { useMemo, useState } from 'react';
+import { useSession } from '@/auth/session';
+import { useTable } from '@/data/db';
+import { addDays, addMonths, dayOf, formatDate, formatMonth, monthDates, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
+import { myShifts, nextShift, publishedVersions, type MyShift } from '@/domain/mySchedule';
+import { shiftTypeMap } from '@/domain/shiftTypes';
+import { cellClass } from './shared';
+import { today as getToday } from './today';
+
+const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+function whenText(today: string, date: string): string {
+  const n = daysBetween(today, date);
+  return n === 0 ? 'danes' : n === 1 ? 'jutri' : n === 2 ? 'pojutrišnjem' : `čez ${n} dni`;
+}
+const timesText = (s: MyShift) => (s.times ? `${s.times.start}–${s.times.end}` : s.kind === 'absence' ? 'cel dan' : 'čas ni določen');
+
+export function MySchedulePage() {
+  const { person } = useSession();
+  const today = getToday();
+  const versions = useTable('versions');
+  const assignments = useTable('assignments');
+  const types = useTable('shiftTypes');
+  const posts = useTable('posts');
+  const holidays = useTable('holidays');
+  const persons = useTable('persons');
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const published = useMemo(() => publishedVersions(versions), [versions]);
+  const shifts = useMemo(
+    () => (person ? myShifts(person.id, published, assignments, types, posts, holidays) : []),
+    [person, published, assignments, types, posts, holidays],
+  );
+  const tmap = useMemo(() => shiftTypeMap(types), [types]);
+  const nameOf = useMemo(() => new Map(persons.map((p) => [p.id, p.displayName])), [persons]);
+  const hol = useMemo(() => new Map(holidays.map((h) => [h.date, h.name])), [holidays]);
+  const next = nextShift(shifts, today);
+  const inMonth = shifts.filter((s) => s.date.startsWith(month));
+  const byDate = useMemo(() => {
+    const m = new Map<string, MyShift[]>();
+    for (const s of inMonth) m.set(s.date, [...(m.get(s.date) ?? []), s]);
+    return m;
+  }, [inMonth]);
+  const monthPublished = published.some((v) => v.month === month);
+  const dates = monthDates(month);
+  const lead = weekday(dates[0]);
+  const withMe = (s: MyShift) => (s.coworkers.length ? s.coworkers.map((id) => nameOf.get(id) ?? id).join(', ') : null);
+
+  if (!person) return <section><h2>Moj urnik</h2><p className="note">Ni prijavljene osebe.</p></section>;
+  const upcoming = inMonth.filter((s) => s.date >= today);
+  const past = inMonth.filter((s) => s.date < today);
+
+  const item = (s: MyShift) => (
+    <li key={`${s.date}${s.code}${s.label}`} id={`schm-${s.date}`} className={`sch-my-item ${picked === s.date ? 'on' : ''} ${s.date === today ? 'today' : ''}`}>
+      <div className="sch-my-date">
+        <b>{dayOf(s.date)}. {Number(s.date.slice(5, 7))}.</b>
+        <span className={hol.has(s.date) ? 'red' : 'note'}>{WEEKDAYS_SHORT[weekday(s.date)]}{hol.has(s.date) ? ', praznik' : ''}</span>
+      </div>
+      <span className={`sch-chip ${cellClass(tmap.get(s.code))}`}>{s.label}</span>
+      <div className="sch-my-info">
+        <div><b>{timesText(s)}</b> {s.times?.special && <span className="badge">vikend / praznik</span>}</div>
+        <div className="note">{s.name}{s.isNight && s.times ? `, konec ${formatDate(addDays(s.date, 1))}` : ''}</div>
+        {withMe(s) && <div className="note">Z mano: {withMe(s)}</div>}
+      </div>
+    </li>
+  );
+
+  return (
+    <section className="sch-my">
+      <h2>Moj urnik</h2>
+      <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot. Danes je {formatDate(today)}.</p>
+
+      <div className="panel sch-next">
+        <h3>Naslednja izmena</h3>
+        {next ? (
+          <>
+            <div className="big">{next.label}</div>
+            <p className="sch-next-when"><b>{WEEKDAY_FULL[weekday(next.date)]}, {formatDate(next.date)}</b> ({whenText(today, next.date)})</p>
+            <p>{timesText(next)}{next.times?.special ? ' (vikend / praznik)' : ''}, {next.name}</p>
+            {withMe(next) && <p className="note">Z mano: {withMe(next)}</p>}
+          </>
+        ) : <p className="note">V objavljenih urnikih nimaš prihodnjih izmen.</p>}
+      </div>
+
+      <div className="row sch-my-month">
+        <button type="button" onClick={() => { setMonth(addMonths(month, -1)); setPicked(null); }} aria-label="Prejšnji mesec">‹</button>
+        <h3 aria-live="polite">{formatMonth(month)}</h3>
+        <button type="button" onClick={() => { setMonth(addMonths(month, 1)); setPicked(null); }} aria-label="Naslednji mesec">›</button>
+      </div>
+      {!monthPublished && <p className="placeholder">Urnik za {formatMonth(month)} še ni objavljen.</p>}
+
+      {monthPublished && (
+        <div className="sch-my-cols">
+          <div>
+            <div className="sch-cal" role="grid" aria-label={`Koledar, ${formatMonth(month)}`}>
+              {WEEKDAYS_SHORT.map((w) => <div key={w} className="sch-cal-head" role="columnheader">{w}</div>)}
+              {Array.from({ length: lead }, (_, i) => <div key={`e${i}`} />)}
+              {dates.map((d) => {
+                const list = byDate.get(d);
+                const cls = `sch-cal-day ${d === today ? 'today' : ''} ${weekday(d) >= 5 || hol.has(d) ? 'we' : ''} ${picked === d ? 'on' : ''}`;
+                const label = `${formatDate(d)}${hol.has(d) ? `, ${hol.get(d)}` : ''}: ${list ? list.map((s) => `${s.label} ${timesText(s)}`).join(', ') : 'prosto'}`;
+                return list ? (
+                  <button key={d} type="button" className={cls} aria-label={label} title={label}
+                    onClick={() => { setPicked(d); document.getElementById(`schm-${d}`)?.scrollIntoView({ block: 'center' }); }}>
+                    <span className={hol.has(d) ? 'red' : ''}>{dayOf(d)}</span>
+                    {list.map((s) => <span key={s.code + s.label} className={`sch-chip ${cellClass(tmap.get(s.code))}`}>{s.label.split(' (')[0]}</span>)}
+                  </button>
+                ) : (
+                  <div key={d} className={cls} aria-label={label} title={hol.get(d)}><span className={hol.has(d) ? 'red' : ''}>{dayOf(d)}</span></div>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            {inMonth.length === 0 && <p className="note">Ta mesec nimaš vpisanih izmen.</p>}
+            {upcoming.length > 0 && <><h3>Prihajajoče</h3><ul className="sch-my-list">{upcoming.map(item)}</ul></>}
+            {past.length > 0 && <><h3>Pretekle</h3><ul className="sch-my-list past">{past.map(item)}</ul></>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
