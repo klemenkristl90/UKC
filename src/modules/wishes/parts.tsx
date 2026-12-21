@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTable } from '@/data/db';
 import { today } from './today';
-import { addDays, addMonths, dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
+import { addDays, dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
 import type { Holiday, ISODate, MonthPeriod, Person, WishSubmission, YearMonth } from '@/domain/types';
 import {
   calendarWeeks, dateRange, effectiveWishes, expandStandingWishes, obligationCounter,
-  publishedBalance, WISH_ASSUMPTIONS, WISH_TYPES, wishInfo, type EffectiveWish, type StandingOccurrence,
+  WISH_ASSUMPTIONS, WISH_TYPES, wishInfo, type EffectiveWish, type StandingOccurrence,
 } from '@/domain/wishes';
 
 export const WEEKDAYS_LONG = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
@@ -163,21 +163,10 @@ export function CalendarLegend() {
   );
 }
 
-/** Carry-over from the previous month's published schedule (null when there is none). */
-export function useCarryOver(person: Person, month: YearMonth): number | null {
-  const versions = useTable('versions');
-  const assignments = useTable('assignments');
-  const types = useTable('shiftTypes');
-  const holidays = useTable('holidays');
-  return useMemo(
-    () => publishedBalance(person, addMonths(month, -1), versions, assignments, types, holidays),
-    [person, month, versions, assignments, types, holidays],
-  );
-}
-
 export function useCounter(person: Person, month: YearMonth, effective: EffectiveWish[]) {
   const holidays = useTable('holidays');
-  const carryOver = useCarryOver(person, month);
+  // No carry-over of the balance of the previous month in the counter (decision of 21. 12. 2026).
+  const carryOver = null;
   return useMemo(
     () => obligationCounter({ month, employmentPct: person.employmentPct, holidays, wishes: effective, carryOver }),
     [month, person.employmentPct, holidays, effective, carryOver],
@@ -189,11 +178,9 @@ export function CounterPanel({ person, month, effective, submission }: {
 }) {
   const holidays = useTable('holidays');
   const c = useCounter(person, month, effective);
-  const prev = formatMonth(addMonths(month, -1)).split(' ')[0];
   const monthHolidays = holidays.filter((h) => h.date.startsWith(month));
   const perDay = WISH_ASSUMPTIONS.leaveHoursPerDay;
   const counts = WISH_TYPES.map((t) => [t, effective.filter((w) => w.type === t.type).length] as const).filter(([, n]) => n > 0);
-  const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtH(Math.abs(n))}`;
   return (
     <aside className="panel wi-counter" aria-label="Števec obveze">
       <h3 style={{ marginTop: 0 }}>Števec obveze</h3>
@@ -213,13 +200,11 @@ export function CounterPanel({ person, month, effective, submission }: {
         <span>Dopust iz želja ({c.leaveDays} × {perDay} h)</span><b>{c.leaveDays ? `−${fmtH(c.leaveDays * perDay)}` : fmtH(0)}</b>
         {c.educationDays > 0 && <><span>Izobraževanje SI ({c.educationDays} × {perDay} h)</span><b>−{fmtH(c.educationDays * perDay)}</b></>}
         {c.sickDays > 0 && <><span>Bolniška BS ({c.sickDays} × {perDay} h)</span><b>−{fmtH(c.sickDays * perDay)}</b></>}
-        <span>Prenos salda iz meseca {prev}</span>
-        <b className={c.carryOver !== null && c.carryOver < 0 ? 'red' : ''}>{c.carryOver === null ? 'ni objavljenega urnika' : signed(c.carryOver)}</b>
         <span><b>Še za razpis</b></span><b>{fmtH(Math.max(0, c.remainingHours))}</b>
       </div>
       {c.remainingHours < 0 && <p className="note">Obveza je že presežena za {fmtH(-c.remainingHours)}.</p>}
       <p className="note">
-        <span className="badge">predpostavka</span> Dan dopusta, izobraževanja in bolniške šteje {perDay} h kot v Excel urniku (kadrovski sistem šteje 8 h), šteje samo na delovni dan. Presežek iz prejšnjega meseca zmanjša, primanjkljaj poveča število izmen.
+        <span className="badge">predpostavka</span> Vsak vnos (izmena, dopust, izobraževanje, bolniška) šteje {perDay} h, ker so izmene 7–19 in 19–7. Dopust šteje samo na delovni dan.
       </p>
       <h3>Moje želje</h3>
       {counts.length === 0 ? <p className="note">Še ni želja.</p> : (

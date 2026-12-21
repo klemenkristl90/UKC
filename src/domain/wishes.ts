@@ -43,9 +43,10 @@ export function wishInfo(type: WishType): WishTypeInfo {
 export const WISH_ASSUMPTIONS = {
   /**
    * Hours credited for one day of leave (LD), education (SI) or sick leave (BS) in the obligation counter.
-   * The old Excel counted 12 h per absence day; the HR system counts 8 h. Decided 21. 12. 2026: 8 h.
+   * Moj mesec counts every entry as a 12-hour shift (07-19, 19-07), leave included (decision of 21. 12. 2026).
+   * The statistics still credit absence days with 8 h.
    */
-  leaveHoursPerDay: 8,
+  leaveHoursPerDay: 12,
   /** Leave entered on a weekend or public holiday does not use up a leave day. Not confirmed. */
   leaveOnWorkdaysOnly: true,
   /** A "weekends only" standing wish also applies to public holidays. Not confirmed. */

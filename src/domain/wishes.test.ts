@@ -90,8 +90,8 @@ describe('obligation counter', () => {
     const c = obligationCounter({ month: FEB, employmentPct: 50, holidays: h27, wishes, carryOver: null });
     expect(c.obligation).toBe(76);
     expect(c.leaveDays).toBe(3);
-    expect(c.absenceHours).toBe(24);
-    expect(c.shiftsMissing).toBe(5); // 52 h left
+    expect(c.absenceHours).toBe(36);
+    expect(c.shiftsMissing).toBe(4); // 40 h left
     const excel = obligationCounter({ month: FEB, employmentPct: 50, holidays: h27, wishes, carryOver: null, leaveHoursPerDay: 12 });
     expect(excel.remainingHours).toBe(40);
   });
@@ -100,7 +100,7 @@ describe('obligation counter', () => {
     const c = obligationCounter({ month: FEB, employmentPct: 100, holidays: h27, wishes, carryOver: null });
     expect(c.leaveDays).toBe(1);
     expect(c.educationDays).toBe(1);
-    expect(c.absenceHours).toBe(16);
+    expect(c.absenceHours).toBe(24);
   });
   it('applies the carry-over: surplus lowers, deficit raises the missing shifts', () => {
     const base = { month: FEB, employmentPct: 100, holidays: h27, wishes: [] };
@@ -182,15 +182,15 @@ describe('sick leave (BS)', () => {
     expect(WISH_TYPES.map((t) => t.type)).toContain('BS');
     expect(wishInfo('BS')).toMatchObject({ code: 'BS', label: 'Bolniška', tone: 'leave', defaultPriority: 'must' });
   });
-  it('counts like leave: 8 h per working day, weekends do not count', () => {
+  it('counts like leave: 12 h per working day, weekends do not count', () => {
     const base = { month: FEB, employmentPct: 100, holidays: h27, carryOver: null };
     const none = obligationCounter({ ...base, wishes: [] });
     const sick = obligationCounter({ ...base, wishes: [{ date: '2027-02-02', type: 'BS' }, { date: '2027-02-03', type: 'BS' }, { date: '2027-02-06', type: 'BS' }] });
     expect(sick.sickDays).toBe(2);
     expect(sick.absenceHours).toBe(2 * WISH_ASSUMPTIONS.leaveHoursPerDay);
-    expect(sick.remainingHours).toBe(none.remainingHours - 16);
+    expect(sick.remainingHours).toBe(none.remainingHours - 24);
     const mixed = obligationCounter({ ...base, wishes: [{ date: '2027-02-02', type: 'LD' }, { date: '2027-02-03', type: 'SI' }, { date: '2027-02-04', type: 'BS' }] });
-    expect(mixed.absenceHours).toBe(24);
+    expect(mixed.absenceHours).toBe(36);
   });
   it('is unavailable on the day summary and counted as leave', () => {
     const out = daySum(FEB, ['A'], [wish('A', 3, 'BS')], [], h27, []);
