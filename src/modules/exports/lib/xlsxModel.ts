@@ -123,7 +123,7 @@ function buildSheet(d: ScheduleExport, types: ShiftType[], group: ScheduleExport
       set(FIRST_DAY_COL + di, r, { v: code || undefined, s: !date || isWeekend(date) || holidaySet.has(date) ? OFF_DAY : DAY });
     }
     const range = `$${firstDay}${r}:$${lastDay}${r}`;
-    codes.forEach((c) => set(codeCols[c], r, { f: `COUNTIF(${range},"${c}")`, v: count[c] ?? 0, s: NUM }));
+    codes.forEach((c) => set(codeCols[c], r, { f: `COUNTIF(${range},"${xlText(c)}")`, v: count[c] ?? 0, s: NUM }));
     const shifts = shiftCodes.reduce((n, c) => n + (count[c] ?? 0), 0);
     const hours = codes.reduce((n, c) => n + (count[c] ?? 0) * credit(c), 0);
     const pct = row?.person.employmentPct;
@@ -168,7 +168,7 @@ function buildSheet(d: ScheduleExport, types: ShiftType[], group: ScheduleExport
     for (let di = 0; di < 31; di++) {
       const col = colName(FIRST_DAY_COL + di);
       const n = group.rows.filter((row) => row.codes[di] === code).length;
-      set(col, r, { f: `COUNTIF(${col}$${first}:${col}$${last},"${code}")`, v: n, s: NUM });
+      set(col, r, { f: `COUNTIF(${col}$${first}:${col}$${last},"${xlText(code)}")`, v: n, s: NUM });
     }
   });
 
@@ -240,13 +240,30 @@ export function xlsxFileName(d: ScheduleExport): string {
   return `Razpored ${d.unitLabel} ${mo} ${name} ${y}${d.draft ? ' OSNUTEK' : ''}.xlsx`;
 }
 
-/** Sheet as a rectangular array for the on-page preview and for copying (values or formulas). */
-export function sheetGrid(sheet: XSheet, mode: 'values' | 'formulas' = 'values', argSeparator: ',' | ';' = ','): string[][] {
+/** A text constant inside a formula string literal: double the quotes. */
+function xlText(s: string): string {
+  return s.replace(/"/g, '""');
+}
+
+/**
+ * Text that a spreadsheet would read as a formula when pasted (=, +, -, @, tab, CR at the start) gets a
+ * leading apostrophe, so a name or code typed by a user can never run as a formula (CSV/TSV injection).
+ */
+export function pasteSafe(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
+/**
+ * Sheet as a rectangular array for the on-page preview and for copying (values or formulas).
+ * `forPaste` escapes text cells that would otherwise be read as formulas (see pasteSafe).
+ */
+export function sheetGrid(sheet: XSheet, mode: 'values' | 'formulas' = 'values', argSeparator: ',' | ';' = ',', forPaste = false): string[][] {
   const { cols, rows } = sheetExtent(sheet);
   const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''));
   for (const [ref, cell] of Object.entries(sheet.cells)) {
     const { col, row } = splitRef(ref);
-    grid[row - 1][col - 1] = mode === 'formulas' && cell.f !== undefined ? `=${cell.f.replace(/,/g, argSeparator)}` : cell.v === undefined ? '' : String(cell.v);
+    grid[row - 1][col - 1] = mode === 'formulas' && cell.f !== undefined ? `=${cell.f.replace(/,/g, argSeparator)}`
+      : cell.v === undefined ? '' : typeof cell.v === 'string' && forPaste ? pasteSafe(cell.v) : String(cell.v);
   }
   return grid;
 }
@@ -256,5 +273,5 @@ export function sheetGrid(sheet: XSheet, mode: 'values' | 'formulas' = 'values',
  * Slovenian Excel separates function arguments with ';', English with ','.
  */
 export function sheetTsv(sheet: XSheet, mode: 'values' | 'formulas' = 'values', argSeparator: ',' | ';' = ','): string {
-  return sheetGrid(sheet, mode, argSeparator).map((row) => row.map((v) => v.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\r\n');
+  return sheetGrid(sheet, mode, argSeparator, true).map((row) => row.map((v) => v.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\r\n');
 }

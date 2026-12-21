@@ -12,7 +12,7 @@ import { allLatestPublished, buildPersonalExport, buildScheduleExport, exportabl
 import { parseTtf } from './ttf';
 import { measureWith, writePdf, type PdfFonts } from './pdfWriter';
 import { layoutPersonal, layoutUnitSchedule } from './schedulePdf';
-import { buildWorkbook, sheetTsv, xlsxFileName } from './xlsxModel';
+import { buildWorkbook, pasteSafe, sheetTsv, xlsxFileName } from './xlsxModel';
 import { colName, writeXlsx } from './xlsxWriter';
 
 const fontDir = path.resolve(import.meta.dirname, '../fonts');
@@ -253,6 +253,19 @@ describe('Excel in the existing layout', () => {
     expect(values[5].split('\t').slice(1, 4)).toEqual(['Specialist 01', 'KU', '']);
     const formulas = sheetTsv(workbook.sheets[0], 'formulas', ';').split('\r\n');
     expect(formulas[5].split('\t')[38]).toBe('=COUNTIF($C6:$AG6;"BD1")');
+  });
+
+  it('never lets a name typed by a user run as a formula when the TSV is pasted', () => {
+    const evil: Person = { ...guests[0], id: 'EVIL', displayName: '=HYPERLINK("x","y")', firstName: '=HYPERLINK("x"', lastName: '"y")' };
+    const t = { ...tables, persons: [...tables.persons, evil], assignments: [...tables.assignments, { id: 'e1', versionId: SEED_VERSION_ID, personId: 'EVIL', date: '2027-01-09', code: 'BD3', source: 'manual' as const }] };
+    const wbk = buildWorkbook(buildScheduleExport(published, t), t.shiftTypes).workbook;
+    for (const mode of ['values', 'formulas'] as const) {
+      const text = wbk.sheets.map((s) => sheetTsv(s, mode)).join('\r\n');
+      expect(text).toContain(`'=HYPERLINK("x","y")`);
+      expect(text.split(/[\t\r\n]+/).filter((c) => c.startsWith('=HYPERLINK'))).toEqual([]);
+    }
+    expect(pasteSafe('-5')).toBe("'-5");
+    expect(pasteSafe('BD-8')).toBe('BD-8');
   });
 
   it('gives pripravniki a days × posts sheet', async () => {
