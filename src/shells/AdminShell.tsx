@@ -26,7 +26,7 @@ const ADMIN_NAV: [path: string, label: string][] = [
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moj mesec'], ['menjave', 'Menjave in bolniška'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in bolniška'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 

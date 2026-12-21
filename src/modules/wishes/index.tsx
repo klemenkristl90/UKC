@@ -5,7 +5,7 @@ import { MyMonthPage } from './MyMonthPage';
 import { wishesSeed } from './seedData';
 
 export const routes: AppRoute[] = [
-  { path: 'moj-mesec', label: 'Moj mesec', audience: ['employee'], element: <MyMonthPage /> },
+  { path: 'moj-mesec', label: 'Moje želje', audience: ['employee'], element: <MyMonthPage /> },
   { path: 'plosca', label: 'Plošča', admin: true, audience: ['admin'], element: <BoardPage /> },
 ];
 

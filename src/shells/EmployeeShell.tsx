@@ -14,7 +14,7 @@ import './shells.css';
 
 const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
-const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Mesec'], ['menjave', 'Menjave']];
+const BAR: [path: string, label: string][] = [['moj-urnik', 'Urnik'], ['uradni-urnik', 'Uradni'], ['moj-mesec', 'Želje'], ['menjave', 'Menjave']];
 const MORE = ['statistika', 'placa', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik' };
 

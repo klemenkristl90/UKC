@@ -327,6 +327,18 @@ function Periods({ actor }: { actor: string }) {
   const [result, setResult] = useState<Result | null>(null);
   const sorted = [...periods].sort((a, b) => a.month.localeCompare(b.month));
   const next = addMonths(sorted[sorted.length - 1]?.month ?? today().slice(0, 7), 1);
+  const [bulk, setBulk] = useState(12);
+  /** Opens the months after the last one in one go (wish deadline: the 15th of the month before), without touching existing months. */
+  const openAhead = () => {
+    let m = next; let added = 0;
+    for (let i = 0; i < bulk; i++, m = addMonths(m, 1)) {
+      if (periods.some((p) => p.month === m)) continue;
+      db.upsert('periods', { id: m, month: m, wishDeadline: `${addMonths(m, -1)}-15`, status: 'collecting' });
+      added++;
+    }
+    log(actor, 'settings.period.create', `Odprto zbiranje želja za naslednjih ${added} mesecev`);
+    setResult({ ok: true, message: `Odprto zbiranje želja za ${added} mesecev naprej. Roke lahko uredite posamično.` });
+  };
   const save = () => {
     if (!draft) return;
     const errs: string[] = [];
@@ -344,6 +356,9 @@ function Periods({ actor }: { actor: string }) {
     <div className="ot-narrow">
       <div className="row ot-between">
         <p className="note ot-grow">Mesečna obdobja: rok za oddajo želja in stanje priprave urnika. Običajno je rok okoli 15. v mesecu pred tem.</p>
+        <select aria-label="Koliko mesecev odpreti" value={bulk} onChange={(e) => setBulk(Number(e.target.value))}>
+          {[3, 6, 12].map((n) => <option key={n} value={n}>{n} mesecev</option>)}</select>
+        <button onClick={openAhead}>Odpri naprej</button>
         <button className="pri" onClick={() => { setDraft({ id: next, month: next, wishDeadline: `${addMonths(next, -1)}-15`, status: 'collecting' }); setErrors([]); setResult(null); }}>Dodaj {formatMonth(next)}</button>
       </div>
       <Feedback result={result} />

@@ -238,7 +238,7 @@ export function MonthSelect({ month, onChange }: { month: YearMonth; onChange: (
     <label className="wi-inline">
       <span className="note">Mesec</span>
       <select value={month} onChange={(e) => onChange(e.target.value)}>
-        {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+        {months.map((m) => { const st = periods.find((p) => p.month === m)?.status; return <option key={m} value={m}>{formatMonth(m)}{st === 'collecting' ? ' · odprto' : st === 'locked' ? ' · zaklenjeno' : ''}</option>; })}
       </select>
     </label>
   );

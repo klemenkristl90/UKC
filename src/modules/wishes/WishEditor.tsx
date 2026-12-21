@@ -33,7 +33,7 @@ export function WishEditor(props: Props) {
     return <section><h2>Uredi želje</h2><p>Tuje želje lahko ureja samo admin urnika.</p></section>;
   }
   if (props.mode === 'self' && props.person.id !== me?.id) {
-    return <section><h2>Moj mesec</h2><p>Svoje želje lahko ureja samo prijavljena oseba.</p></section>;
+    return <section><h2>Moje želje</h2><p>Svoje želje lahko ureja samo prijavljena oseba.</p></section>;
   }
   return <Editor {...props} actor={me!} />;
 }
@@ -123,7 +123,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
   return (
     <section className={`wi-page ${showPick ? 'wi-has-pick' : ''}`}>
       <div className="row wi-head">
-        <h2>{admin ? `Uredi želje: ${person.displayName}, ${formatMonth(month)}` : 'Moj mesec'}</h2>
+        <h2>{admin ? `Uredi želje: ${person.displayName}, ${formatMonth(month)}` : 'Moje želje'}</h2>
         {!admin && onMonth && <MonthSelect month={month} onChange={onMonth} />}
       </div>
       <p className="row wi-status" role="status">
