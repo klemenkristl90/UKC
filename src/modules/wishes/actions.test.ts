@@ -87,3 +87,20 @@ describe('admin edit', () => {
     expect(notes('wish_admin_changed')).toHaveLength(0);
   });
 });
+
+import { carryRecurring, setRecurring, setWishes as setW } from './actions';
+describe('recurring wishes', () => {
+  it('copies a recurring wish into the next month, same day, once', () => {
+    db.reset();
+    setW('P_REC', ['2027-02-10', '2027-01-31'], { type: 'X', priority: 'must' });
+    setRecurring('P_REC', '2027-01-31', true);
+    setRecurring('P_REC', '2027-02-10', true);
+    carryRecurring('P_REC', '2027-02');
+    const ws = db.list('wishes').filter((w) => w.personId === 'P_REC').map((w) => w.date).sort();
+    // 31 Jan has no counterpart in February; 10 Feb is carried into March.
+    expect(ws).toEqual(['2027-01-31', '2027-02-10', '2027-03-10']);
+    expect(db.get('wishes', 'w_P_REC_2027-03-10')?.carried).toBe(true);
+    setRecurring('P_REC', '2027-02-10', false);
+    expect(db.get('wishes', 'w_P_REC_2027-02-10')?.recurring).toBeUndefined();
+  });
+});

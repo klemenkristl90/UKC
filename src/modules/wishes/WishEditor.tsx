@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
-import { formatDate, formatMonth, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
-import type { ISODate, Person, StandingWish, Wish, WishType, YearMonth } from '@/domain/types';
+import { formatDate, formatMonth, weekday } from '@/domain/dates';
+import type { ISODate, Person, Wish, WishType, YearMonth } from '@/domain/types';
 import { collectState, deadlineText, describeStanding, WISH_TYPES, wishEditRules, wishInfo } from '@/domain/wishes';
 import {
-  addStanding, adminSaved, findSubmission, patchSubmission, patchWish, removeAllWishes, removeWishes,
-  requestChange, restoreWishes, setStandingException, setWishes, submit, unlock,
+  adminSaved, findSubmission, patchSubmission, patchWish, removeAllWishes, removeWishes,
+  requestChange, restoreWishes, setRecurring, setStandingException, setWishes, submit, unlock,
 } from './actions';
 import {
   CalendarLegend, CounterPanel, MonthSelect, SubmissionSummary, useCounter, usePersonMonth, WEEKDAYS_LONG, WishCalendar, wishText,
@@ -234,12 +234,18 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
               {selDay.length === 0 && selCancelled.length === 0 && <span className="note"> · brez želje</span>}
               {selDay.map((w) => (
                 <div key={w.wishId ?? w.standingId} className="row wi-detail-row">
-                  <span><span className={`wi-chip wi-t-${wishInfo(w.type).tone}`}>{wishInfo(w.type).code}</span> {wishText(w)} · {w.priority === 'must' ? 'nujno' : 'zaželeno'}{w.source === 'standing' ? ' · trajna želja' : ''}{w.note && w.source === 'standing' ? ` (${w.note})` : ''}</span>
+                  <span><span className={`wi-chip wi-t-${wishInfo(w.type).tone}`}>{wishInfo(w.type).code}</span> {wishText(w)} · {w.priority === 'must' ? 'nujno' : 'zaželeno'}{w.source === 'standing' ? ' · trajna želja' : ''}{w.source === 'manual' && w.recurring ? ' · ↻ ponavljajoča' : ''}{w.note && w.source === 'standing' ? ` (${w.note})` : ''}</span>
                   {editable && w.source === 'standing' && w.standingId && (
                     <button type="button" className="small" onClick={() => { edited(); setStandingException(w.standingId!, [current], true); }}>Prekliči za ta dan</button>
                   )}
                   {editable && w.source === 'manual' && (
                     <button type="button" className="small" onClick={() => { edited(); removeWishes(person.id, [current]); }}>Odstrani</button>
+                  )}
+                  {editable && w.source === 'manual' && w.wishId && (
+                    <label className="wi-check wi-recurring">
+                      <input type="checkbox" checked={!!w.recurring} onChange={(e) => { edited(); setRecurring(person.id, current, e.target.checked); }} />
+                      {' '}Ponavljaj tudi naslednji mesec
+                    </label>
                   )}
                 </div>
               ))}
@@ -267,10 +273,6 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
                 <fieldset className="wi-form" disabled={!editable}>
                   <legend className="wi-vh">Podatki oddaje</legend>
                   <label className="wi-check"><input type="checkbox" checked={away} onChange={(e) => patchSubmission(person.id, month, { awayWholeMonth: e.target.checked })} /> Ta mesec me ni (cel mesec)</label>
-                  <div className="row">
-                    <Stepper label="Želeno število dnevnih izmen" value={submission?.wantedDayShifts} onChange={(v) => patchSubmission(person.id, month, { wantedDayShifts: v })} />
-                    <Stepper label="Želeno število nočnih izmen" value={submission?.wantedNightShifts} onChange={(v) => patchSubmission(person.id, month, { wantedNightShifts: v })} />
-                  </div>
                   <label className="wi-check"><input type="checkbox" checked={!!submission?.noOvertime} onChange={(e) => patchSubmission(person.id, month, { noOvertime: e.target.checked })} /> Ne želim nadur (samo polna obveza)</label>
                   <label className="wi-field"><span>Opomba za admina (vidi jo samo admin urnika)</span>
                     <textarea rows={3} value={submission?.freeText ?? ''} maxLength={600} placeholder="Kar ne gre v koledar."
@@ -287,8 +289,6 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
               <SubmissionSummary submission={submission} showNote />
             </>
           )}
-
-          {!admin && <StandingEditor person={person} list={myStanding} />}
 
           {!admin && rules.canEdit && (
             <div className="wi-submit">
@@ -330,21 +330,6 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
   );
 }
 
-function Stepper({ label, value, onChange }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
-  const set = (n: number) => onChange(Math.max(0, Math.min(31, n)));
-  return (
-    <div className="wi-field wi-stepper" role="group" aria-label={label}>
-      <span>{label}</span>
-      <div className="row">
-        <button type="button" aria-label="Manj" onClick={() => set((value ?? 0) - 1)} disabled={!value}>−</button>
-        <input type="number" inputMode="numeric" min={0} max={31} aria-label={label} value={value ?? ''} placeholder="–"
-          onChange={(e) => (e.target.value === '' ? onChange(undefined) : set(Number(e.target.value)))} />
-        <button type="button" aria-label="Več" onClick={() => set((value ?? 0) + 1)}>+</button>
-      </div>
-    </div>
-  );
-}
-
 /** After the deadline (or when the month is locked) the person can only send a message to the admin. */
 function ChangeRequest({ person, month, reason }: { person: Person; month: YearMonth; reason: string }) {
   const [text, setText] = useState('');
@@ -362,49 +347,3 @@ function ChangeRequest({ person, month, reason }: { person: Person; month: YearM
   );
 }
 
-const STANDING_TYPES: WishType[] = ['XN', 'XD', 'X', 'F', 'WD', 'WN', 'MENTOR', 'EXT'];
-const WHEN_OPTIONS: { value: string; label: string; weekday: number | null; weekendOnly: boolean }[] = [
-  { value: 'weekend', label: 'ob vikendih (sob, ned)', weekday: null, weekendOnly: true },
-  ...WEEKDAYS_SHORT.map((_, i) => ({ value: `d${i}`, label: describeStanding({ weekday: i, type: 'X' }).split(' · ')[1], weekday: i, weekendOnly: false })),
-  { value: 'all', label: 'vsak dan', weekday: null, weekendOnly: false },
-];
-
-function StandingEditor({ person, list }: { person: Person; list: StandingWish[] }) {
-  const [type, setType] = useState<WishType>('XN');
-  const [when, setWhen] = useState('d1');
-  const [note, setNote] = useState('');
-  return (
-    <details className="wi-standing-box" open={list.length > 0}>
-      <summary><b>Trajne želje</b> <span className="note">({list.length}) vsak mesec se predizpolnijo kot predlog</span></summary>
-      {list.length === 0 ? <p className="note">Nimaš trajnih želja. Primer: »Ne noč ob torkih«, »Ne noč ob vikendih«.</p> : (
-        <ul className="wi-standing-list">
-          {list.map((s) => (
-            <li key={s.id} className="row">
-              <span><span className={`wi-chip wi-t-${wishInfo(s.type).tone}`}>↻ {wishInfo(s.type).code}</span> {describeStanding(s)}{s.note ? ` (${s.note})` : ''}</span>
-              <button type="button" className="small" aria-label={`Odstrani trajno željo: ${describeStanding(s)}`} onClick={() => db.remove('standingWishes', s.id)}>Odstrani</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form className="row wi-standing-add" onSubmit={(e) => {
-        e.preventDefault();
-        const w = WHEN_OPTIONS.find((o) => o.value === when)!;
-        addStanding(person.id, { type, weekday: w.weekday, weekendOnly: w.weekendOnly, note: note.trim() || undefined });
-        setNote('');
-      }}>
-        <label className="wi-field"><span>Vrsta</span>
-          <select value={type} onChange={(e) => setType(e.target.value as WishType)}>
-            {STANDING_TYPES.map((t) => <option key={t} value={t}>{wishInfo(t).label}</option>)}
-          </select></label>
-        <label className="wi-field"><span>Kdaj</span>
-          <select value={when} onChange={(e) => setWhen(e.target.value)}>
-            {WHEN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select></label>
-        <label className="wi-field wi-grow"><span>Opomba (neobvezno)</span>
-          <input value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} /></label>
-        <button type="submit">Dodaj trajno željo</button>
-      </form>
-      <p className="note">Trajno željo lahko za posamezen dan prekličeš v koledarju (»Počisti izbrane dni« ali »Prekliči za ta dan«). Ročno vpisana želja na isti dan jo nadomesti.</p>
-    </details>
-  );
-}

@@ -162,6 +162,10 @@ export interface Wish {
   to?: string;
   label?: string;
   note?: string;
+  /** Also taken into the next month (copied with the same day of the month, see carryRecurring in wishes/actions.ts). */
+  recurring?: boolean;
+  /** This wish was copied from the previous month's recurring wish. */
+  carried?: boolean;
 }
 
 export interface StandingWish {

@@ -5,7 +5,7 @@ import { useTable } from '@/data/db';
 import { dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, weekday } from '@/domain/dates';
 import { isHoliday } from '@/domain/holidays';
 import type { Person, YearMonth } from '@/domain/types';
-import { collectState, daySummary, daysUntil, describeStanding, submittedShare, wishInfo, type DaySummary } from '@/domain/wishes';
+import { collectState, daySummary, daysUntil, submittedShare, wishInfo, type DaySummary } from '@/domain/wishes';
 import { findSubmission, KIND_CHANGE_REQUEST, KIND_REMINDER, remind, reminderPrefix, setCollecting } from './actions';
 import { WishEditor } from './WishEditor';
 import { CalendarLegend, CounterPanel, defaultMonth, MonthSelect, SubmissionSummary, usePersonMonth, WishCalendar } from './parts';
@@ -245,13 +245,11 @@ function SummaryGrid({ summary, persons }: { summary: DaySummary[]; persons: Per
 /** View of one person's submission for the admin; "Uredi želje" opens the calendar editor in admin mode. */
 function PersonView({ person, month, onBack }: { person: Person; month: YearMonth; onBack: () => void }) {
   const submissions = useTable('wishSubmissions');
-  const standingAll = useTable('standingWishes');
   const submission = findSubmission(submissions, person.id, month);
   const { effective, standing, holidays } = usePersonMonth(person.id, month);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const notes = effective.filter((w) => w.note || w.type === 'EXT' || w.date === selected);
-  const mine = standingAll.filter((s) => s.personId === person.id);
   if (editing) return <WishEditor person={person} month={month} mode="admin" onClose={() => setEditing(false)} />;
   return (
     <section className="wi-page">
@@ -282,10 +280,6 @@ function PersonView({ person, month, onBack }: { person: Person; month: YearMont
           )}
           <h3>Podatki oddaje</h3>
           <SubmissionSummary submission={submission} showNote />
-          <h3>Trajne želje</h3>
-          {mine.length === 0 ? <p className="note">Nima trajnih želja.</p> : (
-            <ul className="wi-plainlist">{mine.map((s) => <li key={s.id}>{describeStanding(s)}{s.note ? ` (${s.note})` : ''}</li>)}</ul>
-          )}
         </div>
         <CounterPanel person={person} month={month} effective={effective} submission={submission} />
       </div>

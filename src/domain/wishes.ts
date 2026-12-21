@@ -116,6 +116,8 @@ export interface EffectiveWish {
   note?: string;
   wishId?: string;
   standingId?: string;
+  /** Manual wish that is also carried into the next month. */
+  recurring?: boolean;
 }
 
 /**
@@ -130,7 +132,7 @@ export function effectiveWishes(
   const manualDays = new Set(manual.map((w) => w.date));
   const out: EffectiveWish[] = manual.map((w) => ({
     personId, date: w.date, type: w.type, priority: w.priority, source: 'manual',
-    altGroup: w.altGroup, from: w.from, to: w.to, label: w.label, note: w.note, wishId: w.id,
+    altGroup: w.altGroup, from: w.from, to: w.to, label: w.label, note: w.note, wishId: w.id, recurring: w.recurring,
   }));
   for (const o of expandStandingWishes(personId, month, standingWishes, holidays)) {
     if (o.cancelled || manualDays.has(o.date)) continue;

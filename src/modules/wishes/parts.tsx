@@ -140,7 +140,7 @@ export function WishCalendar(p: CalendarProps) {
             </span>
             {w && info && (
               <span className="wi-w">
-                {w.source === 'standing' && <span aria-hidden="true">↻ </span>}
+                {(w.source === 'standing' || w.recurring) && <span aria-hidden="true">↻ </span>}
                 <span className="wi-code">{info.code}</span>
                 <span className="wi-long">{wishText(w)}</span>
                 {day.length > 1 && <span className="wi-more"> +{day.length - 1}</span>}
@@ -158,7 +158,7 @@ export function WishCalendar(p: CalendarProps) {
 export function CalendarLegend() {
   return (
     <p className="note wi-legend">
-      <span className="wi-key wi-key-must" /> črta zgoraj = nujno · <span className="wi-key wi-key-standing" /> črtkan rob in ↻ = trajna želja (predlog) · rdeča številka = praznik
+      <span className="wi-key wi-key-must" /> črta zgoraj = nujno · <span className="wi-key wi-key-standing" /> ↻ = ponavljajoča želja (velja tudi za naslednji mesec) · rdeča številka = praznik
     </p>
   );
 }
@@ -193,7 +193,6 @@ export function CounterPanel({ person, month, effective, submission }: {
   const monthHolidays = holidays.filter((h) => h.date.startsWith(month));
   const perDay = WISH_ASSUMPTIONS.leaveHoursPerDay;
   const counts = WISH_TYPES.map((t) => [t, effective.filter((w) => w.type === t.type).length] as const).filter(([, n]) => n > 0);
-  const wanted = (submission?.wantedDayShifts ?? 0) + (submission?.wantedNightShifts ?? 0);
   const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtH(Math.abs(n))}`;
   return (
     <aside className="panel wi-counter" aria-label="Števec obveze">
@@ -219,9 +218,6 @@ export function CounterPanel({ person, month, effective, submission }: {
         <span><b>Še za razpis</b></span><b>{fmtH(Math.max(0, c.remainingHours))}</b>
       </div>
       {c.remainingHours < 0 && <p className="note">Obveza je že presežena za {fmtH(-c.remainingHours)}.</p>}
-      {wanted > 0 && !submission?.awayWholeMonth && (
-        <p className="note">Želiš {submission?.wantedDayShifts ?? 0} dnevnih in {submission?.wantedNightShifts ?? 0} nočnih ({wanted} skupaj); do obveze jih manjka {c.shiftsMissing}.</p>
-      )}
       <p className="note">
         <span className="badge">predpostavka</span> Dan dopusta, izobraževanja in bolniške šteje {perDay} h kot v Excel urniku (kadrovski sistem šteje 8 h), šteje samo na delovni dan. Presežek iz prejšnjega meseca zmanjša, primanjkljaj poveča število izmen.
       </p>
@@ -239,8 +235,6 @@ export function SubmissionSummary({ submission, showNote }: { submission?: WishS
   if (!s) return <p className="note">Oddaje še ni.</p>;
   return (
     <div className="kv wi-summary">
-      <span>Želeno število dnevnih izmen</span><b>{s.wantedDayShifts ?? '–'}</b>
-      <span>Želeno število nočnih izmen</span><b>{s.wantedNightShifts ?? '–'}</b>
       <span>Ne želim nadur</span><b>{s.noOvertime ? 'da' : 'ne'}</b>
       <span>Ta mesec me ni</span><b>{s.awayWholeMonth ? 'da' : 'ne'}</b>
       {showNote && <><span>Opomba za admina (vidi jo samo admin urnika)</span><b className="wi-text">{s.freeText || '–'}</b></>}

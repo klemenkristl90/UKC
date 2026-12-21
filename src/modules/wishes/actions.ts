@@ -1,6 +1,6 @@
 // All writes of the wishes module go through these functions (db + audit).
 import { audit, db, newId } from '@/data/db';
-import { formatDate, formatMonth } from '@/domain/dates';
+import { addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import type { ISODate, MonthPeriod, Person, StandingWish, Wish, WishSubmission, YearMonth } from '@/domain/types';
 import { deadlineText, diffWishes, manualWishIds, snapshotWishes, summarizeWishDiff, wishDiffCount } from '@/domain/wishes';
 import { nowIso, today } from './today';
@@ -64,11 +64,40 @@ export function addStanding(personId: string, s: Pick<StandingWish, 'weekday' | 
   db.upsert('standingWishes', row);
 }
 
+/**
+ * Recurring wishes: a wish marked "ponavljaj" is also taken into the next month (same day of the month, skipped when that day
+ * does not exist or already has a wish). The copy is recurring itself, so the chain goes on until the person unticks it.
+ */
+export function carryRecurring(personId: string, month: YearMonth) {
+  const next = addMonths(month, 1);
+  const nextDays = new Set(monthDates(next));
+  const have = new Set(db.list('wishes').filter((w) => w.personId === personId && w.date.startsWith(next)).map((w) => w.date));
+  const copies: Wish[] = [];
+  for (const w of db.list('wishes')) {
+    if (w.personId !== personId || !w.recurring || !w.date.startsWith(month)) continue;
+    const date = `${next}-${w.date.slice(8, 10)}`;
+    if (!nextDays.has(date) || have.has(date)) continue;
+    copies.push({ ...w, id: wishId(personId, date), date, recurring: true, carried: true, note: undefined, altGroup: undefined });
+  }
+  if (copies.length) {
+    db.upsert('wishes', ...copies);
+    if (!findSubmission(db.list('wishSubmissions'), personId, next)) patchSubmission(personId, next, {});
+  }
+}
+
+export function setRecurring(personId: string, date: ISODate, on: boolean) {
+  const cur = db.get('wishes', wishId(personId, date));
+  if (!cur) return;
+  db.upsert('wishes', { ...cur, recurring: on || undefined });
+  if (on) carryRecurring(personId, date.slice(0, 7));
+}
+
 /** Submit (or resubmit). After an unlock the admins get a summary of what changed since the submitted state. */
 export function submit(person: Person, month: YearMonth) {
   const cur = findSubmission(db.list('wishSubmissions'), person.id, month);
   const before = cur?.unlockSnapshot;
   patchSubmission(person.id, month, { status: 'submitted', submittedAt: nowIso(), unlockSnapshot: undefined, unlockedAt: undefined });
+  carryRecurring(person.id, month);
   if (!before) {
     audit(person.id, 'wishes.submit', `Oddane želje za ${formatMonth(month)}`);
     return;
