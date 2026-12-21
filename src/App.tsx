@@ -3,6 +3,7 @@ import { db } from '@/data/db';
 import { ROUTES } from '@/modules';
 import { AuthGate, HeaderUser } from '@/modules/auth';
 import { HeaderExtras } from '@/modules/other';
+import { useEffect, useRef } from 'react';
 import { useRoute } from '@/ui/router';
 
 const START = 'urnik';
@@ -12,6 +13,13 @@ function Shell() {
   const route = useRoute();
   const visible = ROUTES.filter((r) => !r.admin || isAdmin);
   const current = visible.find((r) => r.path === route) ?? visible.find((r) => r.path === START) ?? visible[0];
+  const tabsRef = useRef<HTMLElement>(null);
+  // Phones scroll the tab bar sideways: keep the active tab in view.
+  useEffect(() => {
+    const nav = tabsRef.current;
+    const a = nav?.querySelector<HTMLElement>('a.active');
+    if (nav && a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+  }, [current.path]);
   return (
     <>
       <header className="app-header">
@@ -36,7 +44,7 @@ function Shell() {
             </div>
           </div>
         </div>
-        {account && <nav className="tabs" aria-label="Glavna navigacija">
+        {account && <nav className="tabs" aria-label="Glavna navigacija" ref={tabsRef}>
           {visible.filter((r) => !r.hidden).map((r) => (
             <a key={r.path} href={`#${r.path}`} className={r === current ? 'active' : ''} aria-current={r === current ? 'page' : undefined}>
               {r.label}

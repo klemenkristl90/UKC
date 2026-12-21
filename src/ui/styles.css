@@ -46,7 +46,7 @@ h2{font-size:clamp(21px,2.4vw,26px);line-height:1.2;margin:0 0 6px;font-weight:7
 h3{margin:18px 0 8px;font-size:17px;font-weight:700}
 h4{font-weight:700}
 .sub,.note{color:var(--mute)}.note{font-size:13px}
-nav.tabs{display:flex;gap:2px;flex-wrap:wrap;margin:0 -8px}
+nav.tabs{position:relative;display:flex;gap:2px;flex-wrap:wrap;margin:0 -8px}
 nav.tabs a{position:relative;padding:8px 12px;min-height:44px;color:var(--mute);text-decoration:none;font-weight:600;font-size:15px;display:flex;align-items:center;border-radius:var(--r) var(--r) 0 0;white-space:nowrap}
 nav.tabs a:hover{color:var(--ink);background:var(--soft)}
 nav.tabs a.active{color:var(--brand)}
@@ -565,3 +565,41 @@ table.exports-xl td.f{border-bottom:1px dotted #111}
 .ot-errors{color:var(--red-text);font-weight:600;margin:0;padding-left:20px}
 .ot-swatch{display:inline-block;width:14px;height:14px;border:1px solid var(--ink);vertical-align:-2px}
 .ot-table code{font-size:13px}
+/* ux polish: shared shapes for module components (kept last so it wins over module blocks) */
+.ot-card,.ot-msg,.ot-empty,.wi-banner,.wi-confbox,.wi-conf,.auth-pending,.exports-status.warn,.exports-url,.placeholder,.wi-detail,.exports-sub{border-radius:var(--r)}
+.ot-card{border:1px solid var(--line);background:var(--bg)}
+.panel .ot-card{background:light-dark(#f8fafc,#17202b)}
+.ot-card.ot-urgent{border-color:var(--red);border-left-width:6px}
+.ot-msg,.wi-banner{background:var(--bg);border-left-width:6px}
+.ot-msg-ok,.wi-banner-ok{background:var(--ok-soft)}
+.ot-msg-err{background:var(--red-soft)}
+.ot-empty,.wi-tool,.sch-units{background:var(--bg)}
+.ot-tiles{background:var(--bg);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--shadow)}
+.ot-tile{border-color:var(--line)}
+.auth-dialog,.sch-dialog,.ot-pop,.sch-hints{border-radius:var(--r-lg)}
+.sch-dialog{border:1px solid var(--line-strong);border-top:4px solid var(--brand-bg);box-shadow:var(--shadow-pop)}
+.auth-dialog{border-top:4px solid var(--brand-bg);box-shadow:var(--shadow-pop)}
+.auth-dialog::backdrop,.sch-overlay{background:rgb(8 18 30/.5)}
+.auth-toast,.sch-toast{border-radius:var(--r);box-shadow:var(--shadow-pop);background:var(--ink);color:var(--bg)}
+.sch-toast.err{background:var(--red);color:#fff}
+.auth-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px 24px 24px;box-shadow:var(--shadow);border-top:4px solid var(--brand-bg)}
+.wi-standing-box{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);padding:6px 16px 12px}
+.wi-day,button.wi-day,.sch-cal-day{border-radius:var(--r)}
+.wi-tool{border-radius:var(--r)}
+.wi-chip,.sch-chip{border-radius:4px}
+.wi-alt{border-radius:9px}
+.wi-group h4{border-bottom-color:var(--line)}
+.exports-preview{border:1px solid var(--line);border-radius:var(--r-lg)}
+.exports-xl-wrap,.exports-events,.auth-preview,.ot-options{border-radius:var(--r)}
+.sch-legend i{border-radius:3px}
+.auth-status{border-width:1px;border-radius:999px;padding:0 9px}
+.wi-ok,.ot-badge-ok{background:var(--ok-soft)}
+.sch-drawer{border-radius:var(--r-lg) 0 0 var(--r-lg)}
+details>summary{cursor:pointer}
+@media(max-width:720px){
+  .panel{padding:10px 12px 12px}
+  .auth-card{padding:14px 14px 18px}
+  .ot-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}
+  .ot-seg button{font-size:14px;line-height:1.2;padding:6px 8px}
+}
+.ot-dot{border-radius:50%}.ot-unread .ot-dot{background:var(--brand-bg)}
