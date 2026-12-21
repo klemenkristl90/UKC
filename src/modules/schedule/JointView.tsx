@@ -1,4 +1,5 @@
 // Joint view: every obligation of a person from all units in one grid, conflicts between units marked.
+import { Avatar } from '@/ui/Avatar';
 import { useSession } from '@/auth/session';
 import { canSeeBalance } from '@/domain/permissions';
 import { useMemo, useState } from 'react';
@@ -97,7 +98,7 @@ export function JointView({ month, dates, canEdit, onPerson }: { month: string; 
                 const st = personMonthStats(p, month, mine, types, holidays);
                 return (
                   <tr key={p.id}>
-                    <th className="name" scope="row"><button type="button" className="sch-name" onClick={() => onPerson(p.id)}>{p.displayName}</button></th>
+                    <th className="name" scope="row"><button type="button" className="sch-name" onClick={() => onPerson(p.id)}><Avatar person={p} size={20} /> {p.displayName}</button></th>
                     {dates.map((d) => {
                       const list = byCell.get(`${p.id}|${d}`);
                       const conflict = conflictAt.get(`${p.id}|${d}`);

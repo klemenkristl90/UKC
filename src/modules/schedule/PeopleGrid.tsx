@@ -1,4 +1,5 @@
 // Editor grid for units with people in rows and days in columns (EzB/POD, EzP/MK).
+import { Avatar } from '@/ui/Avatar';
 import { useSession } from '@/auth/session';
 import { canSeeBalance } from '@/domain/permissions';
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -58,7 +59,7 @@ const Row = memo(function Row(p: RowProps) {
     <tr role="row">
       <th className="name" role="rowheader" scope="row">
         <button type="button" className="sch-name" onClick={() => p.onName(p.person.id)} title="Odpri želje, saldo in opombe osebe">
-          {p.person.displayName}
+          <Avatar person={p.person} size={20} /> {p.person.displayName}
         </button>
         {p.person.employmentPct !== 100 && <span className="note"> {p.person.employmentPct} %</span>}
       </th>

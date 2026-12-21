@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { addDays, addMonths, dayOf, formatDate, formatMonth, monthDates, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
-import { myShifts, nextShift, publishedVersions, type MyShift } from '@/domain/mySchedule';
+import { handoverFor, myShifts, nextShift, publishedVersions, type MyShift } from '@/domain/mySchedule';
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { cellClass } from './shared';
 import { today as getToday } from './today';
 import { StatusPanel } from '@/modules/other/StatusPanel';
+import { Avatar } from '@/ui/Avatar';
 import { PersonalDownloads } from '@/modules/exports/PersonalDownloads';
 
 const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
@@ -52,9 +53,31 @@ export function MySchedulePage() {
   const monthPublished = published.some((v) => v.month === month);
   const dates = monthDates(month);
   const lead = weekday(dates[0]);
+  const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
+  const allPublished = useMemo(() => {
+    const ids = new Set(published.map((v) => v.id));
+    return assignments.filter((a) => ids.has(a.versionId));
+  }, [published, assignments]);
+  const People = ({ ids }: { ids: string[] }) => ids.length ? (
+    <span className="sch-people">{ids.map((id) => {
+      const p = byId.get(id);
+      return <span key={id} className="sch-person"><Avatar person={p ?? { displayName: id }} size={26} />{p?.displayName ?? id}</span>;
+    })}</span>
+  ) : <span className="note">ni podatka</span>;
+  const Handover = ({ s }: { s: MyShift }) => {
+    const h = handoverFor(s, person?.id ?? '', allPublished, types, holidays);
+    return (
+      <dl className="sch-handover">
+        <dt>Kdo dela z mano</dt><dd>{h.with.length ? <People ids={h.with} /> : <span className="note">sam(a) v izmeni</span>}</dd>
+        <dt>Od koga prevzamem</dt><dd><People ids={h.from} /></dd>
+        <dt>Komu predam</dt><dd><People ids={h.to} /></dd>
+      </dl>
+    );
+  };
   const withMe = (s: MyShift) => (s.coworkers.length ? s.coworkers.map((id) => nameOf.get(id) ?? id).join(', ') : null);
 
   if (!person) return <section><h2>Moj urnik</h2><p className="note">Ni prijavljene osebe.</p></section>;
+  const soon = shifts.filter((s) => s.date >= today && s !== next).slice(0, 6);
   const upcoming = inMonth.filter((s) => s.date >= today);
   const past = inMonth.filter((s) => s.date < today);
 
@@ -78,12 +101,10 @@ export function MySchedulePage() {
       <h2>Moj urnik</h2>
       <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot.</p>
 
-      <StatusPanel person={person} compact />
-
       <div className="panel sch-today">
         <h3>Danes</h3>
         <p className="sch-today-date"><b>{WEEKDAY_FULL[weekday(today)]}, {formatDate(today)}</b>{hol.has(today) ? <span className="red"> · {hol.get(today)}</span> : null}</p>
-        <p>{todayShifts.length ? todayShifts.map((s) => `${s.label} ${timesText(s)}`).join(', ') : 'Danes nimaš izmene.'}</p>
+        {todayShifts.length ? todayShifts.map((s) => <div key={s.code + s.label}><p><b>{s.label}</b> {timesText(s)}</p><Handover s={s} /></div>) : <p>Danes nimaš izmene.</p>}
       </div>
 
       <div className="panel sch-next">
@@ -93,10 +114,19 @@ export function MySchedulePage() {
             <div className="big">{next.label}</div>
             <p className="sch-next-when"><b>{WEEKDAY_FULL[weekday(next.date)]}, {formatDate(next.date)}</b> ({whenText(today, next.date)})</p>
             <p>{timesText(next)}{next.times?.special ? ' (vikend / praznik)' : ''}, {next.name}</p>
-            {withMe(next) && <p className="note">Z mano: {withMe(next)}</p>}
+            <Handover s={next} />
           </>
         ) : <p className="note">V objavljenih urnikih nimaš prihodnjih izmen.</p>}
       </div>
+
+      <div className="panel sch-upcoming">
+        <h3>Prihajajoče</h3>
+        {soon.length === 0 ? <p className="note">Nimaš prihajajočih izmen v objavljenih urnikih.</p> : (
+          <ul className="sch-my-list">{soon.map(item)}</ul>
+        )}
+      </div>
+
+      <StatusPanel person={person} compact />
 
       <div className="row sch-my-month">
         <button type="button" onClick={() => { setMonth(addMonths(month, -1)); setPicked(null); }} aria-label="Prejšnji mesec">‹</button>
@@ -129,7 +159,7 @@ export function MySchedulePage() {
           </div>
           <div>
             {inMonth.length === 0 && <p className="note">Ta mesec nimaš vpisanih izmen.</p>}
-            {upcoming.length > 0 && <><h3>Prihajajoče</h3><ul className="sch-my-list">{upcoming.map(item)}</ul></>}
+            {upcoming.length > 0 && <><h3>Do konca meseca</h3><ul className="sch-my-list">{upcoming.map(item)}</ul></>}
             {past.length > 0 && <><h3>Pretekle</h3><ul className="sch-my-list past">{past.map(item)}</ul></>}
           </div>
         </div>

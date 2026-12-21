@@ -1,6 +1,6 @@
 // Employee view: my shifts from the latest published versions of all units, with times and co-workers.
 import type { Assignment, Holiday, ISODate, ScheduleVersion, ShiftType, WorkPost } from './types';
-import { isWeekend } from './dates';
+import { addDays, isWeekend } from './dates';
 import { isHoliday } from './holidays';
 import { latestPublished } from './schedule';
 import { shiftTypeMap } from './shiftTypes';
@@ -86,4 +86,47 @@ export function myShifts(
 /** First real shift (not an absence) on or after today. */
 export function nextShift(shifts: MyShift[], today: ISODate): MyShift | undefined {
   return shifts.find((s) => s.kind === 'shift' && s.date >= today);
+}
+
+export interface Handover {
+  /** People working the same shift as me (already in MyShift.coworkers). */
+  with: string[];
+  /** Who I take the shift over from: the ones whose shift in the same unit ends when mine starts. */
+  from: string[];
+  /** Who I hand it over to: the ones whose shift in the same unit starts when mine ends. */
+  to: string[];
+}
+
+const TOLERANCE_MIN = 90;
+const minutes = (date: ISODate, hhmm: string) => Math.round(Date.parse(`${date}T${hhmm}:00Z`) / 60000);
+function interval(date: ISODate, t: ShiftTimes): [number, number] {
+  const s = minutes(date, t.start);
+  let e = minutes(date, t.end);
+  if (e <= s) e += 1440;
+  return [s, e];
+}
+
+/** Handover for one of my shifts from the published assignments of all people. Shifts without clock times are skipped. */
+export function handoverFor(
+  shift: Pick<MyShift, 'date' | 'code' | 'times' | 'coworkers' | 'kind'>, personId: string,
+  assignments: Pick<Assignment, 'personId' | 'date' | 'code'>[], types: ShiftType[], holidays: Holiday[],
+): Handover {
+  const out: Handover = { with: shift.coworkers, from: [], to: [] };
+  if (shift.kind !== 'shift' || !shift.times) return out;
+  const tmap = shiftTypeMap(types);
+  const mineType = tmap.get(shift.code);
+  const [ms, me] = interval(shift.date, shift.times);
+  const from = new Set<string>(), to = new Set<string>();
+  for (const a of assignments) {
+    if (a.personId === personId || a.date < addDays(shift.date, -1) || a.date > addDays(shift.date, 1)) continue;
+    const t = tmap.get(a.code);
+    if (!t || t.kind !== 'shift' || t.unit !== mineType?.unit) continue;
+    const times = shiftTimes(t, a.date, holidays);
+    if (!times) continue;
+    const [s, e] = interval(a.date, times);
+    if (e <= ms && ms - e <= TOLERANCE_MIN) from.add(a.personId);
+    if (s >= me && s - me <= TOLERANCE_MIN) to.add(a.personId);
+  }
+  out.from = [...from].sort(); out.to = [...to].sort();
+  return out;
 }

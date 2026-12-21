@@ -1,5 +1,6 @@
 // "Uradni urnik": the published schedule as employees know it from the notice board. Read-only: no editor,
 // no coverage rows, no hours or wishes. Shows only the latest published version of the chosen unit and month.
+import { Avatar } from '@/ui/Avatar';
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -130,7 +131,7 @@ function PeopleTable({ board, persons, group, setGroup, assignments, days, tmap,
             <tr key={s.label} className="group"><td colSpan={days.length + 1}><span>{s.label}</span></td></tr>,
             ...s.rows.map((p) => (
               <tr key={p.id} className={p.id === me ? 'me' : ''} aria-current={p.id === me ? 'true' : undefined}>
-                <th className="name" scope="row">{p.displayName}</th>
+                <th className="name" scope="row"><span className="name-av"><Avatar person={p} size={20} />{p.displayName}</span></th>
                 {days.map((d) => {
                   const a = byCell.get(`${p.id}|${d.date}`);
                   const t = a ? tmap.get(a.code) : undefined;
