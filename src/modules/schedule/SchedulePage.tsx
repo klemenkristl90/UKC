@@ -79,7 +79,7 @@ export function SchedulePage() {
   }, [versions, month, board, canEdit, reviewer]);
   const latest = board ? latestVersion(versions, month, board.unit) : undefined;
   const published = board ? latestPublished(versions, month, board.unit) : undefined;
-  const version: ScheduleVersion | undefined = visible.find((v) => v.id === picked[key]) ?? (canEdit ? visible[0] : published);
+  const version: ScheduleVersion | undefined = visible.find((v) => v.id === picked[key]) ?? (canEdit ? visible[0] : published ?? visible[0]);
   const isLatest = !!version && version.id === latest?.id;
   const editable = canEdit && isLatest;
 
