@@ -63,7 +63,8 @@ function baseSeed(): State {
     accounts,
     shiftTypes: DEFAULT_SHIFT_TYPES.map((t) => ({ ...t, id: t.code })),
     coverageRules: DEFAULT_COVERAGE_RULES,
-    holidays: [...slovenianHolidays(2026), ...slovenianHolidays(2027)].map((h) => ({ ...h, id: h.date })),
+    // Several years ahead: without them a later month would count holidays as working days (obligation too high).
+    holidays: [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date })),
     periods: [
       { id: '2027-01', month: '2027-01', wishDeadline: '2026-12-15', status: 'published' },
       { id: '2027-02', month: '2027-02', wishDeadline: '2027-01-15', status: 'collecting' },
