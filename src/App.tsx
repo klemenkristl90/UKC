@@ -1,3 +1,4 @@
+import { DeviceSwitch } from '@/ui/DeviceSwitch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SessionProvider, useSession } from '@/auth/session';
 import { db } from '@/data/db';
@@ -135,7 +136,7 @@ function RemoteShell() {
 
 export default function App() {
   const mode = appMode();
-  if (mode === 'server') return <RemoteApp />;
+  if (mode === 'server') return <DeviceSwitch><RemoteApp /></DeviceSwitch>;
   if (mode === 'perspective') return <LoginDemoApp />;
   if (mode === 'employee') return <SessionProvider fixedPersonId={EMPLOYEE_PERSON_ID} lock><EmployeeShell /></SessionProvider>;
   if (mode === 'admin') return <SessionProvider fixedPersonId={ADMIN_PERSON_ID}><AdminShell /></SessionProvider>;

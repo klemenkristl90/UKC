@@ -6,8 +6,9 @@ import seed from './seed.generated.json';
 import { PGlite } from '@electric-sql/pglite';
 
 const PW = 'Urnik-demo-2027';
+const outbox: { to: string; subject: string; text: string }[] = [];
 function client(store = new MemoryStore()) {
-  const env = { seed: () => structuredClone(seed) as unknown as SeedData };
+  const env = { seed: () => structuredClone(seed) as unknown as SeedData, origin: 'https://urnik.example.org', mail: async (b: typeof outbox) => { outbox.push(...b); } };
   let cookie = '';
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await handle(new Request(`http://x/api${path}`, body === undefined
@@ -80,6 +81,17 @@ describe('registration', () => {
     const person = st.data.tables.persons.find((p: any) => p.id === acc.personId);
     expect((await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [{ ...acc, status: 'active' }] }, { table: 'persons', upsert: [{ ...person, active: true }] }] })).status).toBe(200);
     expect((await c.login(REG.email, REG.password)).status).toBe(200);
+    // New notifications reach active people by e-mail when delivery is configured; demo addresses are skipped.
+    outbox.length = 0;
+    const mailAcc = { ...acc, status: 'active', email: 'nova@example.org' };
+    await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [mailAcc] }] });
+    await admin.call('/mutate', { ops: [{ table: 'notifications', upsert: [
+      { id: 'n-mail-1', personId: acc.personId, kind: 'info', text: 'Objavljen je urnik.', link: 'moj-urnik', read: false, createdAt: '2027-01-01T08:00:00Z' },
+      { id: 'n-mail-2', personId: 'SPEC02', kind: 'info', text: 'Demo.', read: false, createdAt: '2027-01-01T08:00:00Z' }] }] });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].to).toBe('nova@example.org');
+    expect(outbox[0].text).toContain('https://urnik.example.org/#moj-urnik');
+    await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [{ ...mailAcc, email: REG.email }] }] });
     // A new account is never an administrator.
     expect((await c.call('/state')).data.tables.accounts[0].roles).toEqual(['employee']);
   });

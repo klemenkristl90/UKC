@@ -1,5 +1,6 @@
 // Menjave: new request, "waiting for me", shift market, my requests, the whole schedule for swaps (grid);
 // admin list (every swap is confirmed by the admin) and the admin's change log.
+import { ShareButton } from '@/ui/ShareButton';
 import { useEffect, useMemo, useState } from 'react';
 import { useRoute } from '@/ui/router';
 import { Offers, SickPanel } from './SickPage';
@@ -126,7 +127,7 @@ function Mine({ meId }: { meId: string }) {
                 {e && e.decision === 'clean' && <span className="note ok">Brez opozoril. Po prevzemu izmeno potrdi admin, do takrat ostane pri {name(s.requesterId)}.</span>}
                 <div className="row">
                   {own
-                    ? <button onClick={() => setResult(cancelSwap(meId, s.id))}>Umakni ponudbo</button>
+                    ? <><button onClick={() => setResult(cancelSwap(meId, s.id))}>Umakni ponudbo</button><ShareButton route="menjave" text={`Oddajam izmeno: ${describeSwap(s)}. Kdo jo lahko prevzame? Poglej v Urnik UC, Menjave.`} /></>
                     : <button className="pri" disabled={e?.decision === 'blocked'} onClick={() => setResult(takeFromMarket(meId, s.id))}>Prevzemi</button>}
                 </div>
               </div>
@@ -145,7 +146,8 @@ function Mine({ meId }: { meId: string }) {
               {s.status === 'waiting_admin' && <div className="note">Obe strani sta potrdili. Čaka potrditev admina, urnik se do takrat ne spremeni.{s.checkNote ? ` Preverjanje: ${s.checkNote}` : ''}</div>}
               {s.decisionNote && <div className="note">Razlog: {s.decisionNote}</div>}
               {s.requesterId === meId && (s.status === 'waiting_counterpart' || s.status === 'waiting_admin') && (
-                <div className="row"><button className="small" onClick={() => setResult(cancelSwap(meId, s.id))}>Prekliči</button></div>
+                <div className="row"><button className="small" onClick={() => setResult(cancelSwap(meId, s.id))}>Prekliči</button>
+                  {s.status === 'waiting_counterpart' && <ShareButton route="menjave" text={`Prošnja za menjavo: ${describeSwap(s)}. Prosim, potrdi ali zavrni v Urnik UC, Menjave.`} />}</div>
               )}
             </div>
           ))}

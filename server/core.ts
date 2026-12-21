@@ -11,7 +11,14 @@ type Row = Record<string, any>;
 interface User { accountId: string; email: string; pass: string | null; createdAt: string }
 interface Session { accountId: string; exp: number }
 export interface SeedData { tables: Tables; users: { accountId: string; email: string; password: string }[] }
-export interface Env { seed?: () => SeedData; secure?: boolean; now?: () => number }
+export interface Mail { to: string; subject: string; text: string }
+export interface Env {
+  seed?: () => SeedData; secure?: boolean; now?: () => number;
+  /** Optional e-mail delivery of new notifications (set by the host when a mail key is configured). */
+  mail?: (batch: Mail[]) => Promise<void>;
+  /** Public address of the app, for links in e-mails. */
+  origin?: string;
+}
 
 const COOKIE = 'uc_session';
 const DAY = 86400_000;
@@ -238,7 +245,23 @@ async function changePassword(req: Request, store: Store, me: Me): Promise<Respo
 
 interface Op { table: string; upsert?: Row[]; remove?: string[] }
 
-async function mutate(req: Request, store: Store, me: Me): Promise<Response> {
+/** New notifications also go out by e-mail when the host configured delivery. Failures never block the change. */
+async function mailNotifications(put: Map<string, Row> | undefined, before: Record<string, Row[]>, env: Env) {
+  if (!env.mail || !put?.size) return;
+  const known = new Set(before.notifications.map((n) => n.id));
+  const emailOf = new Map(before.accounts.filter((a) => a.status === 'active').map((a) => [a.personId as string, String(a.email)]));
+  const batch: Mail[] = [];
+  for (const n of put.values()) {
+    const to = emailOf.get(n.personId as string);
+    if (known.has(n.id) || !to || /\.(test|invalid)$/.test(to)) continue;
+    const link = env.origin ? `\n\n${env.origin}/#${typeof n.link === 'string' && /^[a-z-]+$/.test(n.link) ? n.link : 'obvestila'}` : '';
+    batch.push({ to, subject: 'Urnik UC: novo obvestilo', text: `${String(n.text ?? '').slice(0, 500)}${link}\n\nTo sporočilo je poslala aplikacija Urnik UC.` });
+  }
+  if (!batch.length) return;
+  try { await env.mail(batch.slice(0, 100)); } catch (e) { console.error('mail failed', e instanceof Error ? e.message : e); }
+}
+
+async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   const { ops } = (await body(req)) as { ops: Op[] };
   if (!Array.isArray(ops) || ops.length > 200) return fail(400, 'Neveljavna zahteva.');
   for (const op of ops) if (!TABLE_NAMES.includes(op.table)) return fail(400, `Neznana tabela ${op.table}.`);
@@ -276,6 +299,7 @@ async function mutate(req: Request, store: Store, me: Me): Promise<Response> {
       if (!p.put.size && !p.del.size) continue;
       await update<Row[]>(store, tkey(table), [], (rows) => [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()]);
     }
+    await mailNotifications(plan.get('notifications')?.put, before, env);
   } catch (e) {
     if (e instanceof Forbidden) return fail(403, e.message);
     throw e;
@@ -306,7 +330,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
       if (url.searchParams.get('rev') === rev) return json(200, { unchanged: true, rev });
       return json(200, { rev, me: { personId: cur.me.personId, accountId: cur.me.accountId }, tables: readable(await loadTables(store), cur.me) });
     }
-    if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me);
+    if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
     return fail(404, 'Ni take poti.');

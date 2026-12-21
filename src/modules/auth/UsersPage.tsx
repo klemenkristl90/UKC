@@ -1,7 +1,10 @@
 // Admin: people and accounts. Approvals, invitations, roles, employment data, deactivation, list import.
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import qrcode from 'qrcode-generator';
 import { useSession } from '@/auth/session';
-import { useTable } from '@/data/db';
+import { ShareButton } from '@/ui/ShareButton';
+import { REMOTE, useTable } from '@/data/db';
+import { api, ApiError } from '@/data/remote';
 import {
   CATEGORIES, CATEGORY_LABELS, defaultRole, isLastSuperadmin, parsePeopleImport, ROLE_LABELS, statusLabel, validatePerson, type FieldErrors,
 } from '@/domain/accounts';
@@ -42,7 +45,8 @@ export function UsersPage() {
   const [category, setCategory] = useState<PersonCategory | ''>('');
   const [unit, setUnit] = useState<UnitId | ''>('');
   const [editing, setEditing] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'invite' | 'import' | null>(null);
+  const [dialog, setDialog] = useState<'invite' | 'import' | 'qr' | null>(null);
+  const [linkFor, setLinkFor] = useState<{ id: string; name: string } | null>(null);
 
   const rows = useMemo<Row[]>(() => {
     const byId = new Map(persons.map((p) => [p.id, p]));
@@ -74,6 +78,7 @@ export function UsersPage() {
         <h2>Uporabniki</h2>
         <div className="row">
           <button className="pri" onClick={() => setDialog('invite')}>Povabi osebo</button>
+          <button onClick={() => setDialog('qr')}>QR vabilo</button>
           <button onClick={() => setDialog('import')}>Uvozi seznam</button>
         </div>
       </div>
@@ -172,6 +177,7 @@ export function UsersPage() {
               <td data-label="Stanje"><span className={`auth-status ${statusClass(account)}`}>{statusLabel(account)}</span></td>
               <td className="auth-actions">
                 <button className="small" onClick={() => setEditing(account.id)} aria-label={`Uredi: ${person.displayName}`}>Uredi</button>
+                {REMOTE && account.status !== 'disabled' && account.status !== 'pending_approval' && <button className="small" onClick={() => setLinkFor({ id: account.id, name: person.displayName })} aria-label={`Povezava za geslo: ${person.displayName}`}>Povezava za geslo</button>}
               </td>
             </tr>
           ))}
@@ -195,6 +201,8 @@ export function UsersPage() {
 
       {editingRow && <EditDialog key={editingRow.account.id} row={editingRow} me={me} rows={rows} onClose={() => setEditing(null)} onDone={(t) => { setEditing(null); showToast(t); }} />}
       {dialog === 'invite' && <InviteDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
+      {linkFor && <PasswordLinkDialog account={linkFor} onClose={() => setLinkFor(null)} />}
+      {dialog === 'qr' && <QrInviteDialog onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
       {toast}
     </section>
@@ -360,7 +368,9 @@ function InviteDialog({ me, emails, onClose, onDone }: { me: Person; emails: str
         <PersonFields value={draft} onChange={setDraft} errors={errors} />
         <RoleChecks roles={effectiveRoles} editorOf={editorOf} onChange={(r, e) => { setRoles(r); setEditorOf(e); }} />
         {effectiveRoles.length === 0 && <p className="auth-error" role="alert">Izberi vsaj eno vlogo.</p>}
-        <DemoNote>E-pošta se ne pošlje. Račun dobi stanje »Povabljen«; povabljeni ga aktivira s prvo prijavo.</DemoNote>
+        {REMOTE
+          ? <p className="note">E-pošta se ne pošlje. Račun dobi stanje »Povabljen«. V seznamu nato pritisni »Povezava za geslo« in jo pošlji osebi; z njo si nastavi geslo in račun postane aktiven.</p>
+          : <DemoNote>E-pošta se ne pošlje. Račun dobi stanje »Povabljen«; povabljeni ga aktivira s prvo prijavo.</DemoNote>}
         <div className="row auth-dialog-foot">
           <button className="pri" type="submit">Pošlji povabilo</button>
           <button type="button" onClick={onClose}>Prekliči</button>
@@ -438,6 +448,69 @@ function ImportDialog({ me, emails, onClose, onDone }: { me: Person; emails: str
           {result.valid.length ? `Uvozi veljavne vrstice (${result.valid.length})` : 'Uvozi'}
         </button>
         <button type="button" onClick={onClose}>Prekliči</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** QR code that opens the registration form. Generated in the browser; no outside service is called. */
+function QrInviteDialog({ onClose }: { onClose: () => void }) {
+  const link = `${location.origin}${location.pathname}#registracija`;
+  const svg = useMemo(() => {
+    const qr = qrcode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  }, [link]);
+  const print = () => {
+    document.body.classList.add('print-qr');
+    window.addEventListener('afterprint', () => document.body.classList.remove('print-qr'), { once: true });
+    window.print();
+  };
+  return (
+    <Dialog title="QR vabilo k registraciji" onClose={onClose}>
+      <div className="qr-box">
+        <div role="img" aria-label="QR koda s povezavo do registracije" dangerouslySetInnerHTML={{ __html: svg }} />
+        <b>Urnik UC: registracija</b>
+        <span className="qr-link">{link}</span>
+      </div>
+      <p className="note">Kdor skenira kodo, pride na obrazec za registracijo. Račun začne veljati šele, ko ga tukaj odobriš, zato koda sama nikomur ne odpre dostopa.</p>
+      <div className="row auth-dialog-foot">
+        <button type="button" className="pri" onClick={print}>Natisni</button>
+        <ShareButton route="registracija" text="Vabilo v Urnik UC. Registriraj se na povezavi, administrator nato potrdi račun." />
+        <button type="button" onClick={onClose}>Zapri</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** One-time link with which the person sets a (new) password. There is no e-mail service: the admin hands it over. */
+function PasswordLinkDialog({ account, onClose }: { account: { id: string; name: string }; onClose: () => void }) {
+  const [link, setLink] = useState('');
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api<{ token: string }>('/reset-link', { accountId: account.id })
+      .then((r) => { if (alive) setLink(`${location.origin}${location.pathname}?reset=${r.token}`); })
+      .catch((e) => { if (alive) setError(e instanceof ApiError ? e.message : 'Povezave ni bilo mogoče ustvariti.'); });
+    return () => { alive = false; };
+  }, [account.id]);
+  const copy = () => { void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false)); };
+  return (
+    <Dialog title={`Povezava za geslo: ${account.name}`} onClose={onClose}>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {!link && !error && <p className="note" role="status">Pripravljam povezavo …</p>}
+      {link && (
+        <>
+          <p>Povezavo pošlji osebi po poti, ki ji zaupaš. Z njo si nastavi geslo. Velja 24 ur in samo enkrat.</p>
+          <p className="qr-link" data-testid="reset-link">{link}</p>
+          <p className="note">Povabljena oseba postane aktivna, ko si nastavi geslo. Ustvarjanje povezave je zapisano v dnevniku.</p>
+        </>
+      )}
+      <div className="row auth-dialog-foot">
+        {link && <button type="button" className="pri" onClick={copy}>{copied ? 'Kopirano ✓' : 'Kopiraj povezavo'}</button>}
+        <button type="button" onClick={onClose}>Zapri</button>
       </div>
     </Dialog>
   );

@@ -1,7 +1,7 @@
 // Schedule editor page: month / unit / version pickers, version workflow and the grid of the chosen unit.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
-import { useTable } from '@/data/db';
+import { useTable, audit } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { proposeSchedule, type Proposal } from '@/domain/autoSchedule';
 import { wishesForPerson } from '@/domain/scheduleWishes';
@@ -57,6 +57,7 @@ export function SchedulePage() {
   const [panel, setPanel] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [week, setWeek] = useState<number | null>(null);
+  const [dayPick, setDayPick] = useState<string | null>(null);
   const [pastAck, setPastAck] = useState<Record<string, boolean>>({});
   const pending = useRef<(() => void) | null>(null);
   const [proposal, setProposal] = useState<(Proposal & { who: string[] }) | null>(null);
@@ -87,7 +88,8 @@ export function SchedulePage() {
     return out;
   }, [dates]);
   const weekIdx = week === null ? null : Math.min(week, weeks.length - 1);
-  const viewDates = weekIdx === null ? dates : weeks[weekIdx];
+  const day = dayPick === null ? null : dates.includes(dayPick) ? dayPick : dates[0];
+  const viewDates = day !== null ? [day] : weekIdx === null ? dates : weeks[weekIdx];
   const isPast = month < today().slice(0, 7);
 
   const months = useMemo(() => {
@@ -340,11 +342,19 @@ export function SchedulePage() {
           <div className="row sch-toolrow">
             {board.layout === 'people' && (
               <div className="seg" role="group" aria-label="Obseg prikaza">
-                <button type="button" className={weekIdx === null ? 'active' : ''} aria-pressed={weekIdx === null} onClick={() => setWeek(null)}>Mesec</button>
-                <button type="button" className={weekIdx !== null ? 'active' : ''} aria-pressed={weekIdx !== null} onClick={() => setWeek(weekIdx ?? Math.max(0, weeks.findIndex((w) => w.includes(today()))))}>Teden</button>
+                <button type="button" className={weekIdx === null && day === null ? 'active' : ''} aria-pressed={weekIdx === null && day === null} onClick={() => { setWeek(null); setDayPick(null); }}>Mesec</button>
+                <button type="button" className={weekIdx !== null && day === null ? 'active' : ''} aria-pressed={weekIdx !== null && day === null} onClick={() => { setDayPick(null); setWeek(weekIdx ?? Math.max(0, weeks.findIndex((w) => w.includes(today())))); }}>Teden</button>
+                <button type="button" className={day !== null ? 'active' : ''} aria-pressed={day !== null} onClick={() => setDayPick(dates.includes(today()) ? today() : dates[0])}>Dan</button>
               </div>
             )}
-            {weekIdx !== null && (
+            {day !== null && (
+              <span className="row sch-weeknav">
+                <button type="button" className="small" onClick={() => setDayPick(dates[Math.max(0, dates.indexOf(day) - 1)])} disabled={day === dates[0]} aria-label="Prejšnji dan">‹</button>
+                <b>{formatDate(day)}</b>
+                <button type="button" className="small" onClick={() => setDayPick(dates[Math.min(dates.length - 1, dates.indexOf(day) + 1)])} disabled={day === dates[dates.length - 1]} aria-label="Naslednji dan">›</button>
+              </span>
+            )}
+            {weekIdx !== null && day === null && (
               <span className="row sch-weeknav">
                 <button type="button" className="small" onClick={() => setWeek(Math.max(0, weekIdx - 1))} disabled={weekIdx === 0} aria-label="Prejšnji teden">‹</button>
                 <b>{formatDate(weeks[weekIdx][0])} – {formatDate(weeks[weekIdx][weeks[weekIdx].length - 1])}</b>
@@ -394,7 +404,8 @@ export function SchedulePage() {
       {dialog === 'publish' && board && version && (
         <PublishDialog board={board} version={version} previous={published} assignments={assignments} others={others}
           people={rowPersons.length} dates={dates} onClose={() => setDialog(null)}
-          onPublish={() => {
+          onPublish={(ackNote) => {
+            if (ackNote) audit(me, 'schedule.published_with_violations', `${version.unit} ${version.month} v${version.number}: ${ackNote}`);
             const res = publishVersion(version, board, rowPersons, valueLabel, me);
             setDialog(null);
             notify(`Objavljeno: v${version.number}. Obveščenih ${res.notified} oseb${res.changes ? `, sprememb v dnevniku: ${res.changes}` : ''}.`);
@@ -485,7 +496,7 @@ function NewDraftDialog({ board, month, published, onClose, onCreate }: {
 
 function PublishDialog({ board, version, previous, assignments, others, people, dates, onClose, onPublish }: {
   board: Board; version: ScheduleVersion; previous: ScheduleVersion | undefined; assignments: Assignment[]; others: UnitAssignment[];
-  people: number; dates: string[]; onClose: () => void; onPublish: () => void;
+  people: number; dates: string[]; onClose: () => void; onPublish: (ack: string | null) => void;
 }) {
   const types = useTable('shiftTypes');
   const rules = useTable('coverageRules');
@@ -502,6 +513,8 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
     const changes = previous ? diffAssignments(all.filter((a) => a.versionId === previous.id), assignments, board.layout).length : null;
     return { hard, gaps, changes };
   }, [assignments, others, types, rules, holidays, all, board, dates, previous, version.month]);
+  const critical = check.hard > 0 || check.gaps > 0;
+  const [ack, setAck] = useState(false);
   return (
     <Dialog title="Objava urnika" onClose={onClose}>
       <p><b>{board.label}, {formatMonth(version.month)}, v{version.number}</b></p>
@@ -511,10 +524,14 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
         <li>{assignments.length} vpisov, obvestilo dobi {people} oseb</li>
         {check.changes !== null && <li>Spremenjenih celic glede na objavljeno v{previous!.number}: {check.changes}. Vsaka gre v dnevnik sprememb.</li>}
       </ul>
-      {(check.hard > 0 || check.gaps > 0) && <p className="note">Objava je mogoča tudi s kršitvami, vendar jih prej preveri v seznamu pod mrežo.</p>}
-      <p className="note">Po objavi ta različica postane tista, ki jo vidijo zaposleni. Poznejši popravki ustvarijo novo podrazličico.</p>
+      {critical && (
+        <label className="auth-check sch-ack">
+          <input type="checkbox" name="publish-ack" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+          <span>Kršitve sem pregledal(a) in vseeno potrjujem objavo. Potrditev se zapiše v dnevnik.</span>
+        </label>
+      )}
       <div className="row">
-        <button type="button" className="pri" onClick={onPublish}>Objavi v{version.number}</button>
+        <button type="button" className="pri" disabled={critical && !ack} onClick={() => onPublish(critical ? `kršitve pravil: ${check.hard}, vrzeli pokritosti: ${check.gaps}` : null)}>Objavi v{version.number}</button>
         <button type="button" onClick={onClose}>Prekliči</button>
       </div>
     </Dialog>

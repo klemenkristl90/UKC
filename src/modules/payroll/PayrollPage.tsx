@@ -264,11 +264,15 @@ function ImportView({ personId, onDone }: { personId: string; onDone: (m: YearMo
       </div>
       <div className="panel">
         <h3>Samodejni uvoz prek Gmaila</h3>
-        <p>Uvoz teče zunaj aplikacije, v Claude skillu z Gmail priklopom: skill poišče sporočila s plačilno listo, prebere zneske in tvoji profil poda JSON v zgornji obliki (s PDF-jem). Aplikacija sama pošte ne bere.</p>
+        <p>Uvoz teče zunaj aplikacije, v Claudu, s skillom <b>urnik-uc-uvoz-place</b>: poišče sporočila s plačilno listo ali prebere PDF, ki mu ga priložiš, izpiše zneske in ti vrne JSON v zgornji obliki. Aplikacija sama pošte ne bere.</p>
+        <ol>
+          <li>V Claudu napiši: »Uvozi moje plačilne liste za Urnik UC« in povej obdobje (ali priloži PDF).</li>
+          <li>Preglej JSON, ki ga dobiš, in ga prilepi zgoraj v polje Uvoz iz JSON.</li>
+          <li>Pritisni Uvozi. Mesec, ki že obstaja, se prepiše.</li>
+        </ol>
         <ul>
-          <li>Skill sme samo brati pošto, ničesar ne pošilja, briše ali spreminja.</li>
-          <li>Rezultat je JSON zgoraj: pred uvozom ga lahko pregledaš.</li>
-          <li>Skill še ni narejen: za pisanje potrebujem vzorčno plačilno listo (lahko z zabrisanimi zneski).</li>
+          <li>Skill sme pošto samo brati, ničesar ne pošilja, briše ali spreminja.</li>
+          <li>Zneski ostanejo pri tebi: plačo vidi samo lastnik, tudi administrator ne.</li>
         </ul>
       </div>
     </div>

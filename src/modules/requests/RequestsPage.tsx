@@ -1,4 +1,5 @@
 // Zahteve: an employee files requests and follows their state; the administrator answers them.
+import { ShareButton } from '@/ui/ShareButton';
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -12,6 +13,8 @@ import { cancelRequest, decideRequest, saveRequest, takeIntoReview, type Result 
 const STATUS_CLASS: Record<RequestStatus, string> = { draft: '', submitted: 'blue', in_review: 'amber', approved: 'green', rejected: 'red', cancelled: 'mute' };
 const when = (iso?: string) => (iso ? `${formatDate(iso.slice(0, 10))} ob ${iso.slice(11, 16)}` : '–');
 const period = (r: Pick<StaffRequest, 'from' | 'to'>) => (r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)} – ${formatDate(r.to)}`);
+
+const shareText = (r: StaffRequest) => `Oddal(a) sem zahtevo: ${REQUEST_TYPE_LABEL[r.type]}, ${period(r)}. Prosim za pregled v Urnik UC, Zahteve.`;
 
 export function StatusBadge({ status }: { status: RequestStatus }) {
   return <span className={`badge req-status ${STATUS_CLASS[status]}`}>{REQUEST_STATUS_LABEL[status]}</span>;
@@ -110,6 +113,7 @@ function RequestCard({ r, name, own, admin, adminId, onEdit, onResult, deciderNa
         <div className="row req-actions">
           <button type="button" className="small" onClick={onEdit}>{r.status === 'draft' ? 'Uredi in oddaj' : 'Uredi'}</button>
           <button type="button" className="small" onClick={() => onResult(cancelRequest(adminId, r.id))}>Prekliči</button>
+          {r.status === 'submitted' && <ShareButton route="zahteve" text={shareText(r)} />}
         </div>
       )}
       {canDecide && (
