@@ -2,6 +2,7 @@
 import type { Assignment, Holiday, Person, PersonCategory, ShiftType, YearMonth } from './types';
 import { personMonthStats, round1, type PersonMonthStats } from './hours';
 import { shiftTypeMap } from './shiftTypes';
+import { isRostered } from './persons';
 
 /** Assumption: annual leave quota when the person has none set. Not confirmed by the department. */
 export const DEFAULT_ANNUAL_LEAVE_DAYS = 25;
@@ -106,7 +107,7 @@ export function fairness(
 ): { rows: FairnessRow[]; averages: CategoryAverage[] } {
   const byPerson = new Map<string, Pick<Assignment, 'date' | 'code'>[]>();
   for (const a of assignments) byPerson.set(a.personId, [...(byPerson.get(a.personId) ?? []), a]);
-  const rows = persons.filter((p) => p.active).map((p): FairnessRow => {
+  const rows = persons.filter(isRostered).map((p): FairnessRow => {
     const t = personPeriodStats(p, months, byPerson.get(p.id) ?? [], types, holidays).total;
     const share = p.employmentPct > 0 ? p.employmentPct / 100 : 1;
     return {

@@ -10,6 +10,7 @@ import { findSubmission, KIND_CHANGE_REQUEST, KIND_REMINDER, remind, reminderPre
 import { defaultMonth, MonthSelect } from './MyMonthPage';
 import { CalendarLegend, CounterPanel, SubmissionSummary, usePersonMonth, WishCalendar } from './parts';
 import { formatDateTime, today } from './today';
+import { isRostered } from '@/domain/persons';
 
 const GROUPS: [string, Person['category'][]][] = [
   ['Specialisti', ['specialist']],
@@ -36,7 +37,7 @@ export function BoardPage() {
   const [flash, setFlash] = useState('');
   const month = picked ?? defaultMonth(periods);
 
-  const persons = useMemo(() => personsAll.filter((p) => p.active), [personsAll]);
+  const persons = useMemo(() => personsAll.filter(isRostered), [personsAll]);
   const ids = useMemo(() => persons.map((p) => p.id), [persons]);
   const summary = useMemo(
     () => daySummary(month, ids, wishes, standing, holidays, submissions),

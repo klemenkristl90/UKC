@@ -1,5 +1,6 @@
 // Schedule versions, boards (which units share one grid) and version diff. Pure functions.
 import type { Assignment, Person, ScheduleVersion, UnitId, UserAccount, YearMonth } from './types';
+import { isRostered } from './persons';
 
 export type BoardId = 'EZB' | 'EZP' | 'PRIP';
 
@@ -66,7 +67,7 @@ export function canEditBoard(account: Pick<UserAccount, 'roles' | 'editorOf'> | 
  */
 export function boardPersons(persons: Person[], board: Board, assignedIds: Iterable<string>, extraIds: Iterable<string> = []): Person[] {
   const include = new Set<string>([...assignedIds, ...extraIds]);
-  return persons.filter((p) => include.has(p.id) || (p.active && p.units.length > 0 && board.units.includes(p.units[0])));
+  return persons.filter((p) => include.has(p.id) || (isRostered(p) && p.units.length > 0 && board.units.includes(p.units[0])));
 }
 
 export interface CellDiff {

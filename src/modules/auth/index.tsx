@@ -30,7 +30,7 @@ export function seed(): ModuleSeed {
   });
   return {
     persons: [
-      person('PRED01', 'Predstojnik', '01', { units: ['EZP', 'MK'] }),
+      person('PRED01', 'Predstojnik', '01', { units: ['EZP', 'MK'], rostered: false }),
       person('UREJ01', 'Urejevalec EzP', '01', { units: ['EZP', 'MK'] }),
       person('TAJ01', 'Tajnica', '01', { category: 'guest', units: [], independent: false, rostered: false }),
       person('KROZ01', 'Krožeči', '01', {

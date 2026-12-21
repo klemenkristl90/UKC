@@ -3,6 +3,7 @@ import type { Assignment, Holiday, ISODate, Person, ShiftType } from './types';
 import { addDays } from './dates';
 import { personMonthStats } from './hours';
 import { shiftTypeMap } from './shiftTypes';
+import { isRostered } from './persons';
 
 export interface ReplacementRequest {
   date: ISODate;
@@ -50,7 +51,7 @@ export function rankReplacements(
     a.date === req.date && a.personId !== req.absentPersonId &&
     map.get(a.code)?.kind === 'shift' && map.get(a.code)?.group === target?.group && byId.get(a.personId)?.independent);
 
-  const out = persons.filter((p) => p.active && p.id !== req.absentPersonId).map((p): ReplacementCandidate => {
+  const out = persons.filter((p) => isRostered(p) && p.id !== req.absentPersonId).map((p): ReplacementCandidate => {
     const mine = byPerson.get(p.id) ?? [];
     const blockers: string[] = [];
     for (const a of mine.filter((x) => x.date === req.date)) {

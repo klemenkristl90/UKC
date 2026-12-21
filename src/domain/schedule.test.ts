@@ -201,3 +201,16 @@ describe('my schedule', () => {
     expect(intern[0]).toMatchObject({ label: 'DOP1 (INP)', coworkers: ['I2'], times: { start: '07:30', end: '15:30' } });
   });
 });
+
+describe('boardPersons and non-rostered people', () => {
+  it('leaves out the secretary, the head and pending accounts unless they already have an entry', () => {
+    const p = (id: string, extra: Partial<import('./types').Person> = {}): import('./types').Person => ({
+      id, firstName: id, lastName: '', displayName: id, email: `${id}@demo.invalid`, category: 'specialist',
+      employmentPct: 100, units: ['EZP'], independent: true, active: true, ...extra,
+    });
+    const people = [p('A'), p('HEAD', { rostered: false }), p('NEW', { active: false }), p('TAJ', { units: [], rostered: false })];
+    const ezp = BOARDS.find((b) => b.id === 'EZP')!;
+    expect(boardPersons(people, ezp, []).map((x) => x.id)).toEqual(['A']);
+    expect(boardPersons(people, ezp, ['HEAD']).map((x) => x.id)).toEqual(['A', 'HEAD']);
+  });
+});

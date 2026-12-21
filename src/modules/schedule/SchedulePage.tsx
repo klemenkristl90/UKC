@@ -20,6 +20,7 @@ import { PersonPanel } from './PersonPanel';
 import { PostsGrid } from './PostsGrid';
 import { Dialog } from './shared';
 import { today } from './today';
+import { isRostered } from '@/domain/persons';
 
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
@@ -98,7 +99,7 @@ export function SchedulePage() {
   );
   const addable = useMemo(() => {
     const have = new Set(rowPersons.map((p) => p.id));
-    return persons.filter((p) => p.active && !have.has(p.id) && p.category !== 'pripravnik');
+    return persons.filter((p) => isRostered(p) && !have.has(p.id) && p.category !== 'pripravnik');
   }, [persons, rowPersons]);
 
   const postPersons = useMemo(() => {

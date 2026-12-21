@@ -8,6 +8,7 @@ import {
   type FairnessMetric, type FairnessRow,
 } from '@/domain/stats';
 import type { Person, PersonCategory } from '@/domain/types';
+import { isRostered } from '@/domain/persons';
 import { publishedMonths, today } from './published';
 import { CATEGORY_LABEL, Empty, Field, num, Segments, signed, usePublished } from './ui';
 
@@ -64,7 +65,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
         {canPick && (
           <Field label="Oseba">
             <select value={person.id} onChange={(e) => setPersonId(e.target.value)}>
-              {persons.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === me.id ? ' (jaz)' : ''}</option>)}
+              {persons.filter((p) => isRostered(p) || p.id === me.id).map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === me.id ? ' (jaz)' : ''}</option>)}
             </select>
           </Field>
         )}

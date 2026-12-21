@@ -8,6 +8,7 @@ import { shiftTypeMap } from '@/domain/shiftTypes';
 import { adminDecideSwap, cancelSwap, createSwap, describeSwap, respondSwap, SCHEDULE_CHANGE, takeFromMarket, type Result } from './actions';
 import { today } from './published';
 import { CopyText, dayLabel, Empty, Feedback, Field, Segments, timeLabel, usePersonNames, usePublished } from './ui';
+import { isRostered } from '@/domain/persons';
 
 const STATUS: Record<SwapRequest['status'], string> = {
   waiting_counterpart: 'čaka nasprotno stran', waiting_admin: 'čaka admina', approved: 'odobreno', rejected: 'zavrnjeno', cancelled: 'preklicano',
@@ -150,7 +151,7 @@ function NewRequest({ meId, ctx }: { meId: string; ctx: SwapContext }) {
   const [note, setNote] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const from = myShifts.find((a) => a.id === fromId);
-  const others = useMemo(() => ctx.persons.filter((p) => p.active && p.id !== meId), [ctx.persons, meId]);
+  const others = useMemo(() => ctx.persons.filter((p) => isRostered(p) && p.id !== meId), [ctx.persons, meId]);
   const base: SwapOp | null = from ? { type, requesterId: meId, fromDate: from.date, fromCode: from.code } : null;
 
   // Takeover: who can take my shift.

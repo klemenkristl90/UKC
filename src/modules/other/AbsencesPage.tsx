@@ -12,6 +12,7 @@ import {
 } from './actions';
 import { today } from './published';
 import { CATEGORY_LABEL, dayLabel, Empty, Feedback, Field, signed, timeLabel, usePersonNames, usePublished } from './ui';
+import { isRostered } from '@/domain/persons';
 
 const STATUS: Record<Absence['status'], string> = { requested: 'čaka na odobritev', approved: 'odobreno', rejected: 'zavrnjeno' };
 const REQUEST_TYPES: Absence['type'][] = ['LD', 'SI', 'ŠD', 'KU', 'OTHER'];
@@ -104,7 +105,7 @@ function Sick({ meId, staffView, onCreated }: { meId: string; staffView: boolean
           {staffView && (
             <Field label="Kdo je zbolel">
               <select value={personId} onChange={(e) => { setPersonId(e.target.value); setShiftId(''); }}>
-                {persons.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === meId ? ' (jaz)' : ''}</option>)}
+                {persons.filter((p) => isRostered(p) || p.id === meId).map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === meId ? ' (jaz)' : ''}</option>)}
               </select>
             </Field>
           )}

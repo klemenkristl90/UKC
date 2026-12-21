@@ -8,6 +8,7 @@ import { obligationHours, personMonthStats, type PersonMonthStats } from '@/doma
 import { workingDays } from '@/domain/holidays';
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { shiftTimes } from '@/domain/ical';
+import { isRostered } from '@/domain/persons';
 
 /** Short unit labels as people write them. */
 export const UNIT_LABEL: Record<UnitId, string> = { EZB: 'EzB', EZP: 'EzP', MK: 'MK', POD: 'POD', PRIP: 'Pripravniki' };
@@ -121,7 +122,7 @@ export function buildScheduleExport(version: ScheduleVersion, t: ScheduleTables)
   for (const a of mine) byPerson.set(a.personId, [...(byPerson.get(a.personId) ?? []), a]);
 
   // Rows: everyone with an entry in this version, plus active people whose first (home) unit this is.
-  const inSchedule = t.persons.filter((p) => byPerson.has(p.id) || (p.active && p.units[0] === version.unit));
+  const inSchedule = t.persons.filter((p) => byPerson.has(p.id) || (isRostered(p) && p.units[0] === version.unit));
   const groups = GROUPS.map((g) => ({
     key: g.key, label: g.label, sheet: g.sheet,
     rows: inSchedule.filter((p) => g.categories.includes(p.category)).map((person): ScheduleRow => {
