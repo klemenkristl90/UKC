@@ -1,4 +1,6 @@
 // Joint view: every obligation of a person from all units in one grid, conflicts between units marked.
+import { useSession } from '@/auth/session';
+import { canSeeBalance } from '@/domain/permissions';
 import { useMemo, useState } from 'react';
 import { useTable } from '@/data/db';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
@@ -16,6 +18,7 @@ const GROUPS: [string, Person['category'][]][] = [
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 
 export function JointView({ month, dates, canEdit, onPerson }: { month: string; dates: string[]; canEdit: (b: Board) => boolean; onPerson: (id: string) => void }) {
+  const { person: me, isAdmin } = useSession();
   const persons = useTable('persons');
   const versions = useTable('versions');
   const all = useTable('assignments');
@@ -109,8 +112,8 @@ export function JointView({ month, dates, canEdit, onPerson }: { month: string; 
                         </td>
                       );
                     })}
-                    <td className="sum">{st.shifts}</td><td className="sum">{st.hours}</td>
-                    <td className={`sum ${st.balance < 0 ? 'neg' : ''}`}>{st.balance > 0 ? '+' : ''}{st.balance}</td>
+                    <td className="sum">{st.shifts}</td><td className="sum">{canSeeBalance(isAdmin, me?.id, p.id) ? st.hours : '–'}</td>
+                    <td className={`sum ${canSeeBalance(isAdmin, me?.id, p.id) && st.balance < 0 ? 'neg' : ''}`}>{canSeeBalance(isAdmin, me?.id, p.id) ? `${st.balance > 0 ? '+' : ''}${st.balance}` : '–'}</td>
                   </tr>
                 );
               }),

@@ -24,10 +24,12 @@ interface Props {
   showWishes: boolean;
   canEditNote: boolean;
   isAdmin: boolean;
+  /** Balance block visible (owner or superadmin). */
+  showBalance: boolean;
   onClose: () => void;
 }
 
-export function PersonPanel({ personId, month, assignments, versionLabel, showWishes, canEditNote, isAdmin, onClose }: Props) {
+export function PersonPanel({ personId, month, assignments, versionLabel, showWishes, canEditNote, isAdmin, showBalance, onClose }: Props) {
   const person = useTable('persons').find((p) => p.id === personId);
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
@@ -75,7 +77,7 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
       </div>
       <p className="note">{CATEGORY[person.category]}, {person.employmentPct} % zaposlitve, enote: {person.units.join(', ')}{person.independent ? '' : ', nesamostojno'}</p>
 
-      <div className="panel">
+      {showBalance && <div className="panel">
         <h3>Saldo</h3>
         <div className={`big ${stats.balance < 0 ? 'red' : ''}`}>{sign(stats.balance)} h</div>
         <p className="note">{formatMonth(month)}, {versionLabel}</p>
@@ -85,7 +87,7 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
           {carry && <><span>Prenos iz {carry.months === 1 ? 'prejšnjega meseca' : `prejšnjih ${carry.months} mesecev`}</span><b className={carry.balance < 0 ? 'red' : ''}>{sign(carry.balance)}</b>
             <span>Skupaj s prenosom</span><b>{sign(round1(carry.balance + stats.balance))}</b></>}
         </div>
-      </div>
+      </div>}
 
       <div className="panel">
         <h3>Statistika meseca</h3>

@@ -220,3 +220,13 @@ describe('notification preferences', () => {
     expect(shouldNotify(quiet, 'swap_request', 'email', '09:00')).toBe(false);
   });
 });
+
+import { canSeeBalance } from './permissions';
+describe('balance visibility', () => {
+  it('shows the balance to the owner and the superadmin only', () => {
+    expect(canSeeBalance(false, 'A', 'A')).toBe(true);
+    expect(canSeeBalance(false, 'A', 'B')).toBe(false);
+    expect(canSeeBalance(false, undefined, 'B')).toBe(false);
+    expect(canSeeBalance(true, 'A', 'B')).toBe(true);
+  });
+});

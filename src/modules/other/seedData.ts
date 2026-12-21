@@ -9,7 +9,7 @@ export function otherSeed(): ModuleSeed {
     // Code for "other" absences. Assumption: the department has no confirmed code for it.
     shiftTypes: [{
       id: 'IZR', code: 'IZR', name: 'Druga odsotnost (izredni dopust)', unit: null, kind: 'absence',
-      creditHours: 12, isNight: false, group: 'IZR', color: '#e9e9e9', assumption: true,
+      creditHours: 8, isNight: false, group: 'IZR', color: '#e9e9e9', assumption: true,
     }],
     swaps: [
       // Waits for the counterpart (the default demo user SPEC01 sees it under "Čaka name").

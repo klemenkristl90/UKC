@@ -82,22 +82,22 @@ describe('obligation counter', () => {
     const c = obligationCounter({ month: FEB, employmentPct: 100, holidays: h27, wishes: [], carryOver: null });
     expect(c).toMatchObject({ workingDays: 19, holidays: 1, holidaysOnWeekdays: 1, obligation: 152, remainingHours: 152, shiftsMissing: 13 });
   });
-  it('subtracts leave (12 h per working day by default) and scales with employment share', () => {
+  it('subtracts leave (8 h per working day by default) and scales with employment share', () => {
     const wishes = [15, 16, 17].map((d) => wish('A', d, 'LD'));
     const c = obligationCounter({ month: FEB, employmentPct: 50, holidays: h27, wishes, carryOver: null });
     expect(c.obligation).toBe(76);
     expect(c.leaveDays).toBe(3);
-    expect(c.absenceHours).toBe(36);
-    expect(c.shiftsMissing).toBe(4); // 40 h left
-    const hr = obligationCounter({ month: FEB, employmentPct: 50, holidays: h27, wishes, carryOver: null, leaveHoursPerDay: 8 });
-    expect(hr.remainingHours).toBe(52);
+    expect(c.absenceHours).toBe(24);
+    expect(c.shiftsMissing).toBe(5); // 52 h left
+    const excel = obligationCounter({ month: FEB, employmentPct: 50, holidays: h27, wishes, carryOver: null, leaveHoursPerDay: 12 });
+    expect(excel.remainingHours).toBe(40);
   });
   it('does not count leave on weekends and holidays, counts SI like leave', () => {
     const wishes = [6, 7, 8, 9].map((d) => wish('A', d, 'LD')).concat(wish('A', 10, 'SI'));
     const c = obligationCounter({ month: FEB, employmentPct: 100, holidays: h27, wishes, carryOver: null });
     expect(c.leaveDays).toBe(1);
     expect(c.educationDays).toBe(1);
-    expect(c.absenceHours).toBe(24);
+    expect(c.absenceHours).toBe(16);
   });
   it('applies the carry-over: surplus lowers, deficit raises the missing shifts', () => {
     const base = { month: FEB, employmentPct: 100, holidays: h27, wishes: [] };

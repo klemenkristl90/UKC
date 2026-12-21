@@ -25,16 +25,16 @@ describe('holidays and working days', () => {
 });
 
 describe('hours', () => {
-  it('credits 12 h per shift and per absence day', () => {
+  it('credits 12 h per shift and 8 h per absence day', () => {
     const s = personMonthStats({ employmentPct: 100 }, '2027-01',
       [{ date: '2027-01-02', code: 'BN1' }, { date: '2027-01-04', code: 'LD' }, { date: '2027-01-05', code: 'BD1' }],
       DEFAULT_SHIFT_TYPES, h27);
-    expect(s.hours).toBe(36);
+    expect(s.hours).toBe(32);
     expect(s.shifts).toBe(2);
     expect(s.nights).toBe(1);
     expect(s.weekendShifts).toBe(1);
     expect(s.holidayShifts).toBe(1);
-    expect(s.balance).toBe(36 - 160);
+    expect(s.balance).toBe(32 - 160);
   });
   it('counts missing shifts', () => expect(shiftsMissing(160, 120)).toBe(4));
   it('normalises codes', () => expect(normalizeCode(' bn1 ')).toBe('BN1'));

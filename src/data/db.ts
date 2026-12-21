@@ -7,7 +7,7 @@ import { nowIso } from '@/domain/clock';
 
 type State = { [K in TableName]: Tables[K][] };
 
-const KEY = 'ukc-urnik-db-v1';
+const KEY = 'ukc-urnik-db-v2';
 const listeners = new Set<() => void>();
 let state: State = load();
 

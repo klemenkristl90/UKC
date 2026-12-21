@@ -1,4 +1,6 @@
 // Editor grid for units with people in rows and days in columns (EzB/POD, EzP/MK).
+import { useSession } from '@/auth/session';
+import { canSeeBalance } from '@/domain/permissions';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
@@ -43,6 +45,8 @@ interface RowProps {
   buf: string | null;
   hints: string[] | null;
   onName: (id: string) => void;
+  /** Hours, obligation and balance of this row visible (owner or superadmin). */
+  seeBalance: boolean;
 }
 
 const Row = memo(function Row(p: RowProps) {
@@ -95,9 +99,9 @@ const Row = memo(function Row(p: RowProps) {
         );
       })}
       <td className="sum">{stats.shifts}</td>
-      <td className="sum">{stats.hours}</td>
-      <td className="sum">{stats.obligation}</td>
-      <td className={`sum ${stats.balance < 0 ? 'neg' : ''}`}>{stats.balance > 0 ? '+' : ''}{stats.balance}</td>
+      <td className="sum">{p.seeBalance ? stats.hours : '–'}</td>
+      <td className="sum">{p.seeBalance ? stats.obligation : '–'}</td>
+      <td className={`sum ${p.seeBalance && stats.balance < 0 ? 'neg' : ''}`}>{p.seeBalance ? `${stats.balance > 0 ? '+' : ''}${stats.balance}` : '–'}</td>
       <td className="sum">{stats.nights}</td>
       <td className="sum">{stats.weekendShifts}</td>
       <td className="sum">{stats.holidayShifts}</td>
@@ -128,6 +132,7 @@ export interface PeopleGridProps {
 
 export function PeopleGrid(props: PeopleGridProps) {
   const { board, month, dates, assignments, others, editable } = props;
+  const { person: me, isAdmin } = useSession();
   const types = useTable('shiftTypes');
   const rules = useTable('coverageRules');
   const holidays = useTable('holidays');
@@ -318,7 +323,8 @@ export function PeopleGrid(props: PeopleGridProps) {
                   <Row key={p.id} r={r} person={p} cells={cellsByPerson.get(p.id)!} days={days} month={month} tmap={tmap} types={types}
                     holidays={holidays} wishes={wishMaps.get(p.id)} flags={flagsByPerson.get(p.id)}
                     selFrom={inSel ? b!.c0 : -1} selTo={inSel ? b!.c1 : -1} act={isAct ? sel!.c : -1}
-                    buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson} />
+                    buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson}
+                    seeBalance={canSeeBalance(isAdmin, me?.id, p.id)} />
                 );
               }),
             ])}

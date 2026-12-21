@@ -1,4 +1,6 @@
 // Editor grid for 'posts' layout units (pripravniki): days in rows, work posts in columns, a person in each cell.
+import { useSession } from '@/auth/session';
+import { canSeeBalance } from '@/domain/permissions';
 import { memo, useEffect, useMemo } from 'react';
 import { useTable } from '@/data/db';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
@@ -89,6 +91,7 @@ const shortName = (p: Person) => p.displayName.replace(/^Pripravnik /, 'Prip. ')
 
 export function PostsGrid(props: PostsGridProps) {
   const { board, month, dates, assignments, others, editable, persons } = props;
+  const { person: me, isAdmin } = useSession();
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const allPosts = useTable('posts');
@@ -252,8 +255,10 @@ export function PostsGrid(props: PostsGridProps) {
                 {summary.map(({ p, s }) => (
                   <tr key={p.id}>
                     <td><button type="button" className="sch-name" onClick={() => props.onPerson(p.id)}>{p.displayName}</button></td>
-                    <td>{s.shifts}</td><td>{s.hours}</td><td>{s.obligation}</td>
-                    <td className={s.balance < 0 ? 'red' : ''}>{s.balance > 0 ? '+' : ''}{s.balance}</td><td>{s.nights}</td><td>{s.weekendShifts}</td>
+                    <td>{s.shifts}</td>
+                    {canSeeBalance(isAdmin, me?.id, p.id)
+                      ? <><td>{s.hours}</td><td>{s.obligation}</td><td className={s.balance < 0 ? 'red' : ''}>{s.balance > 0 ? '+' : ''}{s.balance}</td></>
+                      : <><td>–</td><td>–</td><td>–</td></>}<td>{s.nights}</td><td>{s.weekendShifts}</td>
                   </tr>
                 ))}
               </tbody>

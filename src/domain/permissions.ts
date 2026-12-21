@@ -167,6 +167,9 @@ export const canSeeAbsenceReason = (s: Subject | null | undefined, owner: Owner)
 /** Health reasons and confidential notes: owner and superadmin only. */
 export const canSeeHealthReason = (s: Subject | null | undefined, owner: Owner) => can(s, 'health_reason.read', ownerTarget(owner));
 /** Payslips: owner only. */
+/** Hours balance (ure, obveza, saldo) of a person: the owner and the superadmin only. Decision of 21. 12. 2026. */
+export const canSeeBalance = (isSuperadmin: boolean, meId: string | null | undefined, personId: Id) =>
+  isSuperadmin || (!!meId && meId === personId);
 export const canSeePayslip = (s: Subject | null | undefined, ownerId: Id) => can(s, 'payslip.read', { ownerId });
 export const canEditSchedule = (s: Subject | null | undefined, unit: UnitId) => can(s, 'schedule.edit', { unit });
 

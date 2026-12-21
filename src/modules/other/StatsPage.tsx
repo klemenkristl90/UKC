@@ -21,6 +21,8 @@ export function StatsPage() {
   const [view, setView] = useState<'me' | 'fair'>('me');
   if (!person) return <section><h2>Statistika</h2><Empty>Za statistiko se prijavi.</Empty></section>;
   const seesAll = isAdmin || hasRole('head');
+  // Balance of other people: superadmin only (decision of 21. 12. 2026). Head sees the fairness table without it.
+  const seesBalance = isAdmin;
   const current = seesAll ? view : 'me';
   return (
     <section className="ot">
@@ -28,7 +30,7 @@ export function StatsPage() {
         <h2>{current === 'me' ? 'Moja statistika' : 'Pregled pravičnosti'}</h2>
         {seesAll && <Segments label="Pogled" value={current} onChange={setView} options={[['me', 'Po osebi'], ['fair', 'Pregled pravičnosti']]} />}
       </div>
-      {current === 'me' ? <Personal key={person.id} me={person} canPick={seesAll} /> : <Fairness />}
+      {current === 'me' ? <Personal key={person.id} me={person} canPick={isAdmin} /> : <Fairness showBalance={seesBalance} />}
     </section>
   );
 }
@@ -209,7 +211,7 @@ function CompareChart({ me, avg, who }: { me: FairnessRow; avg: Record<FairnessM
 
 type SortKey = 'name' | 'employmentPct' | 'shifts' | 'balance' | FairnessMetric;
 
-function Fairness() {
+function Fairness({ showBalance }: { showBalance: boolean }) {
   const persons = useTable('persons');
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
@@ -275,10 +277,10 @@ function Fairness() {
       <div className="ot-scroll">
         <table className="plain ot-table ot-num ot-avg">
           <caption className="ot-caption">Povprečja kategorij (na 100 % zaposlitve)</caption>
-          <thead><tr><th>Kategorija</th><th>Vzorec (n)</th>{FAIRNESS_METRICS.map((m) => <th key={m}>{METRIC_LABEL[m]}</th>)}<th>Saldo ur</th></tr></thead>
+          <thead><tr><th>Kategorija</th><th>Vzorec (n)</th>{FAIRNESS_METRICS.map((m) => <th key={m}>{METRIC_LABEL[m]}</th>)}{showBalance && <th>Saldo ur</th>}</tr></thead>
           <tbody>
             {averages.map((a) => (
-              <tr key={a.category}><td>{CATEGORY_LABEL[a.category]}</td><td>{a.n}</td>{FAIRNESS_METRICS.map((m) => <td key={m}>{num(a.norm[m])}</td>)}<td>{signed(a.balance)}</td></tr>
+              <tr key={a.category}><td>{CATEGORY_LABEL[a.category]}</td><td>{a.n}</td>{FAIRNESS_METRICS.map((m) => <td key={m}>{num(a.norm[m])}</td>)}{showBalance && <td>{signed(a.balance)}</td>}</tr>
             ))}
           </tbody>
         </table>
@@ -291,7 +293,7 @@ function Fairness() {
             <tr>
               <Th k="name">Oseba</Th><th>Kategorija</th><Th k="employmentPct">Zaposlitev</Th><Th k="shifts">Izmene</Th>
               {FAIRNESS_METRICS.map((m) => <Th key={m} k={m}>{METRIC_LABEL[m]}</Th>)}
-              <Th k="balance">Saldo ur</Th>
+              {showBalance && <Th k="balance">Saldo ur</Th>}
             </tr>
           </thead>
           <tbody>
@@ -306,7 +308,7 @@ function Fairness() {
                       {r.outlier[m] && avg && <span className="ot-flag"> ▲ {num(r.norm[m] / avg.norm[m])}×</span>}
                     </td>
                   ))}
-                  <td className={r.balance < 0 ? 'red' : ''}>{signed(r.balance)}</td>
+                  {showBalance && <td className={r.balance < 0 ? 'red' : ''}>{signed(r.balance)}</td>}
                 </tr>
               );
             })}

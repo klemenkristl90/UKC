@@ -33,7 +33,7 @@ function Page({ meId, isAdmin, staffView }: { meId: string; isAdmin: boolean; st
       <div className="two">
         <div>
           <Sick meId={meId} staffView={staffView} onCreated={setSickOpenId} />
-          {sickOpenId && <SickFollowUp openId={sickOpenId} meId={meId} showBalance={staffView} />}
+          {sickOpenId && <SickFollowUp openId={sickOpenId} meId={meId} showBalance={isAdmin} />}
           {isAdmin && <Requests meId={meId} />}
           {staffView && <OpenShifts meId={meId} isAdmin={isAdmin} skipId={sickOpenId} />}
           <MyAbsences meId={meId} />

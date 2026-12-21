@@ -145,13 +145,13 @@ describe('stats', () => {
     const s = personPeriodStats({ employmentPct: 100 }, ['2027-01', '2027-02'], mine, T, H);
     expect(s.months[0].byUnit).toEqual({ EZB: 2, EZP: 1, POD: 1 });
     expect(s.months[0].absences).toEqual({ LD: 2, SI: 1 });
-    expect(s.total.hours).toBe(84);
+    expect(s.total.hours).toBe(72);
     expect(s.total.nights).toBe(2);
     expect(s.total.holidayShifts).toBe(1);
     expect(s.total.weekendShifts).toBe(1);
     // January 160 h + February 2027 (19 working days) 152 h.
     expect(s.total.obligation).toBe(312);
-    expect(s.total.balance).toBe(84 - 312);
+    expect(s.total.balance).toBe(72 - 312);
   });
   it('computes the leave balance with the default quota marked as assumed', () => {
     expect(leaveBalance({}, 2027, mine)).toEqual({ quota: 25, used: 2, remaining: 23, quotaAssumed: true });

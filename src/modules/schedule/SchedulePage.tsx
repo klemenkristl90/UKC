@@ -21,6 +21,7 @@ import { PostsGrid } from './PostsGrid';
 import { Dialog } from './shared';
 import { today } from './today';
 import { isRostered } from '@/domain/persons';
+import { canSeeBalance } from '@/domain/permissions';
 
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
@@ -258,7 +259,7 @@ export function SchedulePage() {
       {panel && (
         <PersonPanel personId={panel} month={month} assignments={view === 'ALL' ? [] : assignments}
           versionLabel={version && view !== 'ALL' ? `${board!.id} v${version.number} (${STATUS[version.status]})` : 'skupni pogled'}
-          showWishes={isAdmin || canEdit || panel === person?.id} canEditNote={isAdmin || canEdit} isAdmin={isAdmin} onClose={() => setPanel(null)} />
+          showWishes={isAdmin || canEdit || panel === person?.id} canEditNote={isAdmin || canEdit} isAdmin={isAdmin} showBalance={canSeeBalance(isAdmin, person?.id, panel)} onClose={() => setPanel(null)} />
       )}
 
       {dialog === 'new' && board && (

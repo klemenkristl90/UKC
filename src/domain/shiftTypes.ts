@@ -29,12 +29,12 @@ export const DEFAULT_SHIFT_TYPES: ShiftType[] = [
   { code: 'D', name: 'Krožeči dnevna', unit: 'EZB', kind: 'shift', start: '07:00', end: '19:00', creditHours: 12, isNight: false, group: 'D', color: day },
   { code: 'DD', name: 'Krožeči dodatna dnevna', unit: 'EZB', kind: 'shift', start: '10:00', end: '22:00', creditHours: 12, isNight: false, group: 'DD', color: day },
   { code: 'N', name: 'Krožeči nočna', unit: 'EZB', kind: 'shift', start: '19:00', end: '07:00', creditHours: 12, isNight: true, group: 'N', color: night },
-  { code: 'LD', name: 'Letni dopust', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'LD', color: abs, assumption: true },
-  { code: 'SI', name: 'Strokovno izobraževanje', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'SI', color: abs },
-  { code: 'KU', name: 'Koriščenje ur', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'KU', color: abs },
-  { code: 'BS', name: 'Bolniški stalež', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'BS', color: abs },
-  { code: 'PT', name: 'PT (posebna odsotnost)', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'PT', color: abs, assumption: true },
-  { code: 'ŠD', name: 'Študijski dopust', unit: null, kind: 'absence', creditHours: 12, isNight: false, group: 'ŠD', color: abs, assumption: true },
+  { code: 'LD', name: 'Letni dopust', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'LD', color: abs, assumption: true },
+  { code: 'SI', name: 'Strokovno izobraževanje', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'SI', color: abs },
+  { code: 'KU', name: 'Koriščenje ur', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'KU', color: abs },
+  { code: 'BS', name: 'Bolniški stalež', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'BS', color: abs },
+  { code: 'PT', name: 'PT (posebna odsotnost)', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'PT', color: abs, assumption: true },
+  { code: 'ŠD', name: 'Študijski dopust', unit: null, kind: 'absence', creditHours: 8, isNight: false, group: 'ŠD', color: abs, assumption: true },
 ];
 
 /** Excel data is not clean ("bn1", " Ld "): trim and upper-case before lookup. */
