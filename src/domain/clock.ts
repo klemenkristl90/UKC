@@ -2,11 +2,10 @@
 import type { ISODate } from './types';
 
 /**
- * Demo clock. The seed is January 2027 (published) and February 2027 (collecting wishes, deadline 15 January),
- * so the demo pretends it is 8 January 2027; otherwise every seeded shift would be in the past or the future
- * depending on when the demo is opened. Set to null for the real date (production).
+ * Demo clock. null = the real date (since 21. 12. 2026: December and January 2027 are published, February 2027 collects wishes).
+ * Set a fixed 'YYYY-MM-DD' to pretend another day in a demo.
  */
-export const DEMO_TODAY: ISODate | null = '2027-01-08';
+export const DEMO_TODAY: ISODate | null = null;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

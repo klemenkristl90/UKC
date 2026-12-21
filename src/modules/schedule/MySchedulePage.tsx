@@ -41,6 +41,7 @@ export function MySchedulePage() {
   const nameOf = useMemo(() => new Map(persons.map((p) => [p.id, p.displayName])), [persons]);
   const hol = useMemo(() => new Map(holidays.map((h) => [h.date, h.name])), [holidays]);
   const next = nextShift(shifts, today);
+  const todayShifts = shifts.filter((s) => s.date === today);
   const inMonth = shifts.filter((s) => s.date.startsWith(month));
   const byDate = useMemo(() => {
     const m = new Map<string, MyShift[]>();
@@ -74,7 +75,13 @@ export function MySchedulePage() {
   return (
     <section className="sch-my">
       <h2>Moj urnik</h2>
-      <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot. Danes je {formatDate(today)}.</p>
+      <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot.</p>
+
+      <div className="panel sch-today">
+        <h3>Danes</h3>
+        <p className="sch-today-date"><b>{WEEKDAY_FULL[weekday(today)]}, {formatDate(today)}</b>{hol.has(today) ? <span className="red"> · {hol.get(today)}</span> : null}</p>
+        <p>{todayShifts.length ? todayShifts.map((s) => `${s.label} ${timesText(s)}`).join(', ') : 'Danes nimaš izmene.'}</p>
+      </div>
 
       <div className="panel sch-next">
         <h3>Naslednja izmena</h3>

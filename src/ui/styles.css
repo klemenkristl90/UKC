@@ -606,3 +606,7 @@ details>summary{cursor:pointer}
 .auth-pending{border:1px solid var(--line);border-left:6px solid var(--warn);background:var(--bg)}
 @media(max-width:640px){.auth-users tr{padding:10px 12px}}
 @media(min-width:721px){.app-tools .auth-switch{max-width:260px}}
+
+/* sch-today */
+.sch-today{margin-bottom:12px}
+.sch-today-date{font-size:1.15rem;margin:0 0 4px}
