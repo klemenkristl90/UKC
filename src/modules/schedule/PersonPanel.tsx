@@ -1,5 +1,5 @@
 // Side panel of one person: wishes for the month, balance, month statistics, notes.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, useTable } from '@/data/db';
 import { formatDate, formatMonth, monthDates, parseMonth, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
 import { personMonthStats, round1 } from '@/domain/hours';
@@ -37,6 +37,9 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   const versions = useTable('versions');
   const all = useTable('assignments');
   const [note, setNote] = useState(person?.scheduleNote ?? '');
+  const ref = useRef<HTMLElement | null>(null);
+  // Move focus into the panel when it opens or shows another person (keyboard and screen reader users).
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [personId]);
   useEffect(() => { setNote(person?.scheduleNote ?? ''); }, [personId, person?.scheduleNote]);
 
   const mine = useMemo(() => assignments.filter((a) => a.personId === personId), [assignments, personId]);
@@ -64,7 +67,8 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   if (!person || !stats) return null;
   const sign = (n: number) => `${n > 0 ? '+' : ''}${n}`;
   return (
-    <aside className="sch-drawer" aria-label={`Podatki osebe ${person.displayName}`}>
+    <aside className="sch-drawer" aria-label={`Podatki osebe ${person.displayName}`} ref={ref} tabIndex={-1}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="row sch-dialog-head">
         <h3>{person.displayName}</h3>
         <button type="button" className="small" onClick={onClose}>Zapri</button>

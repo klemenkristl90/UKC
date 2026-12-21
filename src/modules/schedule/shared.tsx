@@ -65,11 +65,28 @@ export function ProblemList({ problems, onJump }: { problems: Problem[]; onJump:
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  useEffect(() => {
+    // Focus the dialog, and give focus back to the control that opened it when it closes.
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    return () => { if (opener?.isConnected) opener.focus(); };
+  }, []);
+  /** Keep Tab inside the modal dialog (focus trap). */
+  const trap = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
+    if (e.key !== 'Tab' || !ref.current) return;
+    const items = [...ref.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === ref.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  };
   return (
     <div className="sch-overlay" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`sch-dialog ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}
-        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+        onKeyDown={trap}>
         <div className="row sch-dialog-head">
           <h3>{title}</h3>
           <button type="button" className="small" onClick={onClose} aria-label="Zapri">Zapri</button>
