@@ -2,14 +2,16 @@
 import { useEffect, useRef } from 'react';
 import type { Person, PersonCategory, ShiftType } from '@/domain/types';
 
+/** Class of a shift code: the kind (c-day, c-night ...) plus its own colour class sg-<group> (see "shift code colours" in styles.css). */
 export function cellClass(t: ShiftType | undefined): string {
   if (!t) return '';
-  if (t.kind === 'other') return 'sch-c-other';
-  if (t.kind === 'absence') return 'c-abs';
-  if (t.isNight) return 'c-night';
-  if (t.unit === 'EZP' || t.unit === 'MK') return 'c-ezp';
-  if (t.unit === 'POD') return 'c-pod';
-  return 'c-day';
+  const g = ` sg-${t.group.replace(/[^\p{L}\p{N}]/gu, '_')}`;
+  if (t.kind === 'other') return `sch-c-other${g}`;
+  if (t.kind === 'absence') return `c-abs${g}`;
+  if (t.isNight) return `c-night${g}`;
+  if (t.unit === 'EZP' || t.unit === 'MK') return `c-ezp${g}`;
+  if (t.unit === 'POD') return `c-pod${g}`;
+  return `c-day${g}`;
 }
 
 /**

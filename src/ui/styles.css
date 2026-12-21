@@ -737,7 +737,7 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
 /* Person-group filter of the schedule grids */
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .seg button{padding:6px 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer}
-.seg button.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.seg button.active{background:var(--brand-bg);border-color:var(--brand-bg);color:var(--on-brand)}
 
 .status-chip{display:inline-flex;gap:6px;align-items:center;margin:4px 0;padding:2px 10px;border-radius:999px;background:var(--brand-soft,#dde8fb);color:var(--brand,#00599c);font-size:.85rem;font-weight:600}
 
@@ -806,3 +806,26 @@ tr:hover .sch-rowclear,.sch-rowclear:focus-visible{opacity:1}
 .sch-wl{font-size:10px;font-weight:700;color:var(--mute);letter-spacing:.02em}
 td[draggable=true]{cursor:grab}
 td[draggable=true]:active{cursor:grabbing}
+/* shift code colours: one strong colour per group, readable without relying on colour alone (the code letters stay in the cell) */
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-BD{background:light-dark(#ffd24d,#7a5c00);color:light-dark(#1a1300,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-BD_8{background:light-dark(#ffe38a,#6a5200);color:light-dark(#1a1300,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-D{background:light-dark(#ffe38a,#6a5200);color:light-dark(#1a1300,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-DD{background:light-dark(#ffc14d,#7a4a00);color:light-dark(#1a1300,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-BN{background:light-dark(#27407f,#4a68b5);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-N{background:light-dark(#27407f,#4a68b5);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PA1D{background:light-dark(#8ec1ff,#1f4f8f);color:light-dark(#0b1f38,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PA2D{background:light-dark(#b3d5ff,#2a5f9f);color:light-dark(#0b1f38,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PAN{background:light-dark(#5b4bb5,#7c6bd6);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PON{background:light-dark(#1f7a5a,#39a37e);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-POD{background:light-dark(#79dba8,#1d6b4a);color:light-dark(#06281a,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-MK{background:light-dark(#a874e8,#7a4bb8);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-MOP{background:light-dark(#ff9bb5,#a8405e);color:light-dark(#3a0a1a,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-ADM{background:light-dark(#d5d9e0,#4a5361);color:light-dark(#1a1f27,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-V{background:light-dark(#d5d9e0,#4a5361);color:light-dark(#1a1f27,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-LD{background:light-dark(#7fd2ff,#1d6a99);color:light-dark(#062a40,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-BS{background:light-dark(#ff8f8f,#a83a3a);color:light-dark(#3a0808,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-SI{background:light-dark(#6fe3d4,#1d7a70);color:light-dark(#062f2b,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-KU{background:light-dark(#c3cdde,#4a5870);color:light-dark(#141b27,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-SV{background:light-dark(#cfcf7a,#6a6a1d);color:light-dark(#2a2a06,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PT{background:light-dark(#d5d9e0,#4a5361);color:light-dark(#1a1f27,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-ŠD{background:light-dark(#d3b8ff,#6a4aa5);color:light-dark(#220f40,#fff);font-weight:700;font-style:normal}
