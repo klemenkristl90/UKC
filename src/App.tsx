@@ -87,22 +87,42 @@ function RoleShell() {
   return isAdmin ? <AdminShell /> : <EmployeeShell />;
 }
 
+const SLIDES: { title: string; text: string }[] = [
+  { title: 'Urnik urgentnega centra na enem mestu', text: 'Mesečni urnik, menjave in odsotnosti, vedno ažurno.' },
+  { title: 'Želje za naslednji mesec v nekaj klikih', text: 'Vpišeš jih enkrat, vodja jih vidi ob sestavi urnika.' },
+  { title: 'Menjave brez klicev in sporočil', text: 'Predlagaj menjavo kolegu, ostalo uredi aplikacija.' },
+  { title: 'Ure in obvestila na telefonu', text: 'Vedno veš, kdaj si na vrsti in koliko ur imaš.' },
+];
+/** Brand panel of the sign-in: the messages change every few seconds (still, for people who asked for less motion). */
+function AuthAside() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => setI((n) => (n + 1) % SLIDES.length), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const slide = SLIDES[i];
+  return (
+    <aside className="auth-aside" aria-hidden="true">
+      <span className="auth-orb auth-orb-a" /><span className="auth-orb auth-orb-b" />
+      <span className="emp-brand"><span className="app-mark"><Icon name="moj-urnik" size={22} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
+      <div className="auth-aside-body">
+        <div className="auth-slide" key={i}>
+          <h1>{slide.title}</h1>
+          <p>{slide.text}</p>
+        </div>
+        <div className="auth-dots">{SLIDES.map((_, n) => <button type="button" tabIndex={-1} key={n} className={n === i ? 'on' : ''} onClick={() => setI(n)} />)}</div>
+      </div>
+      <p className="auth-aside-foot">Interna aplikacija Urgentnega centra</p>
+    </aside>
+  );
+}
+
 /** Sign-in frame: on a wide screen a brand panel on the left and the form on the right, on a phone only the form. */
 function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-screen auth-split">
-      <aside className="auth-aside" aria-hidden="true">
-        <span className="emp-brand"><span className="app-mark"><Icon name="moj-urnik" size={22} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
-        <div className="auth-aside-body">
-          <h1>Urnik urgentnega centra na enem mestu</h1>
-          <ul>
-            <li>Mesečni urnik, menjave in odsotnosti</li>
-            <li>Želje za naslednji mesec v nekaj klikih</li>
-            <li>Pregled ur in obvestila na telefonu</li>
-          </ul>
-        </div>
-        <p className="auth-aside-foot">Interna aplikacija Urgentnega centra</p>
-      </aside>
+      <AuthAside />
       <div className="auth-main">
         <div className="auth-screen-in">
           <div className="auth-screen-top">

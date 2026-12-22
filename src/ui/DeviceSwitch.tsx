@@ -4,10 +4,13 @@ import { refresh } from '@/data/remote';
 type View = 'desktop' | 'mobile';
 const KEY = 'uc.device';
 const FRAMED = new URLSearchParams(location.search).has('frame');
+/** The Desktop / Mobile preview bar is a development aid: hidden unless the address has ?preview=1 (remembered on that device). */
+if (new URLSearchParams(location.search).has('preview')) localStorage.setItem('uc.preview', '1');
+const PREVIEW = localStorage.getItem('uc.preview') === '1';
 const MIN_WIDTH = 760;
 
 /**
- * Quick Desktop / Mobile switch on wide screens. "Mobile" shows the same app, same session, in a
+ * Quick Desktop / Mobile switch on wide screens (only with ?preview=1). "Mobile" shows the same app, same session, in a
  * 390 px frame, so both layouts can be compared without resizing the window. Hidden on phones.
  */
 export function DeviceSwitch({ children }: { children: React.ReactNode }) {
@@ -19,7 +22,7 @@ export function DeviceSwitch({ children }: { children: React.ReactNode }) {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  if (FRAMED || !wide) return <>{children}</>;
+  if (FRAMED || !wide || !PREVIEW) return <>{children}</>;
 
   const pick = (next: View) => {
     if (next === view) return;

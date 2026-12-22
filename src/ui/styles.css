@@ -1067,26 +1067,47 @@ table.sch-grid .sum.pos{color:inherit}
 .sch-else{margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#e5e5e5);display:grid;gap:6px}
 .sch-else .row{gap:6px;align-items:center}
 
-/* Sign-in on a wide screen: brand panel + form across the whole window. */
+/* Sign-in: red across the whole page; on a wide screen a brand panel with changing messages next to the form. */
 button.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%}
 .auth-quick-text{flex:1;min-width:0}
 .auth-quick-go{margin-left:auto}
 .auth-aside{display:none}
 .auth-main{display:grid;place-items:center;min-height:100dvh;padding:20px 14px}
+div.auth-screen.auth-split{background:radial-gradient(90% 70% at 12% 8%,color-mix(in oklab,var(--brand-bg) 95%,white 8%),transparent 62%),radial-gradient(80% 70% at 100% 100%,color-mix(in oklab,var(--brand-bg) 70%,black),transparent 65%),color-mix(in oklab,var(--brand-bg) 55%,black);background-size:140% 140%;animation:auth-bg 18s ease-in-out infinite alternate}
+@keyframes auth-bg{from{background-position:0% 0%}to{background-position:100% 100%}}
+@keyframes auth-rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes auth-fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes auth-float{0%,100%{transform:translate(0,0)}50%{transform:translate(30px,-40px)}}
+.auth-split .auth-card.auth-screen{animation:auth-rise .6s cubic-bezier(.2,.7,.2,1) both;box-shadow:0 24px 70px rgb(0 0 0/.35)}
+.auth-split .auth-brand-mobile .emp-brand-text b,.auth-split .auth-brand-mobile .emp-sub{color:#fff}
+.auth-split .auth-brand-mobile .emp-sub{opacity:.8}
 @media (min-width:960px){
-  div.auth-screen.auth-split{display:grid;grid-template-columns:minmax(380px,5fr) minmax(480px,6fr);padding:0;background:var(--page);place-items:stretch}
-  .auth-aside{display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:48px 56px;color:#fff;background:radial-gradient(120% 80% at 0% 0%,color-mix(in oklab,var(--brand-bg) 55%,transparent),transparent 60%),var(--brand-deep)}
-  .auth-aside .emp-brand-text b{color:#fff}.auth-aside .emp-sub{color:rgb(255 255 255/.7)}
-  .auth-aside h1{margin:0 0 20px;font-size:clamp(30px,3.2vw,46px);line-height:1.1;font-weight:800;max-width:15ch}
-  .auth-aside ul{margin:0;padding:0;list-style:none;display:grid;gap:12px;font-size:17px;color:rgb(255 255 255/.88)}
-  .auth-aside li{display:flex;gap:12px;align-items:center}
-  .auth-aside li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--brand-bg)}
-  .auth-aside-foot{margin:0;font-size:13px;color:rgb(255 255 255/.55)}
+  div.auth-screen.auth-split{display:grid;grid-template-columns:minmax(380px,5fr) minmax(480px,6fr);padding:0;place-items:stretch}
+  div.auth-screen.auth-split{overflow:hidden}
+  .auth-aside{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:48px 56px;color:#fff}
+  .auth-aside>*{position:relative;z-index:1}
+  .auth-aside .app-mark{background:#fff;color:var(--brand-bg)}
+  .auth-aside .emp-brand-text b{color:#fff}.auth-aside .emp-sub{color:rgb(255 255 255/.75)}
+  .auth-aside>.auth-orb{position:absolute;z-index:0;border-radius:50%;filter:blur(60px);opacity:.5;pointer-events:none}
+  .auth-orb-a{width:360px;height:360px;left:-40px;top:35%;background:color-mix(in oklab,var(--brand-bg) 60%,white);animation:auth-float 14s ease-in-out infinite}
+  .auth-orb-b{width:300px;height:300px;right:-60px;bottom:-60px;background:color-mix(in oklab,var(--brand-bg) 40%,black);animation:auth-float 18s ease-in-out infinite reverse}
+  .auth-slide{animation:auth-fade .7s cubic-bezier(.2,.7,.2,1) both}
+  .auth-slide h1{margin:0 0 14px;font-size:clamp(30px,3.2vw,46px);line-height:1.1;font-weight:800;max-width:16ch}
+  .auth-slide p{margin:0;font-size:18px;color:rgb(255 255 255/.88);max-width:34ch}
+  .auth-aside-body{min-height:240px;display:flex;flex-direction:column;justify-content:flex-end;gap:28px}
+  .auth-dots{display:flex;gap:8px}
+  .auth-dots button{width:26px;height:6px;padding:0;min-height:0;border:0;border-radius:99px;background:rgb(255 255 255/.3);cursor:pointer;transition:background .3s,width .3s}
+  .auth-dots button.on{width:48px;background:#fff}
+  .auth-aside-foot{margin:0;font-size:13px;color:rgb(255 255 255/.65)}
   .auth-main{padding:32px 56px}
   .auth-split .auth-screen-in{max-width:480px}
   .auth-brand-mobile{visibility:hidden}
   .auth-split .auth-card.auth-screen{max-width:none}
 }
+@media (prefers-reduced-motion:reduce){
+  div.auth-screen.auth-split,.auth-orb,.auth-slide,.auth-split .auth-card.auth-screen{animation:none!important}
+}
 .auth-aside>.emp-brand{flex:0 0 auto;align-self:flex-start;height:auto}
 button.auth-quick-btn>span.auth-quick-go{flex:0 0 auto;display:block;margin-left:auto}
 button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
+.auth-split .auth-brand-mobile .app-mark{background:#fff;color:var(--brand-bg)}
