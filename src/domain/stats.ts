@@ -31,11 +31,13 @@ export function personPeriodStats(
   assignments: Pick<Assignment, 'date' | 'code'>[],
   types: ShiftType[],
   holidays: Holiday[],
+  /** Hours worked elsewhere per month ("ure drugje"). */
+  elsewhere?: Map<YearMonth, number>,
 ): { months: MonthRow[]; total: MonthRow } {
   const map = shiftTypeMap(types);
   const rows = months.map((month): MonthRow => {
     const mine = assignments.filter((a) => a.date.startsWith(month));
-    const row: MonthRow = { ...personMonthStats(person, month, mine, types, holidays), month, byUnit: {}, absences: {} };
+    const row: MonthRow = { ...personMonthStats(person, month, mine, types, holidays, elsewhere?.get(month) ?? 0), month, byUnit: {}, absences: {} };
     for (const a of mine) {
       const t = map.get(a.code);
       if (t?.kind === 'shift') add(row.byUnit, t.unit ?? '–');
@@ -44,11 +46,11 @@ export function personPeriodStats(
     return row;
   });
   const total: MonthRow = {
-    month: '', shifts: 0, absenceDays: 0, hours: 0, obligation: 0, balance: 0, nights: 0,
+    month: '', shifts: 0, absenceDays: 0, hours: 0, elsewhere: 0, obligation: 0, balance: 0, nights: 0,
     weekendShifts: 0, holidayShifts: 0, unknownCodes: [], byUnit: {}, absences: {},
   };
   for (const r of rows) {
-    total.shifts += r.shifts; total.absenceDays += r.absenceDays; total.hours += r.hours;
+    total.shifts += r.shifts; total.absenceDays += r.absenceDays; total.hours += r.hours; total.elsewhere += r.elsewhere;
     total.obligation += r.obligation; total.nights += r.nights; total.weekendShifts += r.weekendShifts;
     total.holidayShifts += r.holidayShifts; total.unknownCodes.push(...r.unknownCodes);
     for (const [k, n] of Object.entries(r.byUnit)) add(total.byUnit, k, n);
@@ -56,7 +58,8 @@ export function personPeriodStats(
   }
   total.obligation = round1(total.obligation);
   total.hours = round1(total.hours);
-  total.balance = round1(total.hours - total.obligation);
+  total.elsewhere = round1(total.elsewhere);
+  total.balance = round1(total.hours + total.elsewhere - total.obligation);
   return { months: rows, total };
 }
 

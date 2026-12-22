@@ -5,6 +5,7 @@ import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { formatDate, formatMonth } from '@/domain/dates';
 import { defaultStatsMonth, personFacts } from '@/domain/stats';
+import { elsewhereHours } from '@/domain/hours';
 import { MonthView } from './StatsMonth';
 import { StatusPanel } from './StatusPanel';
 import {
@@ -64,7 +65,9 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   // Opens on the current month when it is published (December 2026 in the demo), else the latest published month before it.
   const month = pickedMonth && allMonths.includes(pickedMonth) ? pickedMonth
     : defaultStatsMonth(allMonths, today().slice(0, 7), (m) => mine.some((a) => a.date.startsWith(m))) ?? '';
-  const stats = useMemo(() => personPeriodStats(person, months, mine, types, holidays), [person, months, mine, types, holidays]);
+  const adjustments = useTable('timeAdjustments');
+  const elsewhere = useMemo(() => new Map(months.map((m) => [m, elsewhereHours(adjustments, person.id, m)])), [months, adjustments, person.id]);
+  const stats = useMemo(() => personPeriodStats(person, months, mine, types, holidays, elsewhere), [person, months, mine, types, holidays, elsewhere]);
   const fair = useMemo(() => fairness(persons, months, assignments, types, holidays), [persons, months, assignments, types, holidays]);
   const myRow = fair.rows.find((r) => r.personId === person.id);
   const avg = fair.averages.find((a) => a.category === person.category);
@@ -113,7 +116,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
 
       <div className="ot-tiles">
         <Tile label="Ure" value={num(t.hours)} sub={`obveza ${num(t.obligation)} h`} />
-        <Tile label="Saldo ur" value={`${signed(t.balance)}`} sub="ure − obveza" bad={t.balance < 0} />
+        <Tile label="Saldo ur" value={`${signed(t.balance)}`} sub={t.elsewhere ? `ure + ${t.elsewhere} h drugje − obveza` : 'ure − obveza'} bad={t.balance < 0} />
         <Tile label="Nočne" value={String(t.nights)} sub={`od ${t.shifts} izmen`} />
         <Tile label="Vikendi" value={String(t.weekendShifts)} sub="izmene v soboto ali nedeljo" />
         <Tile label="Prazniki" value={String(t.holidayShifts)} sub="izmene na praznik" />

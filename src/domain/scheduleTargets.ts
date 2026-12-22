@@ -3,8 +3,8 @@
 // another unit or rotates elsewhere shows a large minus here every month (those hours are not in the app yet), so for
 // them the target is what they really worked on this board lately, never the full obligation.
 import { addMonths } from './dates';
-import { obligationHours, personMonthStats } from './hours';
-import type { Assignment, Holiday, Person, ShiftType, YearMonth } from './types';
+import { elsewhereHours, personMonthStats } from './hours';
+import type { Assignment, Holiday, Person, ShiftType, TimeAdjustment, YearMonth } from './types';
 
 /** A person counts as working elsewhere when the board left them more than this many hours short in the latest month. */
 export const ELSEWHERE_HOURS = 36;
@@ -19,6 +19,8 @@ export interface TargetInput {
   existing: Pick<Assignment, 'personId' | 'date' | 'code'>[];
   types: ShiftType[];
   holidays: Holiday[];
+  /** Hours worked elsewhere ("ure drugje"), any persons and months. A row for `month` makes the person's target exact. */
+  elsewhere?: Pick<TimeAdjustment, 'personId' | 'month' | 'hours'>[];
   monthsBack?: number;
 }
 export interface PersonTarget {
@@ -33,19 +35,23 @@ export function scheduleTargets(inp: TargetInput): PersonTarget[] {
   const months = Array.from({ length: inp.monthsBack ?? 3 }, (_, i) => addMonths(inp.month, -(i + 1)));
   const byPerson = new Map<string, Pick<Assignment, 'personId' | 'date' | 'code'>[]>();
   for (const a of inp.history) { const l = byPerson.get(a.personId); if (l) l.push(a); else byPerson.set(a.personId, [a]); }
+  const adj = inp.elsewhere ?? [];
   return inp.people.map((p) => {
     const mine = byPerson.get(p.id) ?? [];
+    const known = adj.some((a) => a.personId === p.id && a.month === inp.month);
     const past = months.map((m) => personMonthStats(p, m, mine.filter((a) => a.date.startsWith(m)), inp.types, inp.holidays)).filter((s) => s.shifts + s.absenceDays > 0);
-    const now = personMonthStats(p, inp.month, inp.existing.filter((a) => a.personId === p.id), inp.types, inp.holidays);
+    const now = personMonthStats(p, inp.month, inp.existing.filter((a) => a.personId === p.id), inp.types, inp.holidays, elsewhereHours(adj, p.id, inp.month));
     const already = now.shifts + now.absenceDays;
+    // `past` counts this board only, on purpose: a rotation known for last month says the person is likely still away,
+    // so without hours entered for `inp.month` the usual number of shifts here is the safer aim.
     // `past` is newest first. The latest month decides (a rotation may have started only then); the usual number of
     // shifts is the average of the months that were short in the same way.
     const shortMonths = past.filter((s) => s.balance < -ELSEWHERE_HOURS);
-    if (past.length && past[0].balance < -ELSEWHERE_HOURS) {
+    if (!known && past.length && past[0].balance < -ELSEWHERE_HOURS) {
       const usual = Math.round(shortMonths.reduce((n, s) => n + s.shifts, 0) / shortMonths.length);
       return { personId: p.id, entries: Math.max(already, usual + now.absenceDays), basis: 'history' };
     }
-    const missing = Math.max(0, Math.round((obligationHours(inp.month, p.employmentPct, inp.holidays) - now.hours) / SHIFT_HOURS));
+    const missing = Math.max(0, Math.round(-now.balance / SHIFT_HOURS));
     return { personId: p.id, entries: already + missing, basis: 'balance' };
   });
 }
