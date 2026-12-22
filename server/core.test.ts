@@ -123,6 +123,16 @@ describe('registration', () => {
     expect((await c.call('/reset', { token: rt, password: 'Novo12345', passwordConfirm: 'Novo12345' })).status).toBe(200);
     expect((await c.login(email, 'Novo12345')).status).toBe(200);
   });
+  it('administrator link with `temporary` sets a starting password that must be replaced', async () => {
+    const c = client();
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    const acc = (await admin.call('/state')).data.tables.accounts.find((a: any) => a.personId === 'SPEC01');
+    const { token } = (await admin.call('/reset-link', { accountId: acc.id, temporary: true })).data;
+    expect((await c.call('/reset', { token, password: 'Zacetno2026', passwordConfirm: 'Zacetno2026' })).status).toBe(200);
+    expect((await c.login('admin@urnik-uc.test', 'Zacetno2026')).status).toBe(200);
+    expect((await c.call('/state')).data.mustChangePassword).toBe(true);
+  });
   it('temporary password with a placeholder address: the person enters their own e-mail at the first sign-in', async () => {
     const c = client();
     const admin = c.fork();

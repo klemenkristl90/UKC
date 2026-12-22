@@ -378,11 +378,12 @@ async function forgot(req: Request, store: Store, env: Env): Promise<Response> {
 
 async function resetLink(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   if (!me.roles.includes('superadmin')) return fail(403, 'Povezavo za geslo ustvari administrator.');
-  const { accountId } = await body(req);
+  const { accountId, temporary } = await body(req);
   const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === accountId);
   if (!account) return fail(404, 'Računa ni.');
   const token = randomBytes(32).toString('base64url');
-  await store.set(`reset:${sha(token)}`, { accountId, exp: (env.now?.() ?? Date.now()) + DAY });
+  // `temporary`: the password set through this link is only a starting one and must be replaced at the first sign-in.
+  await store.set(`reset:${sha(token)}`, { accountId, exp: (env.now?.() ?? Date.now()) + DAY, ...(temporary === true ? { mustChange: true } : {}) });
   await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: new Date().toISOString(), actorId: me.personId, action: 'user.reset_link', detail: `Povezava za geslo: ${account.email}` }]);
   return json(200, { token, validHours: 24 });
 }
@@ -428,7 +429,7 @@ async function tempPassword(req: Request, store: Store, me: Me): Promise<Respons
 async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const key = `reset:${sha(String(b.token ?? ''))}`;
-  const r = await store.get<{ accountId: string; exp: number }>(key);
+  const r = await store.get<{ accountId: string; exp: number; mustChange?: boolean }>(key);
   if (!r || r.value.exp < (env.now?.() ?? Date.now())) return fail(400, 'Povezava ni veljavna ali je potekla. Prosi administratorja za novo.');
   const pw = passwordProblem(b.password);
   if (pw) return fail(400, pw, { errors: { password: pw } });
@@ -439,7 +440,7 @@ async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   const pass = await hashPassword(b.password);
   await update<User[]>(store, 'users', [], (list) => {
     const old = list.find((u) => u.accountId === account.id);
-    return [...list.filter((u) => u.accountId !== account.id), { accountId: account.id, email: normEmail(account.email), pass, createdAt: old?.createdAt ?? new Date().toISOString(), epoch: (old?.epoch ?? 0) + 1 }];
+    return [...list.filter((u) => u.accountId !== account.id), { accountId: account.id, email: normEmail(account.email), pass, createdAt: old?.createdAt ?? new Date().toISOString(), epoch: (old?.epoch ?? 0) + 1, ...(r.value.mustChange ? { mustChange: true } : {}) }];
   });
   // An invited person becomes active by setting the password.
   if (account.status === 'invited') {
