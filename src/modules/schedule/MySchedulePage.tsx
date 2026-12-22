@@ -21,6 +21,11 @@ function whenText(today: string, date: string): string {
   const n = daysBetween(today, date);
   return n === 0 ? 'danes' : n === 1 ? 'jutri' : n === 2 ? 'pojutrišnjem' : `čez ${n} dni`;
 }
+/** Greeting by the time of day, without guessing anybody's gender. */
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 5 ? 'Lahko noč' : h < 10 ? 'Dobro jutro' : h < 18 ? 'Dober dan' : 'Dober večer';
+}
 const timesText = (s: MyShift) => (s.times ? `${s.times.start}–${s.times.end}` : s.kind === 'absence' ? 'cel dan' : 'čas ni določen');
 
 export function MySchedulePage() {
@@ -44,7 +49,8 @@ export function MySchedulePage() {
   const nameOf = useMemo(() => new Map(persons.map((p) => [p.id, p.displayName])), [persons]);
   const hol = useMemo(() => new Map(holidays.map((h) => [h.date, h.name])), [holidays]);
   const next = nextShift(shifts, today);
-  const todayShifts = shifts.filter((s) => s.date === today);
+  // An absence today (leave, sick leave) is worth one line; a shift today is the "next shift" itself.
+  const todayOff = shifts.find((s) => s.date === today && s.kind !== 'shift');
   const inMonth = shifts.filter((s) => s.date.startsWith(month));
   const byDate = useMemo(() => {
     const m = new Map<string, MyShift[]>();
@@ -117,17 +123,13 @@ export function MySchedulePage() {
 
   return (
     <section className="sch-my">
-      <h2>Moj urnik</h2>
-      <p className="note">{person.displayName}. Prikazane so zadnje objavljene različice vseh enot.</p>
-
-      <div className="panel sch-today">
-        <h3>Danes</h3>
-        <p className="sch-today-date"><b>{WEEKDAY_FULL[weekday(today)]}, {formatDate(today)}</b>{hol.has(today) ? <span className="red"> · {hol.get(today)}</span> : null}</p>
-        {todayShifts.length ? todayShifts.map((s) => <div key={s.code + s.label}><p><b>{s.label}</b> {timesText(s)}</p><Handover s={s} />{gcal(s)}</div>) : <p>Danes nimaš izmene.</p>}
-      </div>
+      <h2 className="sch-vh">Moj urnik</h2>
+      <p className="sch-hello">{greeting()}, {person.firstName}.</p>
+      <p className="sch-hello-sub">{next ? (next.date === today ? 'Danes delaš. Tvoja izmena je:' : 'Tvoja naslednja izmena je:') : 'V objavljenih urnikih trenutno nimaš prihodnjih izmen.'}</p>
+      {todayOff && <p className="sch-today-note">Danes, {WEEKDAY_FULL[weekday(today)].toLowerCase()}, {formatDate(today)}: <b>{todayOff.label}</b>{hol.has(today) ? <span className="red"> · {hol.get(today)}</span> : null}</p>}
 
       <div className="panel sch-next">
-        <h3>Naslednja izmena</h3>
+        <h3 className="sch-vh">Naslednja izmena</h3>
         {next ? (
           <>
             <div className="big">{next.label}</div>

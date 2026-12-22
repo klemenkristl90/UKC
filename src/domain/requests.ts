@@ -1,14 +1,17 @@
-// Requests of employees (Zahteve): labels and checks. Pure.
+// Requests of employees (absences and late wishes): labels and checks. Pure.
 import type { RequestStatus, RequestType, StaffRequest } from './types';
 
 export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
   leave: 'Dopust', sick: 'Bolniška', childcare: 'Nega otroka', education: 'Izobraževanje', shift_wish: 'Želena izmena',
-  unavailable: 'Nedosegljivost', swap: 'Zamenjava izmene', hours: 'Popravek evidentiranih ur', other: 'Druga zahteva',
+  unavailable: 'Ne morem delati', swap: 'Zamenjava izmene', hours: 'Popravek evidentiranih ur', other: 'Druga zahteva',
 };
 export const REQUEST_TYPES = Object.keys(REQUEST_TYPE_LABEL) as RequestType[];
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   draft: 'Osnutek', submitted: 'Oddano', in_review: 'V obravnavi', approved: 'Potrjeno', rejected: 'Zavrnjeno', cancelled: 'Preklicano',
 };
+/** Where a kind of request is filed: absences in Menjave in odsotnosti, late wishes in Moje želje. Other kinds are no longer offered. */
+export type RequestScope = 'absence' | 'wish';
+export const REQUEST_KINDS: Record<RequestScope, RequestType[]> = { absence: ['leave', 'childcare', 'education'], wish: ['shift_wish', 'unavailable'] };
 /** Waiting for the administrator. */
 export const isOpen = (r: Pick<StaffRequest, 'status'>) => r.status === 'submitted' || r.status === 'in_review';
 /** What approval does, told to the person before they submit. */
@@ -18,7 +21,7 @@ export const REQUEST_EFFECT: Record<RequestType, string> = {
   childcare: 'Po potrditvi se v objavljeni urnik vpiše NEGA; tvoje izmene se sprostijo.',
   education: 'Po potrditvi se v objavljeni urnik vpiše SI; tvoje izmene se sprostijo.',
   shift_wish: 'Po potrditvi se želja vpiše med želje za ta dan in jo urednik vidi pri sestavi urnika.',
-  unavailable: 'Po potrditvi se dan označi kot »ne morem« in jo urednik vidi pri sestavi urnika.',
+  unavailable: 'Po potrditvi se dan označi kot »ne morem« in urednik to vidi pri sestavi urnika.',
   swap: 'Zamenjavo predlagaš na strani Menjave: sodelavec jo sprejme, administrator potrdi, urnik se posodobi.',
   hours: 'Po potrditvi se popravek prišteje k evidenci ur tega meseca.',
   other: 'Administrator odgovori s komentarjem.',

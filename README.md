@@ -1,8 +1,7 @@
 # Urnik UC
 
 Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra: zbiranje želja, izdelava in objava
-urnika (EzB, EzP/MK, pripravniki), menjave, odsotnosti, zahteve z odobritvami, evidenca ur in
-informativni obračun.
+urnika (EzB, EzP/MK, pripravniki), menjave in odsotnosti z odobritvami, statistika in zasebni pregled plače.
 
 ## Testni računi (izmišljeni podatki)
 
@@ -40,8 +39,8 @@ npm test               # enotni testi in testi strežnika (vitest)
 npm run build:server && npx playwright test    # testi skozi brskalnik proti pravemu strežniku
 ```
 
-Testi skozi brskalnik pokrivajo: A prijavo in registracijo, B zahteve, C urnik, D menjave,
-E ure in obračun, F pravice dostopa ter preklik vseh strani in gumbov za vsako vlogo
+Testi skozi brskalnik pokrivajo: A prijavo in registracijo, B prošnje za odsotnost in prošnje po roku,
+C urnik, D menjave, F pravice dostopa, G vabila, deljenje, plačo in začetno stanje ter preklik vseh strani in gumbov za vsako vlogo
 (namizje in telefon).
 
 ## Objava na Netlify

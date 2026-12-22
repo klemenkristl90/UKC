@@ -245,6 +245,16 @@ export interface PersonFacts {
   topCoworkers: { personId: string; count: number }[];
   /** Weekends (Sat+Sun pair) without any shift. */
   freeWeekends: number;
+  /** Month with the most shifts. */
+  busiestMonth: { month: YearMonth; count: number } | null;
+  /** Longest run of days without a shift between two shifts. */
+  longestBreak: { days: number; from: ISODate } | null;
+  /** How many different colleagues shared a shift with this person. */
+  distinctCoworkers: number;
+  /** Average number of shifts in a month that has any. */
+  perMonth: number;
+  /** Weekday (0 = Monday) with the fewest shifts. */
+  quietestWeekday: { weekday: number; count: number } | null;
 }
 
 /** Fun facts about one person from the published schedule. `all` = everybody's assignments in the same period. */
@@ -276,7 +286,21 @@ export function personFacts(
   const first = dates[0], lastD = dates[dates.length - 1];
   let free = 0;
   if (first && lastD) for (let d = first; d <= lastD; d = addDays(d, 1)) if (weekday(d) === 5) { sats.add(d); if (!have.has(d) && !have.has(addDays(d, 1))) free += 1; }
+  const perMonthCount: Record<string, number> = {};
+  for (const a of mine) perMonthCount[a.date.slice(0, 7)] = (perMonthCount[a.date.slice(0, 7)] ?? 0) + 1;
+  const bm = Object.entries(perMonthCount).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0];
+  let gap: PersonFacts['longestBreak'] = null;
+  for (let i = 1; i < dates.length; i += 1) {
+    const days = Math.round((Date.parse(`${dates[i]}T00:00:00Z`) - Date.parse(`${dates[i - 1]}T00:00:00Z`)) / 86400000) - 1;
+    if (days > 0 && (!gap || days > gap.days)) gap = { days, from: addDays(dates[i - 1], 1) };
+  }
+  const qw = wd.indexOf(Math.min(...wd));
   return {
+    busiestMonth: bm ? { month: bm[0], count: bm[1] } : null,
+    longestBreak: gap,
+    distinctCoworkers: Object.keys(co).length,
+    perMonth: Object.keys(perMonthCount).length ? Math.round((mine.length / Object.keys(perMonthCount).length) * 10) / 10 : 0,
+    quietestWeekday: mine.length ? { weekday: qw, count: wd[qw] } : null,
     workDays: dates.length, longestStreak: best,
     busiestWeekday: mine.length ? { weekday: bw, count: wd[bw] } : null,
     topCode: tc ? { code: tc[0], count: tc[1] } : null,

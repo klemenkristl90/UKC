@@ -62,6 +62,8 @@ export interface Person {
    * Missing = the year starts at 0 h and with the full quota.
    */
   openingBalance?: { month: YearMonth; leaveDays: number; hours: number };
+  /** Opening balance the person entered themselves; it counts only after the administrator confirms it. */
+  openingProposal?: { month: YearMonth; leaveDays: number; hours: number; at: string; rejected?: string };
   /** Profile picture chosen by the person: a built-in preset or a small uploaded image. Missing = initials. */
   avatar?: PersonAvatar;
   /** Phone and e-mail visible to other employees in the directory. Missing = true (shared by default). */

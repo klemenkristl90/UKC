@@ -32,7 +32,11 @@ export function currentStatus(
   const since: YearMonth = open?.month ?? `${today.slice(0, 4)}-01`;
   const last = today.slice(0, 7);
   let hours = 0, obligation = 0;
+  // A month without a single entry for this person is a month they were not rostered here (another unit, a rotation):
+  // it carries no obligation, otherwise the balance would sink by a whole month of hours.
+  const rostered = new Set(assignments.map((a) => a.date.slice(0, 7)));
   for (let m = since; m <= last; m = addMonths(m, 1)) {
+    if (!rostered.has(m)) continue;
     const days = monthDates(m).filter((d) => d <= today);
     obligation += days.filter((d) => !isWeekend(d) && !isHoliday(d, holidays)).length * HOURS_PER_WORKDAY * (person.employmentPct / 100);
   }

@@ -1,5 +1,6 @@
 // "Uradni urnik": the published schedule as employees know it from the notice board. Read-only: no editor,
-// no coverage rows, no hours or wishes. Shows only the latest published version of the chosen unit and month.
+// no coverage rows, no hours or wishes. Shows the latest published version of the chosen unit and month; earlier
+// published versions are listed at the bottom and open on request.
 import { Avatar } from '@/ui/Avatar';
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
@@ -46,9 +47,20 @@ export function OfficialSchedule() {
   const [day, setDay] = useState<string | null>(null);
   const [groupPick, setGroupPick] = useState<PersonGroup | null>(null);
   const group = groupPick ?? groupOfCategory(person?.category);
-  useEffect(() => setDay(null), [month, boardId]);
+  const [olderId, setOlderId] = useState<string | null>(null);
+  useEffect(() => { setDay(null); setOlderId(null); }, [month, boardId]);
 
-  const version = latestPublished(versions, month, board.unit);
+  const latest = latestPublished(versions, month, board.unit);
+  const earlier = useMemo(() => versions.filter((v) => v.month === month && v.unit === board.unit && v.status === 'published' && v.id !== latest?.id).sort((a, b) => b.number - a.number), [versions, month, board.unit, latest?.id]);
+  const version = earlier.find((v) => v.id === olderId) ?? latest;
+  const isOlder = !!version && version.id !== latest?.id;
+  // The current month opens with today's column in view.
+  useEffect(() => {
+    if (month !== today.slice(0, 7)) return;
+    const el = document.querySelector<HTMLElement>('.off-grid th.off-today');
+    const wrap = el?.closest<HTMLElement>('.off-wrap');
+    if (el && wrap && board.layout === 'people' && el.offsetLeft + el.offsetWidth > wrap.scrollLeft + wrap.clientWidth) wrap.scrollLeft = Math.max(0, el.offsetLeft - wrap.clientWidth / 2);
+  }, [month, today, board.layout, version?.id, group]);
   const assignments = useMemo(() => (version ? all.filter((a) => a.versionId === version.id) : []), [all, version]);
   const dates = useMemo(() => monthDates(month), [month]);
   const hol = useMemo(() => new Map(holidays.map((h) => [h.date, h.name])), [holidays]);
@@ -63,7 +75,7 @@ export function OfficialSchedule() {
   return (
     <section className="off-page">
       <h2>Uradni urnik</h2>
-      <p className="note">Objavljeni urnik za branje, kot na oglasni deski. Tvoja vrstica je poudarjena.</p>
+      <p className="note">Objavljeni urnik za branje, kot na oglasni deski. Današnji dan in tvoja vrstica sta vedno označena.</p>
       <div className="sch-units" role="tablist" aria-label="Enota">
         {BOARDS.map((b) => (
           <button key={b.id} type="button" role="tab" aria-selected={boardId === b.id} className={boardId === b.id ? 'on' : ''} onClick={() => setBoardId(b.id)}>{UNIT_LABEL[b.id]}</button>
@@ -89,12 +101,38 @@ export function OfficialSchedule() {
             <span>{formatMonth(month)}</span>
             <span className="badge">različica {version.number}</span>
             {version.publishedAt && <span className="note">objavljeno {formatDate(version.publishedAt.slice(0, 10))}</span>}
+            {!isOlder && <span className="badge ot-badge-ok">veljavna</span>}
           </div>
+          {isOlder && (
+            <p className="off-older" role="status">
+              Gledaš starejšo različico {version.number}. Velja različica {latest?.number}.{' '}
+              <button type="button" className="small pri" onClick={() => setOlderId(null)}>Pokaži veljavno</button>
+            </p>
+          )}
           {board.layout === 'people'
             ? <PeopleTable board={board} persons={persons} group={group} setGroup={setGroupPick} assignments={assignments} days={days} tmap={tmap} me={me} today={today} day={day} onDay={setDay} />
             : <PostsTable board={board} posts={sortedPosts(allPosts, board.unit)} assignments={assignments} days={days} names={names} me={me} today={today} day={day} onDay={setDay} />}
           <DayList board={board} day={day} assignments={assignments} tmap={tmap} names={names} posts={allPosts} hol={hol} onClose={() => setDay(null)} />
           <Legend assignments={assignments} types={types} layout={board.layout} />
+          <details className="off-versions">
+            <summary>Prejšnje različice ({earlier.length})</summary>
+            {earlier.length === 0 ? <p className="note">Za {formatMonth(month)} je bila objavljena samo ena različica.</p> : (
+              <ul>
+                {latest && (
+                  <li>
+                    <span><b>Različica {latest.number}</b> <span className="badge ot-badge-ok">veljavna</span>{latest.publishedAt ? `, objavljena ${formatDate(latest.publishedAt.slice(0, 10))}` : ''}</span>
+                    {isOlder && <button type="button" className="small" onClick={() => setOlderId(null)}>Pokaži</button>}
+                  </li>
+                )}
+                {earlier.map((v) => (
+                  <li key={v.id}>
+                    <span><b>Različica {v.number}</b>{v.publishedAt ? `, objavljena ${formatDate(v.publishedAt.slice(0, 10))}` : ''}</span>
+                    {v.id === version.id ? <span className="note">prikazana zgoraj</span> : <button type="button" className="small" onClick={() => { setOlderId(v.id); window.scrollTo({ top: 0 }); }}>Pokaži</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
         </>
       )}
     </section>
@@ -107,6 +145,7 @@ function DayHead({ d, today, day, onDay }: { d: DayInfo; today: string; day: str
       <button type="button" className="off-dayb" aria-pressed={d.date === day} aria-label={`Kdo dela ${formatDate(d.date)}`} onClick={() => onDay(d.date === day ? null : d.date)}>
         {WEEKDAYS_SHORT[weekday(d.date)].slice(0, 1)}<br />{dayOf(d.date)}
       </button>
+      {d.date === today && <span className="off-todaytag">danes</span>}
     </th>
   );
 }
@@ -136,12 +175,12 @@ function PeopleTable({ board, persons, group, setGroup, assignments, days, tmap,
             <tr key={s.label} className="group"><td colSpan={days.length + 1}><span>{s.label}</span></td></tr>,
             ...s.rows.map((p) => (
               <tr key={p.id} className={p.id === me ? 'me' : ''} aria-current={p.id === me ? 'true' : undefined}>
-                <th className="name" scope="row"><span className="name-av"><Avatar person={p} size={20} />{p.displayName}</span></th>
+                <th className="name" scope="row"><span className="name-av"><Avatar person={p} size={20} />{p.displayName}{p.id === me ? ' (ti)' : ''}</span></th>
                 {days.map((d) => {
                   const a = byCell.get(`${p.id}|${d.date}`);
                   const t = a ? tmap.get(a.code) : undefined;
                   const cls = a ? cellClass(t) || 'sch-c-unknown' : d.we || d.hol ? 'we' : '';
-                  return <td key={d.date} className={`${cls} ${d.date === day ? 'off-picked' : ''}`} title={a ? `${a.code}${t ? `: ${t.name}` : ''}` : undefined}>{a?.code ?? ''}</td>;
+                  return <td key={d.date} className={`${cls} ${d.date === day ? 'off-picked' : ''} ${d.date === today ? 'off-todaycol' : ''}`} title={a ? `${a.code}${t ? `: ${t.name}` : ''}` : undefined}>{a?.code ?? ''}</td>;
                 })}
               </tr>
             )),
@@ -181,7 +220,7 @@ function PostsTable({ board, posts, assignments, days, names, me, today, day, on
         </thead>
         <tbody>
           {days.map((d) => (
-            <tr key={d.date} className={`${d.we || d.hol ? 'sch-offday' : ''} ${d.date === day ? 'off-picked' : ''}`}>
+            <tr key={d.date} className={`${d.we || d.hol ? 'sch-offday' : ''} ${d.date === day ? 'off-picked' : ''} ${d.date === today ? 'off-todayrow' : ''}`} aria-current={d.date === today ? 'date' : undefined}>
               <th className={`name ${d.hol ? 'hol' : ''} ${d.date === today ? 'off-today' : ''}`} scope="row" title={d.hol ?? undefined}>
                 <button type="button" className="off-dayb row" aria-pressed={d.date === day} aria-label={`Kdo dela ${formatDate(d.date)}`} onClick={() => onDay(d.date === day ? null : d.date)}>
                   {dayOf(d.date)}. <span className="note">{WEEKDAYS_SHORT[weekday(d.date)]}</span>

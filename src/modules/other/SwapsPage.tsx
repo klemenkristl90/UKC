@@ -11,6 +11,8 @@ import { evaluateSwap, type SwapContext, type SwapEvaluation, type SwapOp } from
 import { shiftTypeMap } from '@/domain/shiftTypes';
 import { adminDecideSwap, cancelSwap, createSwap, describeSwap, respondSwap, SCHEDULE_CHANGE, takeFromMarket, type Result } from './actions';
 import { today } from './published';
+import { isOpen } from '@/domain/requests';
+import { RequestsPanel } from '@/modules/requests/RequestsPage';
 import { CopyText, dayLabel, Empty, Feedback, Field, Segments, timeLabel, usePersonNames, usePublished } from './ui';
 import { isRostered } from '@/domain/persons';
 
@@ -44,33 +46,36 @@ export function Outcome({ e }: { e: SwapEvaluation }) {
   return <span className="note red">Ni mogoče: {e.reasons.join('; ')}.</span>;
 }
 
-type View = 'mine' | 'sick' | 'all' | 'log';
+type View = 'mine' | 'absence' | 'sick' | 'all' | 'log';
 
 /** One tab for swaps and sick leave (decision of 21. 12. 2026): both end with the admin changing the schedule. */
 export function SwapsPage() {
   const { person, isAdmin } = useSession();
   const route = useRoute();
-  const sickRoute = route === 'bolniska' || route === 'odsotnosti';
-  const [view, setView] = useState<View>(sickRoute ? 'sick' : 'mine');
+  const routeView: View | null = route === 'bolniska' ? 'sick' : route === 'odsotnosti' || route === 'zahteve' ? 'absence' : null;
+  const [view, setView] = useState<View>(routeView ?? 'mine');
+  const requests = useTable('requests');
   const sickReports = useTable('sickReports');
   const swaps = useTable('swaps');
-  useEffect(() => { if (sickRoute) setView('sick'); }, [sickRoute, route]);
-  if (!person) return <section><h2>Menjave in bolniška</h2><Empty>Za menjave in bolniško se prijavi.</Empty></section>;
+  useEffect(() => { if (routeView) setView(routeView); }, [routeView]);
+  if (!person) return <section><h2>Menjave in odsotnosti</h2><Empty>Za menjave in bolniško se prijavi.</Empty></section>;
   const waitingSwaps = swaps.filter((x) => x.status === 'waiting_admin').length;
+  const openAbs = isAdmin ? requests.filter((r) => isOpen(r) && r.personId !== person.id).length : 0;
   const openSick = sickReports.filter((r) => r.status === 'reported').length;
   const options: [View, string][] = [
-    ['mine', 'Moje menjave'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'],
+    ['mine', 'Menjave'], ['absence', openAbs ? `Odsotnosti (${openAbs})` : 'Odsotnosti'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'],
     ...(isAdmin ? [['all', waitingSwaps ? `Vse prošnje (${waitingSwaps})` : 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : []),
   ];
   const current = options.some(([v]) => v === view) ? view : 'mine';
   return (
     <section className="ot" key={person.id}>
       <div className="row ot-head">
-        <h2>Menjave in bolniška</h2>
+        <h2>Menjave in odsotnosti</h2>
         <Segments label="Pogled" value={current} onChange={setView} options={options} />
       </div>
       <Offers meId={person.id} />
       {current === 'mine' && <Mine key={person.id} meId={person.id} />}
+      {current === 'absence' && <RequestsPanel key={person.id} scope="absence" />}
       {current === 'sick' && <SickPanel key={person.id} meId={person.id} isAdmin={isAdmin} />}
       {current === 'all' && <AdminList meId={person.id} />}
       {current === 'log' && <ChangeLog />}

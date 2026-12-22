@@ -20,7 +20,6 @@ test.describe('F. Pravice dostopa', () => {
     expect(await post(user, [{ table: 'accounts', upsert: [{ ...state.tables.accounts[0], roles: ['superadmin'] }] }])).toBe(403);
     expect(await post(user, [{ table: 'shiftTypes', remove: ['BD1'] }])).toBe(403);
     expect(await post(user, [{ table: 'assignments', remove: [state.tables.assignments[0].id] }])).toBe(403);
-    expect(await post(user, [{ table: 'payRates', upsert: [{ ...state.tables.payRates[0], overtimePct: 500 }] }])).toBe(403);
   });
 
   test('podatki različnih uporabnikov so ločeni', async ({ browser }) => {
@@ -40,7 +39,7 @@ test.describe('F. Pravice dostopa', () => {
 
   test('administrator doseže vse upravljavske strani', async ({ browser }) => {
     const admin = await as(browser, USERS.admin);
-    const pages: [string, RegExp][] = [['plosca', /Nadzorna plošča/], ['urnik', /^Urnik,/], ['zahteve', /^Zahteve$/], ['ure', /Ure in obračun/], ['uporabniki', /^Uporabniki$/], ['nastavitve', /Šifranti in nastavitve/], ['izvozi', /^Izvozi$/], ['statistika', /statistika/i]];
+    const pages: [string, RegExp][] = [['plosca', /Nadzorna plošča/], ['urnik', /^Urnik,/], ['menjave', /Menjave in odsotnosti/], ['uporabniki', /^Uporabniki$/], ['nastavitve', /Šifranti in nastavitve/], ['izvozi', /^Izvozi$/], ['statistika', /statistika/i]];
     for (const [route, heading] of pages) {
       await open(admin, route);
       await expect(admin.locator('main h2').filter({ hasText: heading }).first()).toBeVisible();

@@ -7,6 +7,7 @@ import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
 import { StatusChips } from '@/modules/other/StatusPanel';
+import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
 import { useRoute } from '@/ui/router';
 import { Avatar } from '@/ui/Avatar';
 import { PrefsButtons } from '@/ui/PrefsControls';
@@ -17,8 +18,8 @@ const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
 const BAR: [path: string, label: string][] = [['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave']];
 /** Everything, in the order of the "Več" sheet and the desktop menu. */
-const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'zahteve', 'ure', 'statistika', 'placa', 'profil'];
-const MORE = ['uradni-urnik', 'zahteve', 'ure', 'statistika', 'placa', 'profil'];
+const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'statistika', 'placa', 'profil'];
+const MORE = ['uradni-urnik', 'statistika', 'placa', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik', profil: 'Moj račun' };
 
 export function EmployeeShell() {
@@ -51,8 +52,8 @@ export function EmployeeShell() {
             <span className="emp-brand-text"><b>Urnik UC <span className="emp-brand-unit">/ Urgentni center</span></b><span className="emp-sub">Ekipa. Izmene. Ravnovesje.</span></span>
           </a>
           <div className="emp-top-actions">
+            {person && current.path !== 'moj-urnik' && <NextShiftChip personId={person.id} />}
             {person && <StatusChips person={person} />}
-            <PrefsButtons />
             <Bell />
             {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={40} /></a>}
           </div>

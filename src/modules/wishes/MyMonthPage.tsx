@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import type { YearMonth } from '@/domain/types';
+import { RequestsPanel } from '@/modules/requests/RequestsPage';
 import { WishEditor } from './WishEditor';
 import { defaultMonth } from './parts';
 
@@ -14,5 +15,10 @@ export function MyMonthPage() {
   if (!person) {
     return <section><h2>Moje želje</h2><p>Za oddajo želja se najprej prijavi.</p></section>;
   }
-  return <WishEditor key={`${person.id}|${month}`} person={person} month={month} mode="self" onMonth={setPicked} />;
+  return (
+    <>
+      <WishEditor key={`${person.id}|${month}`} person={person} month={month} mode="self" onMonth={setPicked} />
+      <div className="panel req-late"><RequestsPanel key={person.id} scope="wish" /></div>
+    </>
+  );
 }

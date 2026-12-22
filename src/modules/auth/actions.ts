@@ -155,3 +155,25 @@ export const AUDIT_LABELS: Record<string, string> = {
   'user.employment_changed': 'Zaposlitev',
   'user.contact_changed': 'Osebni podatki',
 };
+
+/** Month from which the confirmed opening balance counts: the start of the current schedule year. */
+export const OPENING_MONTH = '2027-01';
+
+/** The person proposes their balance on 1 January; it counts only after the administrator confirms it. */
+export function proposeOpening(person: Person, leaveDays: number, hours: number) {
+  db.upsert('persons', { ...person, openingProposal: { month: OPENING_MONTH, leaveDays, hours, at: new Date().toISOString() } });
+  const admins = db.list('accounts').filter((a) => a.status === 'active' && a.roles.includes('superadmin') && a.personId !== person.id).map((a) => a.personId);
+  if (admins.length) db.upsert('notifications', ...admins.map((personId) => ({ id: newId('ntf'), personId, kind: 'opening_proposed', read: false, createdAt: new Date().toISOString(), link: 'uporabniki', text: `${person.displayName} je vpisal(a) začetno stanje dopusta in ur. Čaka na tvojo potrditev.` })));
+  audit(person.id, 'user.opening_proposed', `${person.displayName}: dopust ${leaveDays} dni, ure ${hours}`);
+}
+
+export function decideOpening(actorId: string, person: Person, confirm: boolean, reason = '') {
+  const p = person.openingProposal;
+  if (!p) return;
+  const next: Person = { ...person };
+  if (confirm) { next.openingBalance = { month: p.month, leaveDays: p.leaveDays, hours: p.hours }; delete next.openingProposal; }
+  else next.openingProposal = { ...p, rejected: reason.trim() || 'Brez razloga.' };
+  db.upsert('persons', next);
+  db.upsert('notifications', { id: newId('ntf'), personId: person.id, kind: confirm ? 'opening_confirmed' : 'opening_rejected', read: false, createdAt: new Date().toISOString(), link: 'profil', text: confirm ? `Začetno stanje je potrjeno: ${p.leaveDays} dni dopusta, ${p.hours > 0 ? '+' : ''}${p.hours} h.` : `Začetno stanje ni potrjeno. Razlog: ${reason.trim() || 'ni naveden'}. Popravi ga v Profilu.` });
+  audit(actorId, confirm ? 'user.opening_confirmed' : 'user.opening_rejected', `${person.displayName}: dopust ${p.leaveDays} dni, ure ${p.hours}`);
+}

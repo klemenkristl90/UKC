@@ -15,7 +15,7 @@ async function store(): Promise<Store> {
     const pg = await import('pg');
     cached = new PgStore(new pg.default.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } }) as never);
   } else {
-    cached = new BlobsStore(getStore({ name: 'urnik-uc', consistency: 'strong' }) as never);
+    cached = new BlobsStore(getStore({ name: 'urnik-uc-2', consistency: 'strong' }) as never);
   }
   return cached;
 }

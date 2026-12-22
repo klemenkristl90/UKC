@@ -13,7 +13,10 @@ import { publishedAssignments, versionForDate } from '@/modules/other/published'
 import { wishId } from '@/modules/wishes/actions';
 
 export type Result = { ok: true; message: string } | { ok: false; message: string; errors?: Record<string, string> };
-export const LINK = 'zahteve';
+/** Where the administrator decides (Menjave in odsotnosti, view Odsotnosti). */
+export const LINK = 'odsotnosti';
+/** Where the requester follows the request. */
+const ownLink = (r: Pick<StaffRequest, 'type'>) => (r.type === 'shift_wish' || r.type === 'unavailable' ? 'moj-mesec' : LINK);
 const period = (r: Pick<StaffRequest, 'from' | 'to'>) => (r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)}–${formatDate(r.to)}`);
 export const describe = (r: StaffRequest) => `${REQUEST_TYPE_LABEL[r.type]}, ${period(r)}`;
 
@@ -53,7 +56,7 @@ export function takeIntoReview(adminId: string, id: string): Result {
   const r = db.get('requests', id);
   if (!r || r.status !== 'submitted') return { ok: false, message: 'Zahteva ni v stanju Oddano.' };
   db.upsert('requests', { ...r, status: 'in_review', updatedAt: nowIso() });
-  notify([r.personId], 'request_in_review', `Tvoja zahteva je v obravnavi: ${describe(r)}.`, LINK, adminId);
+  notify([r.personId], 'request_in_review', `Tvoja prošnja je v obravnavi: ${describe(r)}.`, ownLink(r), adminId);
   return { ok: true, message: 'Zahteva je v obravnavi.' };
 }
 
@@ -109,11 +112,11 @@ export function decideRequest(adminId: string, id: string, approve: boolean, com
   if (r.personId === adminId) return { ok: false, message: 'Svoje zahteve ne moreš potrditi sam(a).' };
   if (!approve && comment.trim().length < 3) return { ok: false, message: 'Pri zavrnitvi napiši razlog.' };
   // A confirmed month is closed: a correction of hours waits until the administrator reopens it.
-  if (approve && r.type === 'hours' && db.list('monthConfirmations').some((c) => c.month === r.from.slice(0, 7))) return { ok: false, message: 'Mesec je že potrjen. Najprej ga znova odpri v Ure in obračun.' };
+  if (approve && r.type === 'hours' && db.list('monthConfirmations').some((c) => c.month === r.from.slice(0, 7))) return { ok: false, message: 'Mesec je že potrjen. Popravka ni več mogoče vpisati.' };
   const now = nowIso();
   const applied = approve ? apply(r, adminId) : undefined;
   db.upsert('requests', { ...r, status: approve ? 'approved' : 'rejected', adminComment: comment.trim() || undefined, decidedBy: adminId, decidedAt: now, updatedAt: now, ...(applied ? { applied } : {}) });
-  notify([r.personId], approve ? 'request_approved' : 'request_rejected', `Zahteva ${approve ? 'je potrjena' : 'je zavrnjena'}: ${describe(r)}.${comment.trim() ? ` Odgovor: ${comment.trim()}` : ''}`, LINK, adminId);
+  notify([r.personId], approve ? 'request_approved' : 'request_rejected', `Prošnja ${approve ? 'je potrjena' : 'je zavrnjena'}: ${describe(r)}.${comment.trim() ? ` Odgovor: ${comment.trim()}` : ''}`, ownLink(r), adminId);
   log(adminId, approve ? 'request.approved' : 'request.rejected', `${personName(r.personId)}: ${describe(r)}${applied ? ` (${applied})` : ''}`);
   return { ok: true, message: approve ? `Zahteva je potrjena${applied ? `: ${applied}` : ''}.` : 'Zahteva je zavrnjena.' };
 }

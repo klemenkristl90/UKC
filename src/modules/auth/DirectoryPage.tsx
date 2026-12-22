@@ -63,6 +63,7 @@ export function DirectoryPage() {
   const persons = useTable('persons');
   const unitsT = useTable('units');
   const [q, setQ] = useState('');
+  const [view, setView] = useState<'tree' | 'list'>('tree');
   const needle = q.trim().toLowerCase();
   const all = useMemo(() => persons.filter(isRostered).concat(persons.filter((p) => !isRostered(p) && p.orgRole)), [persons]);
   const match = (p: Person) => !needle || `${p.displayName} ${p.title ?? ''}`.toLowerCase().includes(needle);
@@ -82,9 +83,15 @@ export function DirectoryPage() {
           <span className="sch-vh">Išči po imenu</span>
           <input type="search" placeholder="Išči po imenu ali nazivu …" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
+        <div className="seg" role="radiogroup" aria-label="Prikaz">
+          <button type="button" role="radio" aria-checked={view === 'tree'} className={view === 'tree' ? 'active' : ''} onClick={() => setView('tree')}>Hierarhija</button>
+          <button type="button" role="radio" aria-checked={view === 'list'} className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}>Po abecedi</button>
+        </div>
         <span className="note" role="status">{total} {total === 1 ? 'oseba' : 'oseb'}</span>
       </div>
-      {total === 0 ? <p className="placeholder">Ni zadetkov.</p> : (
+      {total === 0 ? <p className="placeholder">Ni zadetkov.</p> : view === 'list' ? (
+        <ul className="dir-list org-flat">{all.filter(match).sort((a, b) => collator.compare(a.lastName === a.displayName ? a.displayName : `${a.lastName} ${a.firstName}`, b.lastName === b.displayName ? b.displayName : `${b.lastName} ${b.firstName}`) || collator.compare(a.displayName, b.displayName)).map(card)}</ul>
+      ) : (
         <div className="org">
           {top.map((t, i) => (
             <div key={t.role} className={`org-tier ${i < top.length - 1 || groups.length ? 'org-link' : ''}`}>
@@ -94,7 +101,7 @@ export function DirectoryPage() {
           ))}
           <div className="org-groups">
             {groups.map((g) => (
-              <details key={g.label} className="org-group" open={!!needle || g.label === 'Specialisti'}>
+              <details key={g.label} className="org-group org-branch" open={!!needle || g.label === 'Specialisti'}>
                 <summary><span>{g.label}</span><span className="badge">{g.people.length}</span></summary>
                 <ul className="dir-list">{g.people.map(card)}</ul>
               </details>

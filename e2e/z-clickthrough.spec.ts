@@ -6,8 +6,8 @@ import { as, open, USERS } from './helpers';
  * administrator. A finding is a script error, a console error, a change the server refused
  * (the app offered something the person may not do), or a page wider than the screen.
  */
-const EMPLOYEE_ROUTES = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'imenik', 'menjave', 'zahteve', 'ure', 'statistika', 'placa', 'obvestila', 'profil'];
-const ADMIN_ROUTES = ['plosca', 'urnik', 'zahteve', 'ure', 'menjave', 'odsotnosti', 'statistika', 'uporabniki', 'nastavitve', 'izvozi', 'obvestila', 'moj-urnik', 'moj-mesec', 'uradni-urnik', 'placa', 'profil'];
+const EMPLOYEE_ROUTES = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'imenik', 'menjave', 'odsotnosti', 'bolniska', 'statistika', 'placa', 'obvestila', 'profil'];
+const ADMIN_ROUTES = ['plosca', 'urnik', 'menjave', 'odsotnosti', 'bolniska', 'statistika', 'uporabniki', 'nastavitve', 'izvozi', 'obvestila', 'moj-urnik', 'moj-mesec', 'uradni-urnik', 'placa', 'profil'];
 const SKIP = /odjav|natisni|print|ponastavi demo|google koledar|\.ics|viber|whatsapp|sporočilo|pdf/i;
 const MAX_PER_PAGE = 70;
 

@@ -15,6 +15,7 @@ import { navigate, useRoute } from '@/ui/router';
 import type { AppRoute } from '@/ui/routes';
 import { Avatar } from '@/ui/Avatar';
 import { StatusChips } from '@/modules/other/StatusPanel';
+import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
 import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
@@ -22,12 +23,12 @@ const START = 'plosca';
 const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
-  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in bolniška'], ['zahteve', 'Zahteve'], ['ure', 'Ure in obračun'],
+  ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in odsotnosti'],
   ['statistika', 'Statistika in pravičnost'], ['placa', 'Moja plača'], ['izvozi', 'Izvozi'], ['imenik', 'Organigram'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in bolniška'], ['zahteve', 'Zahteve'], ['ure', 'Ure in obračun'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in odsotnosti'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
 ];
 
@@ -40,8 +41,8 @@ function useCounters(): Record<string, number> {
   const accounts = useTable('accounts');
   const requests = useTable('requests');
   return {
-    zahteve: requests.filter((r) => r.status === 'submitted' || r.status === 'in_review').length,
-    menjave: swaps.filter((s) => s.status === 'waiting_admin').length + sick.filter((a) => a.status === 'reported').length,
+    menjave: swaps.filter((s) => s.status === 'waiting_admin').length + sick.filter((a) => a.status === 'reported').length
+      + requests.filter((r) => r.status === 'submitted' || r.status === 'in_review').length,
     uporabniki: accounts.filter((a) => a.status === 'pending_approval').length,
   };
 }
@@ -111,6 +112,7 @@ export function AdminShell() {
             );
           })}
         </nav>
+        <div className="adm-side-prefs"><PrefsButtons /></div>
         {!REMOTE && <div className="adm-side-foot">
           <label htmlFor="adm-viewas" className="adm-viewas-label">Poglej kot …</label>
           <select id="adm-viewas" className="small" value={person?.id ?? ''} onChange={(e) => e.target.value && viewAs(e.target.value)}>
@@ -130,8 +132,8 @@ export function AdminShell() {
           <button type="button" className="adm-search-btn" onClick={() => setSearchOpen(true)} aria-label="Išči po straneh in osebah (Ctrl+K)" title="Ctrl+K">
             <Icon name="iskanje" size={18} /><span>Išči …</span><kbd>Ctrl K</kbd>
           </button>
+          {person && <NextShiftChip personId={person.id} />}
           {person && <StatusChips person={person} />}
-          <PrefsButtons />
           <Bell />
           {person && <a className="adm-user" href="#profil" title="Moj profil"><Avatar person={person} size={36} /><span className="adm-user-name">{person.displayName}</span></a>}
         </header>

@@ -23,6 +23,8 @@ for (const [personId, email, roles, editorOf] of LOGINS) {
   Object.assign(t.persons.find((p) => p.id === personId)!, { email });
   users.push({ accountId: acc.id, email, password: DEMO_PASSWORD });
 }
+// Organigram of the demo: head, deputy, the person who prepares the schedule.
+for (const [id, orgRole] of [['PRED01', 'head'], ['SPEC04', 'deputy'], ['SPEC01', 'scheduler']] as const) { const p = t.persons.find((x) => x.id === id); if (p) p.orgRole = orgRole; }
 // Nobody else is an administrator in the hosted demo.
 for (const a of t.accounts) if (!LOGINS.some(([id]) => id === a.personId)) a.roles = a.roles.filter((r: string) => r !== 'superadmin');
 for (const [k, rows] of Object.entries(extraDemoRows(t, { admin: 'SPEC01', specialist: 'SPEC02', specializant: spz }))) t[k] = [...(t[k] ?? []), ...rows];
@@ -69,6 +71,19 @@ for (const [k, rows] of Object.entries(extraDemoRows(t, { admin: 'SPEC01', speci
     }
   }
   t.periods.sort((a, b) => a.month.localeCompare(b.month));
+  // Two months get an earlier published version, so "Prejšnje različice" in Uradni urnik has something to show:
+  // the first publication, then a correction a few days later (two colleagues swapped a shift).
+  for (const [month, corrected] of [['2026-11', '2026-11-06T09:00:00.000Z'], ['2026-12', '2026-12-04T09:00:00.000Z']]) {
+    const cur = t.versions.find((v) => v.unit === 'EZB' && v.month === month && v.status === 'published');
+    if (!cur) continue;
+    const first = { ...cur, id: `${cur.id}_first`, number: 1 };
+    const rows = t.assignments.filter((a) => a.versionId === cur.id).map((a) => ({ ...a, id: `${a.id}_first`, versionId: first.id }));
+    const shifts = rows.filter((a) => a.date > `${month}-10` && /^B[DN]/.test(a.code));
+    const one = shifts[0], other = shifts.find((a) => a.date === one?.date && a.code !== one.code);
+    if (one && other) [one.personId, other.personId] = [other.personId, one.personId];
+    cur.number = 2; cur.publishedAt = corrected;
+    t.versions.push(first); t.assignments.push(...rows);
+  }
   // Leak check against every real id and name.
   const out = JSON.stringify(t).toLowerCase();
   for (const p of real.persons) for (const needle of [p.id, p.displayName]) if (needle && needle.length > 5 && out.includes(needle.toLowerCase())) throw new Error('Real person leaked into the server seed.');

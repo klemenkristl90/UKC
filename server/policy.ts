@@ -14,9 +14,9 @@ const head = (me: Me) => me.roles.includes('head');
 const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'payRates', 'monthConfirmations']);
 /** Tables where a row belongs to `personId` and only the owner (and the admin) reads it. */
 const OWNED = new Set(['wishes', 'standingWishes', 'wishSubmissions', 'absences', 'sickReports', 'notifications', 'requests', 'timeAdjustments']);
-const PRIVATE_PERSON_FIELDS = ['openingBalance', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays'];
+const PRIVATE_PERSON_FIELDS = ['openingBalance', 'openingProposal', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays'];
 /** What a person may change in their own profile. */
-const OWN_PROFILE_FIELDS = ['firstName', 'lastName', 'displayName', 'phone', 'avatar', 'shareContact', 'title', 'preferredContact', 'notificationPrefs'];
+const OWN_PROFILE_FIELDS = ['firstName', 'lastName', 'displayName', 'phone', 'avatar', 'shareContact', 'title', 'preferredContact', 'notificationPrefs', 'openingProposal'];
 
 function visibleVersionIds(t: Tables, me: Me): Set<string> {
   return new Set((t.versions ?? []).filter((v) => v.status === 'published' || admin(me) || head(me) || (editor(me) && me.editorOf.includes(v.unit))).map((v) => v.id));
@@ -111,6 +111,13 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       if (!prev || !row || prev.id !== me.personId) return no('Urejaš lahko samo svoj profil.');
       const next = { ...prev };
       for (const f of OWN_PROFILE_FIELDS) if (f in row) next[f] = row[f]; else delete next[f];
+      // The proposed opening balance is two plain numbers; whether it was rejected is the administrator's word.
+      const op = next.openingProposal;
+      if (op !== undefined) {
+        const okNum = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+        if (!op || !/^\d{4}-\d{2}$/.test(String(op.month)) || !okNum(op.leaveDays, 0, 120) || !okNum(op.hours, -2000, 2000)) return no('Začetno stanje ni veljavno.');
+        next.openingProposal = { month: op.month, leaveDays: op.leaveDays, hours: op.hours, at: String(op.at ?? '').slice(0, 30) };
+      }
       return next;
     }
     case 'wishes': case 'standingWishes': case 'wishSubmissions': {
@@ -118,7 +125,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       if (table === 'wishes') {
         // After the administrator closes the month, wishes change only through a request.
         const closed = (r: Row | undefined) => !!r && typeof r.date === 'string' && (t.periods ?? []).some((p) => p.month === r.date.slice(0, 7) && p.status !== 'collecting');
-        if (closed(prev) || closed(row)) return no('Zbiranje želja za ta mesec je zaključeno. Oddaj zahtevo.');
+        if (closed(prev) || closed(row)) return no('Zbiranje želja za ta mesec je zaključeno. Oddaj prošnjo po roku.');
       }
       return row;
     }

@@ -2,7 +2,7 @@
 export const EN: Record<string, string> = {
   // navigation and shell
   'Moj urnik': 'My schedule', 'Urnik': 'Schedule', 'Uradni': 'Team', 'Uradni urnik': 'Team schedule', 'Želje': 'Requests', 'Moje želje': 'My requests',
-  'Menjave': 'Swaps', 'Menjave in bolniška': 'Swaps & sick leave', 'Statistika': 'Statistics', 'Plača': 'Pay', 'Profil': 'Profile', 'Moj profil': 'My profile',
+  'Menjave': 'Swaps', 'Menjave in bolniška': 'Swaps & sick leave', 'Menjave in odsotnosti': 'Swaps & absences', 'Odsotnosti': 'Absences', 'Statistika': 'Statistics', 'Plača': 'Pay', 'Profil': 'Profile', 'Moj profil': 'My profile',
   'Imenik': 'Directory', 'Imenik zaposlenih': 'Staff directory', 'Obvestila': 'Notifications', 'Več': 'More', 'Demo': 'Demo',
   'Urgentni center': 'Emergency centre', 'Urnik UC': 'UC Schedule', 'Urnik UC, domov': 'UC Schedule, home',
   'Glavna navigacija': 'Main navigation', 'Glavna navigacija (telefon)': 'Main navigation (phone)',

@@ -11,7 +11,7 @@ import {
 import { ALL_ROLES } from '@/domain/permissions';
 import type { Person, PersonCategory, Role, UnitId, UserAccount } from '@/domain/types';
 import {
-  approveRegistration, AUDIT_LABELS, deactivate, importPeople, invitePerson, reactivate, rejectRegistration, saveAdminEdit,
+  approveRegistration, AUDIT_LABELS, deactivate, importPeople, invitePerson, reactivate, rejectRegistration, saveAdminEdit, decideOpening,
 } from './actions';
 import { EMPTY_DRAFT, PersonFields, type PersonDraft } from './PersonFields';
 import { Checks, DemoNote, Dialog, Field, UnitChecks, useToast } from './ui';
@@ -85,6 +85,8 @@ export function UsersPage() {
       <p className="note">
         Aktivni: {count('active')}, čakajo na odobritev: {count('pending_approval')}, povabljeni: {count('invited')}, onemogočeni: {count('disabled')}.
       </p>
+
+      <OpeningQueue meId={me.id} onDone={showToast} />
 
       {pending.length > 0 && (
         <div className="auth-pending" aria-labelledby="auth-pending-h">
@@ -513,5 +515,34 @@ function PasswordLinkDialog({ account, onClose }: { account: { id: string; name:
         <button type="button" onClick={onClose}>Zapri</button>
       </div>
     </Dialog>
+  );
+}
+
+/** Opening balances people entered themselves, waiting for the administrator. */
+function OpeningQueue({ meId, onDone }: { meId: string; onDone: (t: string) => void }) {
+  const persons = useTable('persons');
+  const waiting = persons.filter((p) => p.openingProposal && !p.openingProposal.rejected);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  if (!waiting.length) return null;
+  return (
+    <div className="auth-pending" aria-labelledby="open-queue-h">
+      <h3 id="open-queue-h">Začetna stanja čakajo na potrditev <span className="badge red">{waiting.length}</span></h3>
+      <ul className="auth-list">
+        {waiting.map((p) => (
+          <li key={p.id}>
+            <div>
+              <b>{p.displayName}</b>
+              <div className="note">Na dan 1. 1. 2027: {p.openingProposal!.leaveDays} dni dopusta, {p.openingProposal!.hours > 0 ? '+' : ''}{String(p.openingProposal!.hours).replace('.', ',')} h.
+                {p.openingBalance ? ` Zdaj velja: ${p.openingBalance.leaveDays} dni, ${String(p.openingBalance.hours).replace('.', ',')} h.` : ' Zdaj ni vnesenega stanja.'}</div>
+              <input className="small" aria-label={`Razlog zavrnitve: ${p.displayName}`} placeholder="Razlog, če zavrneš" value={reasons[p.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [p.id]: e.target.value })} />
+            </div>
+            <div className="row">
+              <button className="pri" disabled={p.id === meId} title={p.id === meId ? 'Svojega stanja ne moreš potrditi sam(a).' : undefined} onClick={() => { decideOpening(meId, p, true); onDone(`${p.displayName}: začetno stanje potrjeno.`); }}>Potrdi stanje</button>
+              <button disabled={p.id === meId} onClick={() => { decideOpening(meId, p, false, reasons[p.id] ?? ''); onDone(`${p.displayName}: začetno stanje zavrnjeno.`); }}>Zavrni stanje</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

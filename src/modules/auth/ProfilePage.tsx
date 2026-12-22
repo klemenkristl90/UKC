@@ -13,7 +13,7 @@ import {
 } from '@/domain/notificationPrefs';
 import type { Person, PersonAvatar } from '@/domain/types';
 import { Avatar } from '@/ui/Avatar';
-import { saveOwnProfile } from './actions';
+import { saveOwnProfile, proposeOpening } from './actions';
 import { prepareAvatar } from './avatarUpload';
 import { LoginPage } from './LoginPage';
 import { DemoNote, Field, useToast } from './ui';
@@ -52,6 +52,7 @@ function Profile({ person }: { person: Person }) {
           <AvatarForm person={person} onSaved={showToast} />
           <ContactForm person={person} takenEmails={accounts.map((a) => a.email)} onSaved={showToast} />
           {showRotation && <RotationForm person={person} editable={mayEditRotation} mentorName={mentor?.displayName} onSaved={showToast} />}
+          {person.rostered !== false && <OpeningForm person={person} onSaved={showToast} />}
           <NotificationForm person={person} onSaved={showToast} />
           {REMOTE && <PushPanel />}
         </div>
@@ -61,8 +62,6 @@ function Profile({ person }: { person: Person }) {
             <dt>Kategorija</dt><dd>{person.rostered === false ? 'Ni v razporedu' : CATEGORY_LABELS[person.category]}</dd>
             <dt>Delež zaposlitve</dt><dd>{person.employmentPct} %</dd>
             <dt>Enote</dt><dd>{person.units.map((u) => units.find((x) => x.id === u)?.name ?? u).join(', ') || 'brez'}</dd>
-            {person.rostered !== false && <><dt>Samostojnost</dt><dd>{person.independent ? 'Dela samostojno' : 'Dela z nadzorom'}</dd></>}
-            {person.rostered !== false && <><dt>Mentor</dt><dd>{mentor?.displayName ?? 'ni določen'}</dd></>}
             <dt>Vloge</dt>
             <dd>
               <span className="auth-tags">
@@ -280,6 +279,40 @@ function NotificationForm({ person, onSaved }: { person: Person; onSaved: (t: st
       </table>
       <div className="row"><button className="pri" type="submit" disabled={!dirty}>Shrani obvestila</button></div>
       <DemoNote>Nastavitve se shranijo; pošiljanje obvestil v demo različici ni povezano.</DemoNote>
+    </form>
+  );
+}
+
+/** Leave and hours on 1 January, entered by the person and confirmed by the administrator. */
+function OpeningForm({ person, onSaved }: { person: Person; onSaved: (t: string) => void }) {
+  const proposal = person.openingProposal;
+  const confirmed = person.openingBalance;
+  const [leave, setLeave] = useState(String(proposal?.leaveDays ?? confirmed?.leaveDays ?? ''));
+  const [hours, setHours] = useState(String(proposal?.hours ?? confirmed?.hours ?? '').replace('.', ','));
+  const [error, setError] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const l = Number(leave.trim().replace(',', '.'));
+    const h = Number(hours.trim().replace(',', '.').replace('+', ''));
+    if (leave.trim() === '' || !Number.isFinite(l) || l < 0 || l > 120) return setError('Vpiši število dni dopusta med 0 in 120.');
+    if (hours.trim() === '' || !Number.isFinite(h) || Math.abs(h) > 2000) return setError('Vpiši ure, npr. 12,5 ali −8.');
+    setError('');
+    proposeOpening(person, l, h);
+    onSaved('Začetno stanje je oddano. Velja, ko ga potrdi administrator.');
+  };
+  return (
+    <form className="auth-section" onSubmit={submit} aria-labelledby="open-h" noValidate>
+      <h3 id="open-h">Stanje na dan 1. 1. 2027</h3>
+      <p className="note">Vpiši, koliko dopusta ti je ostalo in koliko ur imaš v plusu ali minusu na začetku leta. Od tu naprej aplikacija šteje sama.</p>
+      {confirmed && !proposal && <p><span className="badge green">Potrjeno</span> {confirmed.leaveDays} dni dopusta, {confirmed.hours > 0 ? '+' : ''}{String(confirmed.hours).replace('.', ',')} h.</p>}
+      {proposal && !proposal.rejected && <p role="status"><span className="badge amber">Čaka potrditev administratorja</span> {proposal.leaveDays} dni dopusta, {proposal.hours > 0 ? '+' : ''}{String(proposal.hours).replace('.', ',')} h. Do potrditve velja prejšnje stanje.</p>}
+      {proposal?.rejected && <p className="auth-error" role="status">Ni potrjeno: {proposal.rejected} Popravi in oddaj znova.</p>}
+      <div className="auth-grid2">
+        <Field label="Preostali dopust (dni)">{(p) => <input {...p} name="open-leave" inputMode="decimal" value={leave} onChange={(e) => setLeave(e.target.value)} />}</Field>
+        <Field label="Ure v plusu ali minusu" hint="Na primer 12,5 ali −8.">{(p) => <input {...p} name="open-hours" inputMode="text" value={hours} onChange={(e) => setHours(e.target.value)} />}</Field>
+      </div>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <button className="pri" type="submit">{confirmed || proposal ? 'Oddaj popravek v potrditev' : 'Oddaj v potrditev'}</button>
     </form>
   );
 }

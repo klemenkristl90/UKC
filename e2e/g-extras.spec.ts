@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { as, login, open, saved, USERS } from './helpers';
+import { as, login, open, reload, saved, USERS } from './helpers';
 
 test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
   test('administrator povabi osebo, ustvari povezavo za geslo, oseba si nastavi geslo in se prijavi', async ({ browser }) => {
@@ -54,7 +54,7 @@ test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
 
   test('prošnjo za menjavo je mogoče deliti z besedilom in povezavo', async ({ browser }) => {
     const user = await as(browser, USERS.specialist);
-    await open(user, 'zahteve');
+    await open(user, 'odsotnosti');
     const share = user.locator('.share').first();
     await expect(share).toBeVisible();
     await share.getByRole('button', { name: /Deli/ }).first().click();
@@ -62,7 +62,7 @@ test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
     await expect(viber).toBeVisible();
     const href = decodeURIComponent((await viber.getAttribute('href')) ?? '');
     expect(href).toContain('viber://forward?text=');
-    expect(href).toContain('#zahteve');
+    expect(href).toContain('#odsotnosti');
   });
 
   test('preklop Desktop / Mobile pokaže isto aplikacijo v okvirju telefona', async ({ browser }) => {
@@ -101,5 +101,35 @@ test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
     await user.locator('textarea').first().fill('[{"month":"2026-13","gross":1}]');
     await user.getByRole('button', { name: 'Uvozi', exact: true }).click();
     await expect(user.locator('.auth-error')).toBeVisible();
+  });
+
+  test('stanje na 1. 1. 2027: zaposleni vpiše, velja šele po potrditvi administratorja', async ({ browser }) => {
+    const user = await as(browser, USERS.trainee);
+    await open(user, 'profil');
+    await user.locator('input[name=open-leave]').fill('17');
+    await user.locator('input[name=open-hours]').fill('12,5');
+    await user.getByRole('button', { name: /Oddaj.*v potrditev/ }).click();
+    await expect(user.getByText('Čaka potrditev administratorja')).toBeVisible();
+    await saved(user);
+    // The person cannot write the confirmed balance on their own.
+    const st = await user.evaluate(async () => (await fetch('/api/state')).json());
+    const me = st.tables.persons.find((p: any) => p.id === 'SPZ01');
+    expect(me.openingProposal.leaveDays).toBe(17);
+    const forged = await user.evaluate(async (row) => (await fetch('/api/mutate', { method: 'POST', headers: { 'content-type': 'application/json', 'x-uc': '1' }, body: JSON.stringify({ ops: [{ table: 'persons', upsert: [{ ...row, openingBalance: { month: '2027-01', leaveDays: 99, hours: 99 } }] }] }) })).status, me);
+    // The server keeps only the fields a person may change, so the forged balance is dropped.
+    expect([200, 403]).toContain(forged);
+    const still = await user.evaluate(async () => (await fetch('/api/state')).json());
+    expect(still.tables.persons.find((p: any) => p.id === 'SPZ01').openingBalance?.leaveDays).not.toBe(99);
+
+    const admin = await as(browser, USERS.admin);
+    await open(admin, 'uporabniki');
+    const row = admin.locator('.auth-pending li').filter({ hasText: 'Na dan 1. 1. 2027: 17 dni' });
+    await row.getByRole('button', { name: 'Potrdi stanje' }).click();
+    await saved(admin);
+    await reload(user);
+    await open(user, 'profil');
+    await expect(user.getByText('Potrjeno', { exact: true })).toBeVisible();
+    const after = await user.evaluate(async () => (await fetch('/api/state')).json());
+    expect(after.tables.persons.find((p: any) => p.id === 'SPZ01').openingBalance).toEqual({ month: '2027-01', leaveDays: 17, hours: 12.5 });
   });
 });

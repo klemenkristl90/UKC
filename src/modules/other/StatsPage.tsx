@@ -74,6 +74,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   const facts = useMemo(() => personFacts(person.id, periodAll, types), [person.id, periodAll, types]);
   const nameOf = (id: string) => persons.find((p) => p.id === id)?.displayName ?? id;
   const maxAbs = Math.max(1, ...stats.months.map((m) => Math.abs(m.balance)));
+  const maxShifts = Math.max(1, ...stats.months.map((m) => m.shifts));
 
   if (mode === 'year' && !months.length) return <Empty>Za leto {year} še ni objavljenega urnika.</Empty>;
   if (!allMonths.length) return <Empty>Ni objavljenih urnikov.</Empty>;
@@ -128,8 +129,39 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
           <div className="fact"><span className="note">Najpogostejša izmena</span><b>{facts.topCode?.code ?? '–'}</b>{facts.topCode && <span className="note">{facts.topCode.count}×</span>}</div>
           <div className="fact"><span className="note">Delež nočnih izmen</span><b>{facts.nightShare} %</b></div>
           <div className="fact"><span className="note">Vikendi brez izmene</span><b>{facts.freeWeekends}</b></div>
+          <div className="fact"><span className="note">Najbolj delaven mesec</span><b>{facts.busiestMonth ? formatMonth(facts.busiestMonth.month).replace(/ \d{4}$/, '') : '–'}</b>{facts.busiestMonth && <span className="note">{facts.busiestMonth.count} izmen</span>}</div>
+          <div className="fact"><span className="note">Povprečno izmen na mesec</span><b>{String(facts.perMonth).replace('.', ',')}</b></div>
+          <div className="fact"><span className="note">Najdaljši premor med izmenama</span><b>{facts.longestBreak ? `${facts.longestBreak.days} dni` : '–'}</b>{facts.longestBreak && <span className="note">od {formatDate(facts.longestBreak.from)}</span>}</div>
+          <div className="fact"><span className="note">Najredkejši dan v tednu</span><b>{facts.quietestWeekday ? WEEKDAY_NAMES[facts.quietestWeekday.weekday] : '–'}</b>{facts.quietestWeekday && <span className="note">{facts.quietestWeekday.count} izmen</span>}</div>
+          <div className="fact"><span className="note">Različnih sodelavcev v izmeni</span><b>{facts.distinctCoworkers}</b></div>
         </div>
-        {facts.topCoworkers.length > 0 && <p className="note">Največkrat v isti izmeni s: {facts.topCoworkers.map((c) => `${nameOf(c.personId)} (${c.count}×)`).join(', ')}.</p>}
+        {facts.topCoworkers.length > 0 && (
+          <div className="podium" aria-label="S kom si največkrat delal(a)">
+            <h4>S kom si največkrat v isti izmeni</h4>
+            <ol>
+              {facts.topCoworkers.map((c, i) => (
+                <li key={c.personId}><span className="podium-rank">{i + 1}.</span><b>{nameOf(c.personId)}</b><span className="note">{c.count} skupnih izmen</span></li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <h3>Izmene po mesecih</h3>
+        <p className="note">Dnevne in nočne izmene vsak mesec, da lahko mesece primerjaš med sabo.</p>
+        <div className="mix" role="img" aria-label={`Izmene po mesecih: ${stats.months.map((m) => `${formatMonth(m.month)} ${m.shifts - m.nights} dnevnih, ${m.nights} nočnih`).join('; ')}`}>
+          {stats.months.map((m) => (
+            <div key={m.month} className="mix-col" title={`${formatMonth(m.month)}: ${m.shifts - m.nights} dnevnih, ${m.nights} nočnih, ${m.weekendShifts} ob vikendih`}>
+              <span className="mix-n">{m.shifts}</span>
+              <div className="mix-bar" style={{ height: `${Math.max(2, (m.shifts / maxShifts) * 96)}px` }}>
+                <i className="mix-night" style={{ height: `${m.shifts ? (m.nights / m.shifts) * 100 : 0}%` }} />
+              </div>
+              <button type="button" className="mix-month" onClick={() => { setPickedMonth(m.month); setMode('month'); }} aria-label={`Odpri ${formatMonth(m.month)}`}>{formatMonth(m.month).slice(0, 3)}</button>
+            </div>
+          ))}
+        </div>
+        <p className="mix-legend"><span><i className="mix-day" /> dnevne</span><span><i className="mix-night" /> nočne</span><span className="note">Klik na mesec odpre vse izmene tega meseca.</span></p>
       </div>
 
       <div className="panel">
