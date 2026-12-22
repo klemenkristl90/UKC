@@ -108,5 +108,7 @@ const report = {
   flags: inp.flags,
 };
 writeFileSync('private/overlay.json', JSON.stringify({ replace: ['payslips'], tables: { wishes: inp.wishes, wishSubmissions: inp.submissions, versions: [version], assignments, payslips } }));
+// The part Klemen allowed on the hosted app (22. 12. 2026): wishes, the draft schedule and the payslip amounts (no PDFs).
+writeFileSync('src/data/real-2027-02.json', JSON.stringify({ wishes: inp.wishes, wishSubmissions: inp.submissions, versions: [version], assignments, payslips: payslips.map(({ fileName: _n, ...p }) => p) }));
 writeFileSync('private/report.json', JSON.stringify(report, null, 1));
 console.log(`${month}: ${people.length} oseb, ${report.shifts} izmen, ${res.gaps.length} lukenj, ${against.length} proti željam, ${payslips.length} plačilnih list`);

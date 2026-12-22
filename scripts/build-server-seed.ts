@@ -1,5 +1,6 @@
 // Writes server/seed.generated.json: the anonymised demo data the server starts with, plus four test sign-ins.
 // Run: npx tsx scripts/build-server-seed.ts   (tsx has no Vite mode, so the anonymised seed is used)
+import feb from '../src/data/real-2027-02.json';
 import { readFileSync, writeFileSync } from 'node:fs';
 import '../src/data/db';
 import { buildDemoSeed, USE_REAL_DATA } from '../src/data/seed';
@@ -13,7 +14,7 @@ export const DEMO_PASSWORD = 'Urnik-demo-2027';
 const REAL = process.env.UC_REAL_NAMES === '1';
 if (REAL) {
   const r = buildRealSeed() as unknown as Record<string, any[]>;
-  // No salary figures and no invented events about real people: only the schedules themselves.
+  // No invented events about real people and no demo payslips; the amounts Klemen allowed come from real-2027-02.json.
   r.payslips = [];
   // Nobody has a real address or phone here; the placeholder is not shown to colleagues.
   for (const p of r.persons) { p.email = `${p.id}@demo.invalid`; p.shareContact = false; }
@@ -25,8 +26,10 @@ if (REAL) {
   }
   if (users.length !== 2) throw new Error('Both demo sign-ins must exist in the real data.');
   earlierVersions(r);
+  // February 2027 as it stands in the mailbox: wishes of the people who wrote, and the draft made from them.
+  for (const [name, rows] of Object.entries(feb as Record<string, any[]>)) r[name].push(...rows);
   const text = JSON.stringify({ tables: r, users });
-  if (/@(gmail|ukc-mb|ukc)\.|ukc\.invalid/i.test(text)) throw new Error('A real e-mail address must not be in the server seed.');
+  if (/@(gmail|yahoo|ukc-mb|ukc)\.|ukc\.invalid/i.test(text) || /terapij|zdravstven|bolezen/i.test(JSON.stringify(feb))) throw new Error('A real e-mail address must not be in the server seed.');
   writeFileSync(new URL('../server/seed.generated.json', import.meta.url), text);
   console.log('REAL NAMES', 'persons', r.persons.length, 'accounts', r.accounts.length, 'assignments', r.assignments.length, 'bytes', text.length);
   process.exit(0);
