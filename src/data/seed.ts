@@ -35,7 +35,23 @@ type State = { [K in TableName]: Tables[K][] };
 
 /** Base seed plus the rows each module adds (src/modules/<m>/index.tsx -> seed()). */
 export function buildSeed(): State {
-  return USE_REAL_DATA ? buildRealSeed() : buildDemoSeed();
+  return USE_REAL_DATA ? withPrivateOverlay(buildRealSeed()) : buildDemoSeed();
+}
+
+// Private preview only (mode perspective): rows from private/overlay.json, a file that is never committed (see
+// scripts/build-private-overlay.ts). Where the file does not exist, as in the repository and on the host, nothing is added.
+const overlayFiles = MODE === 'perspective' ? import.meta.glob('../../private/overlay.json', { eager: true, import: 'default' }) : {};
+export const HAS_PRIVATE_OVERLAY = Object.keys(overlayFiles).length > 0;
+function withPrivateOverlay(state: State): State {
+  const overlay = Object.values(overlayFiles)[0] as { replace?: TableName[]; tables: Partial<State> } | undefined;
+  if (!overlay) return state;
+  const out = { ...state } as Record<string, unknown[]>;
+  for (const [name, rows] of Object.entries(overlay.tables)) {
+    const ids = new Set((rows as { id: string }[]).map((r) => r.id));
+    const keep = overlay.replace?.includes(name as TableName) ? [] : (out[name] as { id: string }[]).filter((r) => !ids.has(r.id));
+    out[name] = [...keep, ...(rows as unknown[])];
+  }
+  return out as State;
 }
 
 export function buildDemoSeed(): State {

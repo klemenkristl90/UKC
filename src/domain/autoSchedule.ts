@@ -24,6 +24,8 @@ export interface ProposalInput {
   groups: string[];
   unit: string;
   maxConsecutive?: number;
+  /** Number of entries to aim for per person, where it should differ from the share of the monthly obligation. */
+  targets?: Map<string, number>;
 }
 export interface Proposal {
   edits: { rowId: string; colId: ISODate; value: string }[];
@@ -45,7 +47,7 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
   for (const e of inp.existing) entries.set(e.personId, (entries.get(e.personId) ?? 0) + 1);
   const nights = new Map<string, number>();
   for (const e of inp.existing) if (map.get(e.code)?.isNight) nights.set(e.personId, (nights.get(e.personId) ?? 0) + 1);
-  const target = new Map(inp.people.map((p) => [p.id, Math.max(0, Math.round(obligationHours(inp.month, p.employmentPct, inp.holidays) / entryHours))]));
+  const target = new Map(inp.people.map((p) => [p.id, inp.targets?.get(p.id) ?? Math.max(0, Math.round(obligationHours(inp.month, p.employmentPct, inp.holidays) / entryHours))]));
 
   const wishAt = (pid: string, date: ISODate) => inp.wishes.get(pid)?.get(date) ?? [];
   const isNightCode = (code: string | undefined) => !!code && !!map.get(code)?.isNight;

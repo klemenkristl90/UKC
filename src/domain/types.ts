@@ -467,6 +467,10 @@ export interface Payslip {
   meal: number;
   /** Holiday allowance (regres) or other one-off payments included in gross. */
   oneOff: number;
+  /** Untaxed payments on top of the pay that are part of the payout but not of gross (e.g. winter holiday allowance). */
+  otherNet?: number;
+  /** The amounts are an estimate (no payslip for the month yet), not read from a payslip. */
+  estimated?: boolean;
   /** Hours and days as printed on the payslip; used by the check against the published schedule. All optional. */
   details?: PayslipDetails;
   note?: string;

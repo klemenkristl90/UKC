@@ -2,12 +2,12 @@
 // Today it is an in-browser store (demo); later the same API is backed by Postgres/Supabase.
 import { useSyncExternalStore } from 'react';
 import type { TableName, Tables } from '@/domain/types';
-import { buildSeed } from './seed';
+import { buildSeed, HAS_PRIVATE_OVERLAY } from './seed';
 import { nowIso } from '@/domain/clock';
 
 type State = { [K in TableName]: Tables[K][] };
 
-const KEY = 'ukc-urnik-db-v4';
+const KEY = HAS_PRIVATE_OVERLAY ? 'ukc-urnik-db-v4-private-2' : 'ukc-urnik-db-v4';
 /** Server build (`vite build --mode server`): data lives on the server, the browser keeps a synchronised copy in memory. */
 export const REMOTE = import.meta.env?.MODE === 'server';
 export interface RemoteOp { table: TableName; upsert?: unknown[]; remove?: string[] }

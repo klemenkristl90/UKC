@@ -90,7 +90,8 @@ function MonthView({ personId, slips, month, setMonth }: { personId: string; sli
   const months = useMemo(() => [...new Set([...slips.map((s) => s.month), month])].sort().reverse(), [slips, month]);
   const save = (patch: Partial<Payslip>) => {
     const base: Payslip = slip ?? { id: newId('ps'), personId, month, gross: 0, net: 0, contributions: 0, incomeTax: 0, allowances: 0, travel: 0, meal: 0, oneOff: 0, source: 'manual', createdAt: new Date().toISOString() };
-    db.upsert('payslips', { ...base, ...patch });
+    // Any change by hand turns an estimate into the person's own entry.
+    db.upsert('payslips', { ...base, ...patch, estimated: undefined });
   };
   return (
     <div>
@@ -103,11 +104,12 @@ function MonthView({ personId, slips, month, setMonth }: { personId: string; sli
       </div>
       {a && slip ? (
         <>
+          {slip.estimated && <p className="req-warn" role="note"><b>Ocena.</b> Za ta mesec ni plačilne liste. {slip.note ?? 'Zneski so ocenjeni.'} Ko naložiš plačilno listo ali popraviš zneske, oznaka izgine.</p>}
           <div className="ot-tiles">
             <div className="ot-tile"><div className="ot-label">Bruto</div><div className="big">{eur(slip.gross)}</div>
               <div className="note">{a.grossDelta === null ? 'ni prejšnjega meseca' : `${a.grossDelta >= 0 ? '+' : '−'}${eur(Math.abs(a.grossDelta))} proti prejšnjemu`}</div></div>
             <div className="ot-tile"><div className="ot-label">Neto izplačilo</div><div className="big">{eur(slip.net)}</div>
-              <div className="note">skupaj s prevozom in prehrano {eur(a.payout)}</div></div>
+              <div className="note">{slip.otherNet ? `vključno s prevozom, prehrano in ${eur(slip.otherNet)} drugih izplačil` : 'vključno s prevozom in prehrano'}</div></div>
             <div className="ot-tile"><div className="ot-label">Obremenitev</div><div className="big">{a.burdenPct} %</div>
               <div className="note">prispevki + akontacija = {eur(a.deductions)}</div></div>
             <div className="ot-tile"><div className="ot-label">Dodatki</div><div className="big">{a.allowancesPct} %</div>
@@ -173,11 +175,12 @@ function YearView({ slips, year, setYear }: { slips: Payslip[]; year: number; se
             <div className="ot-tile"><div className="ot-label">Najvišji bruto</div><div className="big">{y.best ? eur(y.best.gross) : '–'}</div><div className="note">{y.best ? formatMonth(y.best.month) : ''}</div></div>
           </div>
           {y.missing.length > 0 && <p className="note red">Manjkajo meseci: {y.missing.map(formatMonth).join(', ')}.</p>}
+          {y.estimated.length > 0 && <p className="req-warn" role="note"><b>Ocena</b> za {y.estimated.length === 1 ? 'mesec' : 'mesece'}: {y.estimated.map(formatMonth).join(', ')}. Zanje ni plačilne liste, zato so vsote leta približne.</p>}
           <div className="panel">
             <h3>Neto po mesecih</h3>
             <div className="trend" role="img" aria-label={`Neto po mesecih: ${rows.map((s) => `${formatMonth(s.month)} ${eur(s.net)}`).join('; ')}`}>
               {rows.map((s) => (
-                <div key={s.id} className="col" title={`${formatMonth(s.month)}: ${eur(s.net)}`}>
+                <div key={s.id} className={`col${s.estimated ? ' est' : ''}`} title={`${formatMonth(s.month)}: ${eur(s.net)}${s.estimated ? ' (ocena)' : ''}`}>
                   <span>{Math.round(s.net)}</span><div className="bar" style={{ height: `${Math.max(4, (s.net / max) * 70)}px` }} /><span className="note">{formatMonth(s.month).slice(0, 3)}</span>
                 </div>
               ))}
@@ -187,7 +190,7 @@ function YearView({ slips, year, setYear }: { slips: Payslip[]; year: number; se
             <table className="plain ot-table ot-num">
               <thead><tr><th>Mesec</th><th>Bruto</th><th>Neto</th><th>Prispevki</th><th>Akontacija</th><th>Dodatki</th><th>PDF</th></tr></thead>
               <tbody>
-                {rows.map((s) => <tr key={s.id}><td>{formatMonth(s.month)}</td><td>{eur(s.gross)}</td><td>{eur(s.net)}</td><td>{eur(s.contributions)}</td><td>{eur(s.incomeTax)}</td><td>{eur(s.allowances)}</td><td>{s.fileData ? '✓' : '–'}</td></tr>)}
+                {rows.map((s) => <tr key={s.id}><td>{formatMonth(s.month)}{s.estimated && <span className="badge"> ocena</span>}</td><td>{eur(s.gross)}</td><td>{eur(s.net)}</td><td>{eur(s.contributions)}</td><td>{eur(s.incomeTax)}</td><td>{eur(s.allowances)}</td><td>{s.fileData ? '✓' : '–'}</td></tr>)}
               </tbody>
               <tfoot><tr><td>Skupaj {year}</td><td>{eur(y.gross)}</td><td>{eur(y.net)}</td><td>{eur(y.contributions)}</td><td>{eur(y.incomeTax)}</td><td>{eur(y.allowances)}</td><td /></tr></tfoot>
             </table>

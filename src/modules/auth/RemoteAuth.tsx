@@ -1,6 +1,6 @@
 // Sign-in, registration and password reset of the server build. Everything is checked again on the server.
 import { useState, type FormEvent } from 'react';
-import { ApiError, api, signIn } from '@/data/remote';
+import { ApiError, api, replaceTemporaryPassword, signIn, signOutRemote } from '@/data/remote';
 import { CATEGORY_LABELS } from '@/domain/accounts';
 import type { PersonCategory, UnitId } from '@/domain/types';
 import { Field } from './ui';
@@ -215,6 +215,40 @@ function Reset({ done, onDone, onBack }: { done: boolean; onDone: () => void; on
           <div className="row auth-actions"><button type="button" onClick={onBack}>Nazaj na prijavo</button></div>
         </form>
       )}
+    </section>
+  );
+}
+
+/** Shown instead of the app after a sign-in with the password the administrator set. */
+export function ForcedPasswordChange({ name }: { name?: string }) {
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [top, setTop] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setErrors({}); setTop('');
+    if (password !== confirm) { setErrors({ passwordConfirm: 'Gesli se ne ujemata.' }); return; }
+    setBusy(true);
+    try { await replaceTemporaryPassword(current, password); }
+    catch (err) { if (err instanceof ApiError && Object.keys(err.errors ?? {}).length) setErrors(err.errors); else setTop(err instanceof Error ? err.message : 'Gesla ni bilo mogoče shraniti.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="auth-card auth-screen">
+      <h2>Nastavi svoje geslo</h2>
+      <p className="auth-lead">{name ? `${name}, prijavil(a) si se z začasnim geslom.` : 'Prijavil(a) si se z začasnim geslom.'} Preden nadaljuješ, si izberi svoje geslo. Začasno po tem ne velja več.</p>
+      <form onSubmit={submit} noValidate>
+        <Field label="Začasno geslo" error={errors.current}>{(p) => <input {...p} name="current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}</Field>
+        <Field label="Novo geslo" error={errors.password} hint="Vsaj 8 znakov, s črko in številko.">{(p) => <input {...p} name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <Field label="Potrditev gesla" error={errors.passwordConfirm}>{(p) => <input {...p} name="passwordConfirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}</Field>
+        {top && <p className="auth-error" role="alert">{top}</p>}
+        <button className="pri auth-wide" type="submit" disabled={busy || !current || !password}>{busy ? 'Shranjujem …' : 'Shrani geslo in nadaljuj'}</button>
+        <div className="row auth-actions"><button type="button" onClick={() => { void signOutRemote(); }}>Odjava</button></div>
+      </form>
     </section>
   );
 }

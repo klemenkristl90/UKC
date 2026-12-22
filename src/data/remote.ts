@@ -5,7 +5,9 @@ import { useSyncExternalStore } from 'react';
 import { db, type RemoteOp } from './db';
 
 export interface RemoteState {
-  phase: 'loading' | 'signed-out' | 'ready';
+  phase: 'loading' | 'signed-out' | 'must-change' | 'ready';
+  /** Name shown on the forced password change. */
+  name?: string;
   personId: string | null;
   /** Last problem to show (refused change, lost connection). */
   error: string;
@@ -128,8 +130,9 @@ function signedOut() {
 export async function refresh(force = false): Promise<void> {
   if (!force && (queue.length || flushing)) return;
   try {
-    const r = await api<{ unchanged?: boolean; rev: string; me: { personId: string }; tables: Record<string, unknown[]> }>(`/state${!force && rev ? `?rev=${encodeURIComponent(rev)}` : ''}`);
+    const r = await api<{ unchanged?: boolean; mustChangePassword?: boolean; rev: string; me: { personId: string; name?: string }; tables: Record<string, unknown[]> }>(`/state${!force && rev ? `?rev=${encodeURIComponent(rev)}` : ''}`);
     if (r.unchanged) return;
+    if (r.mustChangePassword) { db.setSink(null); db.hydrate({}); set({ phase: 'must-change', personId: null, name: r.me.name }); return; }
     if (!force && (queue.length || flushing)) return; // a local change started meanwhile: the next poll catches up
     rev = r.rev;
     knownRows = new Map(((r.tables.assignments ?? []) as { id: string }[]).map((a) => [a.id, canon(a)]));
@@ -146,6 +149,11 @@ export async function refresh(force = false): Promise<void> {
 
 export async function signIn(email: string, password: string, remember: boolean) {
   await api('/login', { email, password, remember });
+  await refresh(true);
+}
+/** First sign-in with the password the administrator set: replace it, then load the data. */
+export async function replaceTemporaryPassword(current: string, password: string) {
+  await api('/password', { current, password });
   await refresh(true);
 }
 export async function signOutRemote() {

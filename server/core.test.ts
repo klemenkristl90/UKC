@@ -335,6 +335,28 @@ describe('findings of the independent review stay fixed', () => {
     expect((await ops(c, [{ table: 'openShifts', upsert: [{ ...mine, offeredTo: [] }] }])).status).toBe(200);
     expect((await admin.call('/state')).data.tables.openShifts.find((o: any) => o.id === 'os-x').offeredTo).toEqual(['SPEC07']);
   });
+  it('a temporary password from the administrator forces a change before anything opens', async () => {
+    const admin = client(); await admin.login('admin@urnik-uc.test');
+    const user = admin.fork(); await user.login('specialist@urnik-uc.test');
+    expect((await user.call('/temp-password', { accountId: 'acc_SPEC03' })).status).toBe(403);
+    const made = await admin.call('/temp-password', { accountId: 'acc_SPEC02' });
+    expect(made.status).toBe(200);
+    // The old password and the old session stop working.
+    expect((await user.call('/state')).status).toBe(401);
+    const c = admin.fork();
+    expect((await c.login(made.data.email, PW)).status).toBe(401);
+    expect((await c.login(made.data.email, made.data.password)).status).toBe(200);
+    const st = await c.call('/state');
+    expect(st.data.mustChangePassword).toBe(true);
+    expect(Object.keys(st.data.tables)).toHaveLength(0);
+    expect((await c.call('/mutate', { ops: [] })).status).toBe(403);
+    expect((await c.call('/password', { current: made.data.password, password: made.data.password })).status).toBe(400);
+    expect((await c.call('/password', { current: made.data.password, password: 'Moje-geslo-2027' })).status).toBe(200);
+    const after = await c.call('/state');
+    expect(after.data.mustChangePassword).toBeUndefined();
+    expect(after.data.tables.persons.length).toBeGreaterThan(0);
+  });
+
   it('a password change ends the other sessions; a stranger cannot lock a colleague out', async () => {
     const a = client();
     await a.login('specialist@urnik-uc.test');

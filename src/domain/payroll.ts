@@ -33,13 +33,13 @@ export function analyseSlip(s: Payslip, prev?: Payslip): SlipAnalysis {
   return {
     deductions,
     burdenPct: pct(deductions, s.gross),
-    netPct: pct(s.net - s.travel - s.meal, s.gross),
+    netPct: pct(s.net - s.travel - s.meal - (s.otherNet ?? 0), s.gross),
     allowancesPct: pct(s.allowances, s.gross),
     // `net` is the amount paid out, travel and meal included (as on the payslip).
     payout: round2(s.net),
     grossDelta: prev ? round2(s.gross - prev.gross) : null,
     netDelta: prev ? round2(s.net - prev.net) : null,
-    unexplained: round2(Math.abs(s.gross - deductions + s.travel + s.meal - s.net) > 1 ? s.gross - deductions + s.travel + s.meal - s.net : 0),
+    unexplained: round2(Math.abs(s.gross - deductions + s.travel + s.meal + (s.otherNet ?? 0) - s.net) > 1 ? s.gross - deductions + s.travel + s.meal + (s.otherNet ?? 0) - s.net : 0),
   };
 }
 
@@ -50,6 +50,8 @@ export interface YearSummary {
   avgGross: number; avgNet: number;
   best: { month: YearMonth; gross: number } | null;
   missing: YearMonth[];
+  /** Months whose amounts are an estimate. */
+  estimated: YearMonth[];
 }
 
 export function yearSummary(slips: Payslip[], year: number): YearSummary {
@@ -63,7 +65,7 @@ export function yearSummary(slips: Payslip[], year: number): YearSummary {
     year, months: list.length, gross: sum('gross'), net: sum('net'), contributions: sum('contributions'), incomeTax: sum('incomeTax'),
     allowances: sum('allowances'), travel: sum('travel'), meal: sum('meal'), oneOff: sum('oneOff'),
     avgGross: list.length ? round2(sum('gross') / list.length) : 0, avgNet: list.length ? round2(sum('net') / list.length) : 0,
-    best, missing,
+    best, missing, estimated: list.filter((x) => x.estimated).map((x) => x.month),
   };
 }
 

@@ -9,7 +9,8 @@ import { update, type Store } from './store';
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Row = Record<string, any>;
 /** `epoch` grows with every password change; sessions made before it stop working. */
-interface User { accountId: string; email: string; pass: string | null; createdAt: string; epoch?: number }
+/** `mustChange`: the password was set by the administrator; the person must replace it before anything else opens. */
+interface User { accountId: string; email: string; pass: string | null; createdAt: string; epoch?: number; mustChange?: boolean }
 interface Session { accountId: string; exp: number; epoch?: number }
 export interface SeedData { tables: Tables; users: { accountId: string; email: string; password: string }[] }
 export interface Mail { to: string; subject: string; text: string }
@@ -183,7 +184,7 @@ function setCookie(token: string, maxAge: number | null, env: Env): string {
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${env.secure ? '; Secure' : ''}${maxAge === null ? '' : `; Max-Age=${maxAge}`}`;
 }
 
-async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: Me; account: Row; person: Row } | null> {
+async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: Me; account: Row; person: Row; mustChange: boolean } | null> {
   const token = cookieOf(req);
   if (!token) return null;
   const s = await store.get<Session>(`sess:${sha(token)}`);
@@ -192,10 +193,11 @@ async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: 
   const account = t.accounts.find((a) => a.id === s.value.accountId);
   if (!account || account.status !== 'active') return null;
   // A password change or reset ends every other session of the account.
-  if ((s.value.epoch ?? 0) !== (((await store.get<User[]>('users'))?.value ?? []).find((u) => u.accountId === account.id)?.epoch ?? 0)) return null;
+  const user = ((await store.get<User[]>('users'))?.value ?? []).find((u) => u.accountId === account.id);
+  if ((s.value.epoch ?? 0) !== (user?.epoch ?? 0)) return null;
   const person = t.persons.find((p) => p.id === account.personId);
   if (!person) return null;
-  return { me: { personId: person.id, accountId: account.id, roles: account.roles ?? [], editorOf: account.editorOf ?? [] }, account, person };
+  return { me: { personId: person.id, accountId: account.id, roles: account.roles ?? [], editorOf: account.editorOf ?? [] }, account, person, mustChange: !!user?.mustChange };
 }
 
 async function body(req: Request): Promise<Row> {
@@ -337,6 +339,39 @@ async function resetLink(req: Request, store: Store, me: Me, env: Env): Promise<
   return json(200, { token, validHours: 24 });
 }
 
+/** Letters and digits that are hard to mix up when read from a screen or a slip of paper. */
+const PW_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function temporaryPassword(): string {
+  const pick = (set: string, n: number) => Array.from(randomBytes(n), (x) => set[x % set.length]).join('');
+  return `${pick(PW_ALPHABET.slice(0, 23), 4)}-${pick(PW_ALPHABET.slice(23, 47), 4)}-${pick('23456789', 4)}`;
+}
+/** The administrator creates the sign-in: a one-time password that the person must replace at the first sign-in. */
+async function tempPassword(req: Request, store: Store, me: Me): Promise<Response> {
+  if (!me.roles.includes('superadmin')) return fail(403, 'Začasno geslo nastavi administrator.');
+  const { accountId } = await body(req);
+  const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === accountId);
+  if (!account) return fail(404, 'Računa ni.');
+  if (account.id === me.accountId) return fail(400, 'Svoje geslo spremeniš v Profilu.');
+  if (account.status !== 'active' && account.status !== 'invited') return fail(400, 'Račun ni aktiven. Najprej ga odobri ali znova aktiviraj.');
+  const email = normEmail(account.email);
+  if (!validEmail(email)) return fail(400, 'Račun nima veljavnega e-naslova. Popravi ga v podatkih osebe.');
+  const password = temporaryPassword();
+  const pass = await hashPassword(password);
+  const now = new Date().toISOString();
+  await update<User[]>(store, 'users', [], (list) => {
+    if (list.some((u) => u.email === email && u.accountId !== account.id)) throw new Forbidden('Ta e-naslov že uporablja drug račun.');
+    const old = list.find((u) => u.accountId === account.id);
+    return [...list.filter((u) => u.accountId !== account.id), { accountId: account.id, email, pass, createdAt: old?.createdAt ?? now, epoch: (old?.epoch ?? 0) + 1, mustChange: true }];
+  });
+  if (account.status === 'invited') {
+    await update<Row[]>(store, tkey('accounts'), [], (l) => l.map((a) => (a.id === account.id ? { ...a, status: 'active' } : a)));
+    await update<Row[]>(store, tkey('persons'), [], (l) => l.map((p) => (p.id === account.personId ? { ...p, active: true } : p)));
+  }
+  await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: now, actorId: me.personId, action: 'user.temp_password', detail: `Začasno geslo: ${account.email}` }]);
+  await bumpRev(store);
+  return json(200, { email, password });
+}
+
 async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const key = `reset:${sha(String(b.token ?? ''))}`;
@@ -370,9 +405,10 @@ async function changePassword(req: Request, store: Store, me: Me): Promise<Respo
   if (!user || !(await checkPassword(String(b.current ?? ''), user.pass))) return fail(400, 'Trenutno geslo ni pravilno.', { errors: { current: 'Trenutno geslo ni pravilno.' } });
   const pw = passwordProblem(b.password);
   if (pw) return fail(400, pw, { errors: { password: pw } });
+  if (b.password === b.current) return fail(400, 'Novo geslo naj bo drugačno od trenutnega.', { errors: { password: 'Novo geslo naj bo drugačno od trenutnega.' } });
   const pass = await hashPassword(b.password);
   const epoch = (user.epoch ?? 0) + 1;
-  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass, epoch } : u)));
+  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass, epoch, mustChange: false } : u)));
   // This device stays signed in; every other session of the account ends.
   const token = cookieOf(req);
   if (token) await update<Session | null>(store, `sess:${sha(token)}`, null, (x) => (x ? { ...x, epoch } : x));
@@ -507,6 +543,12 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     }
     const cur = await currentUser(req, store, env);
     if (!cur) return fail(401, 'Prijava je potrebna.');
+    if (cur.mustChange) {
+      // Nothing opens until the password the administrator set is replaced.
+      if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
+      if (req.method === 'GET' && path === '/state') return json(200, { mustChangePassword: true, rev: '', me: { personId: cur.me.personId, accountId: cur.me.accountId, name: cur.person.displayName }, tables: {} });
+      return fail(403, 'Najprej zamenjaj začasno geslo.', { status: 'must_change_password' });
+    }
     if (req.method === 'GET' && path === '/state') {
       const rev = (await store.get<string>('rev'))?.value ?? '';
       if (url.searchParams.get('rev') === rev) return json(200, { unchanged: true, rev });
@@ -516,6 +558,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (pushed) return pushed;
     if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
+    if (req.method === 'POST' && path === '/temp-password') return await tempPassword(req, store, cur.me);
     if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
     return fail(404, 'Ni take poti.');
   } catch (e) {

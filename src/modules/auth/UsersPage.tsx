@@ -43,6 +43,7 @@ export function UsersPage() {
   const auditLog = useTable('audit');
   const units = useTable('units');
   const [toast, showToast] = useToast();
+  const myAccountId = useTable('accounts').find((a) => a.personId === me?.id)?.id;
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
   const [role, setRole] = useState<Role | ''>('');
@@ -51,6 +52,7 @@ export function UsersPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'invite' | 'import' | 'qr' | null>(null);
   const [linkFor, setLinkFor] = useState<{ id: string; name: string } | null>(null);
+  const [tempFor, setTempFor] = useState<{ id: string; name: string } | null>(null);
 
   const rows = useMemo<Row[]>(() => {
     const byId = new Map(persons.map((p) => [p.id, p]));
@@ -81,7 +83,7 @@ export function UsersPage() {
       <div className="row auth-head">
         <h2>Uporabniki</h2>
         <div className="row">
-          <button className="pri" onClick={() => setDialog('invite')}>Povabi osebo</button>
+          <button className="pri" onClick={() => setDialog('invite')}>{REMOTE ? 'Dodaj uporabnika' : 'Povabi osebo'}</button>
           <button onClick={() => setDialog('qr')}>QR vabilo</button>
           <button onClick={() => setDialog('import')}>Uvozi seznam</button>
         </div>
@@ -184,6 +186,7 @@ export function UsersPage() {
               <td className="auth-actions">
                 <button className="small" onClick={() => setEditing(account.id)} aria-label={`Uredi: ${person.displayName}`}>Uredi</button>
                 {REMOTE && account.status !== 'disabled' && account.status !== 'pending_approval' && <button className="small" onClick={() => setLinkFor({ id: account.id, name: person.displayName })} aria-label={`Povezava za geslo: ${person.displayName}`}>Povezava za geslo</button>}
+                {REMOTE && account.id !== myAccountId && (account.status === 'active' || account.status === 'invited') && <button className="small" onClick={() => setTempFor({ id: account.id, name: person.displayName })} aria-label={`Začasno geslo: ${person.displayName}`}>Začasno geslo</button>}
               </td>
             </tr>
           ))}
@@ -206,7 +209,8 @@ export function UsersPage() {
         )}
 
       {editingRow && <EditDialog key={editingRow.account.id} row={editingRow} me={me} rows={rows} onClose={() => setEditing(null)} onDone={(t) => { setEditing(null); showToast(t); }} />}
-      {dialog === 'invite' && <InviteDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
+      {dialog === 'invite' && <InviteDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t, created) => { setDialog(null); showToast(t); if (REMOTE && created) setTempFor(created); }} />}
+      {tempFor && <TempPasswordDialog account={tempFor} onClose={() => setTempFor(null)} />}
       {linkFor && <PasswordLinkDialog account={linkFor} onClose={() => setLinkFor(null)} />}
       {dialog === 'qr' && <QrInviteDialog onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog me={me} emails={accounts.map((a) => a.email)} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); showToast(t); }} />}
@@ -353,7 +357,7 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
   );
 }
 
-function InviteDialog({ me, emails, onClose, onDone }: { me: Person; emails: string[]; onClose: () => void; onDone: (toast: string) => void }) {
+function InviteDialog({ me, emails, onClose, onDone }: { me: Person; emails: string[]; onClose: () => void; onDone: (toast: string, created?: { id: string; name: string }) => void }) {
   const [draft, setDraft] = useState<PersonDraft>(EMPTY_DRAFT);
   const [roles, setRoles] = useState<Role[] | null>(null); // null = follow the category default
   const [editorOf, setEditorOf] = useState<UnitId[]>([]);
@@ -366,19 +370,19 @@ function InviteDialog({ me, emails, onClose, onDone }: { me: Person; emails: str
     setErrors(errs);
     if (Object.keys(errs).length || editorMissingUnits || effectiveRoles.length === 0) return;
     const account = invitePerson(me.id, { ...draft, category: draft.category as PersonCategory }, effectiveRoles, editorOf);
-    onDone(`Povabilo za ${account.email} je pripravljeno.`);
+    onDone(REMOTE ? `Račun za ${account.email} je ustvarjen.` : `Povabilo za ${account.email} je pripravljeno.`, { id: account.id, name: `${draft.firstName} ${draft.lastName}`.trim() });
   };
   return (
-    <Dialog title="Povabi osebo" onClose={onClose}>
+    <Dialog title={REMOTE ? 'Dodaj uporabnika' : 'Povabi osebo'} onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <PersonFields value={draft} onChange={setDraft} errors={errors} />
         <RoleChecks roles={effectiveRoles} editorOf={editorOf} onChange={(r, e) => { setRoles(r); setEditorOf(e); }} />
         {effectiveRoles.length === 0 && <p className="auth-error" role="alert">Izberi vsaj eno vlogo.</p>}
         {REMOTE
-          ? <p className="note">E-pošta se ne pošlje. Račun dobi stanje »Povabljen«. V seznamu nato pritisni »Povezava za geslo« in jo pošlji osebi; z njo si nastavi geslo in račun postane aktiven.</p>
+          ? <p className="note">E-pošta se ne pošlje. V naslednjem koraku dobiš začasno geslo, ki ga predaš osebi. Ob prvi prijavi si mora izbrati svoje geslo.</p>
           : <DemoNote>E-pošta se ne pošlje. Račun dobi stanje »Povabljen«; povabljeni ga aktivira s prvo prijavo.</DemoNote>}
         <div className="row auth-dialog-foot">
-          <button className="pri" type="submit">Pošlji povabilo</button>
+          <button className="pri" type="submit">{REMOTE ? 'Ustvari račun' : 'Pošlji povabilo'}</button>
           <button type="button" onClick={onClose}>Prekliči</button>
         </div>
       </form>
@@ -484,6 +488,54 @@ function QrInviteDialog({ onClose }: { onClose: () => void }) {
       <div className="row auth-dialog-foot">
         <button type="button" className="pri" onClick={print}>Natisni</button>
         <ShareButton route="registracija" text="Vabilo v Urnik UC. Registriraj se na povezavi, administrator nato potrdi račun." />
+        <button type="button" onClick={onClose}>Zapri</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** A password the administrator hands over; the person must replace it at the first sign-in. Shown only once. */
+function TempPasswordDialog({ account, onClose }: { account: { id: string; name: string }; onClose: () => void }) {
+  const [made, setMade] = useState<{ email: string; password: string } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const make = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    // A new account travels to the server a moment after it is created: one retry covers that.
+    for (let i = 0; i < 4; i += 1) {
+      try { setMade(await api<{ email: string; password: string }>('/temp-password', { accountId: account.id })); break; }
+      catch (e) {
+        if (e instanceof ApiError && e.status === 404 && i < 3) { await new Promise((r) => setTimeout(r, 700)); continue; }
+        setError(e instanceof ApiError ? e.message : 'Začasnega gesla ni bilo mogoče ustvariti.'); break;
+      }
+    }
+    setBusy(false);
+  };
+  const text = made ? `Urnik UC\n${location.origin}${location.pathname}\nE-pošta: ${made.email}\nZačasno geslo: ${made.password}\nOb prvi prijavi si izbereš svoje geslo.` : '';
+  const copy = () => { void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false)); };
+  return (
+    <Dialog title={`Začasno geslo: ${account.name}`} onClose={onClose}>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {!made && (
+        <>
+          <p>Oseba se prijavi z e-pošto in začasnim geslom. Aplikacija ji ne odpre ničesar, dokler si ne izbere svojega gesla.</p>
+          <p className="note">Če ima oseba že geslo, ga začasno geslo zamenja in jo odjavi z vseh naprav. Dejanje je zapisano v dnevniku.</p>
+        </>
+      )}
+      {made && (
+        <div role="status">
+          <p>Predaj osebi po poti, ki ji zaupaš. Geslo je prikazano samo zdaj.</p>
+          <dl className="auth-temp">
+            <dt>E-pošta</dt><dd data-testid="temp-email">{made.email}</dd>
+            <dt>Začasno geslo</dt><dd><code data-testid="temp-password">{made.password}</code></dd>
+          </dl>
+        </div>
+      )}
+      <div className="row auth-dialog-foot">
+        {!made && <button type="button" className="pri" disabled={busy} onClick={() => { void make(); }}>{busy ? 'Pripravljam …' : 'Ustvari začasno geslo'}</button>}
+        {made && <button type="button" className="pri" onClick={copy}>{copied ? 'Kopirano ✓' : 'Kopiraj podatke za prijavo'}</button>}
         <button type="button" onClick={onClose}>Zapri</button>
       </div>
     </Dialog>

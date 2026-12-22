@@ -2,17 +2,56 @@ import { expect, test } from '@playwright/test';
 import { as, login, open, PW, reload, saved, USERS } from './helpers';
 
 test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
+  test('administrator ustvari račun z začasnim geslom; oseba mora ob prvi prijavi izbrati svoje', async ({ browser }) => {
+    const admin = await as(browser, USERS.admin);
+    await open(admin, 'uporabniki');
+    await admin.getByRole('button', { name: 'Dodaj uporabnika' }).click();
+    const dlg = admin.locator('dialog[open], [role=dialog]');
+    const mail = `zacasna${Date.now() % 100000}@urnik-uc.test`;
+    await dlg.getByLabel('Ime', { exact: true }).fill('Začasna');
+    await dlg.getByLabel('Priimek').fill('Oseba');
+    await dlg.getByLabel('E-naslov').fill(mail);
+    await dlg.getByLabel('Kategorija').selectOption({ index: 1 });
+    await dlg.getByLabel('Enota za bolezni').check();
+    await dlg.getByRole('button', { name: 'Ustvari račun' }).click();
+    await admin.getByRole('button', { name: 'Ustvari začasno geslo' }).click();
+    const temp = (await admin.getByTestId('temp-password').innerText()).trim();
+    expect(temp).toMatch(/^\w{4}-\w{4}-\d{4}$/);
+
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.goto('/');
+    await page.locator('input[name=email]').fill(mail);
+    await page.locator('input[name=password]').fill(temp);
+    await page.getByRole('button', { name: 'Prijavi se' }).click();
+    await expect(page.getByRole('heading', { name: 'Nastavi svoje geslo' })).toBeVisible();
+    // Nothing of the app is reachable before the change, also not by address.
+    await page.goto('/#uradni-urnik');
+    await expect(page.getByRole('heading', { name: 'Nastavi svoje geslo' })).toBeVisible();
+    expect((await page.request.post('/api/mutate', { headers: { 'x-uc': '1' }, data: { ops: [] } })).status()).toBe(403);
+    await page.locator('input[name=current]').fill(temp);
+    await page.locator('input[name=password]').fill('Moje-geslo-2027');
+    await page.locator('input[name=passwordConfirm]').fill('Moje-geslo-2027');
+    await page.getByRole('button', { name: 'Shrani geslo in nadaljuj' }).click();
+    await expect(page.locator('.emp-app, .adm-app')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.emp-app, .adm-app')).toBeVisible();
+    await ctx.close();
+    await admin.context().close();
+  });
+
   test('administrator povabi osebo, ustvari povezavo za geslo, oseba si nastavi geslo in se prijavi', async ({ browser }) => {
     const admin = await as(browser, USERS.admin);
     await open(admin, 'uporabniki');
-    await admin.getByRole('button', { name: 'Povabi osebo' }).click();
+    await admin.getByRole('button', { name: 'Dodaj uporabnika' }).click();
     const dlg = admin.locator('dialog[open], [role=dialog]');
     await dlg.getByLabel('Ime', { exact: true }).fill('Vabljena');
     await dlg.getByLabel('Priimek').fill('Oseba');
     await dlg.getByLabel('E-naslov').fill('vabljena@urnik-uc.test');
     await dlg.getByLabel('Kategorija').selectOption({ index: 1 });
     await dlg.getByLabel('Enota za bolezni').check();
-    await dlg.getByRole('button', { name: 'Pošlji povabilo' }).click();
+    await dlg.getByRole('button', { name: 'Ustvari račun' }).click();
+    await admin.getByRole('button', { name: 'Zapri', exact: true }).last().click();
     await expect(dlg).toHaveCount(0);
     await saved(admin);
     await admin.getByLabel('Iskanje').fill('vabljena');

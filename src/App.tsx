@@ -5,7 +5,7 @@ import { db } from '@/data/db';
 import { ADMIN_PERSON_ID, EMPLOYEE_PERSON_ID } from '@/data/seed';
 import { ROUTES } from '@/modules';
 import { AuthGate, HeaderUser, LoginPage, RegisterPage } from '@/modules/auth';
-import { RemoteAuth } from '@/modules/auth/RemoteAuth';
+import { ForcedPasswordChange, RemoteAuth } from '@/modules/auth/RemoteAuth';
 import { clearRemoteError, signOutRemote, startRemote, useRemote } from '@/data/remote';
 import { Icon } from '@/shells/shared';
 import { PrefsButtons } from '@/ui/PrefsControls';
@@ -115,6 +115,7 @@ function RemoteApp() {
   useEffect(() => { startRemote(); }, []);
   const session = useMemo(() => ({ personId: remote.personId, signOut: () => { void signOutRemote(); } }), [remote.personId]);
   if (remote.phase === 'loading') return <div className="app-splash" role="status"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><p>Nalagam Urnik UC …</p></div>;
+  if (remote.phase === 'must-change') return <AuthFrame><ForcedPasswordChange name={remote.name} /></AuthFrame>;
   if (remote.phase === 'signed-out') return <AuthFrame>{remote.error && <p className="auth-error" role="alert">{remote.error}</p>}<RemoteAuth /></AuthFrame>;
   return (
     <SessionProvider remote={session}>
