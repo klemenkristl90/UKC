@@ -781,7 +781,7 @@ table.off-posts td.off-mine,.off-key.off-mine{background:var(--brand-soft);color
 .org-group>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;font-weight:700;cursor:pointer;min-height:48px}
 .org-group>.dir-list{padding:0 12px 12px}
 /* sign-in screen */
-.auth-screen{min-height:100dvh;display:grid;place-items:center;padding:20px 14px;background:linear-gradient(160deg,var(--brand-soft),var(--page) 55%)}
+div.auth-screen{min-height:100dvh;display:grid;place-items:center;padding:20px 14px;background:linear-gradient(160deg,var(--brand-soft),var(--page) 55%)}
 .auth-screen-in{width:100%;max-width:460px;display:grid;gap:14px}
 .auth-screen-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .auth-screen .auth-card{max-width:none}
@@ -837,7 +837,8 @@ button{border-radius:999px;padding:6px 16px}
 button.small{padding:2px 12px}
 .panel{border-radius:var(--r-lg);border-color:var(--line)}
 :focus-visible{outline:2px solid var(--brand-bg);outline-offset:2px}
-.auth-screen{border-top:0;max-width:440px;padding-top:24px}
+/* The card inside the sign-in frame; the frame itself (div.auth-screen) spans the whole window. */
+.auth-card.auth-screen{border-top:0;max-width:440px;padding-top:24px}
 .auth-screen h2{font-size:30px;font-weight:800;margin-bottom:10px}
 .auth-lead{color:var(--mute);font-size:16px;margin:0 0 16px}
 .auth-screen form{gap:16px}
