@@ -8,8 +8,9 @@ import { update, type Store } from './store';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Row = Record<string, any>;
-interface User { accountId: string; email: string; pass: string | null; createdAt: string }
-interface Session { accountId: string; exp: number }
+/** `epoch` grows with every password change; sessions made before it stop working. */
+interface User { accountId: string; email: string; pass: string | null; createdAt: string; epoch?: number }
+interface Session { accountId: string; exp: number; epoch?: number }
 export interface SeedData { tables: Tables; users: { accountId: string; email: string; password: string }[] }
 export interface Mail { to: string; subject: string; text: string }
 export interface Env {
@@ -20,6 +21,12 @@ export interface Env {
   origin?: string;
   /** Optional Web Push delivery of new notifications. */
   push?: PushGateway;
+  /** false = real use: no demo people or demo accounts are created, only code lists and the first administrator. */
+  demo?: boolean;
+  /** First administrator for real use; both values come from the host's settings, never from the source code. */
+  firstAdmin?: { email: string; password: string };
+  /** Address of the caller as the host reports it (for throttling). */
+  clientIp?: (req: Request) => string | null;
 }
 export interface PushSubscriptionData { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushGateway {
@@ -55,6 +62,11 @@ async function pushRoutes(req: Request, path: string, store: Store, me: Me, env:
   if (path === '/push-subscribe') {
     const sub = validSubscription(b.subscription);
     if (!sub) return fail(400, 'Naprava je poslala neveljavno prijavo na obvestila.');
+    // A device belongs to one account at a time (shared ward computer): the previous owner stops receiving there.
+    const idx = `pushdev:${sha(sub.endpoint)}`;
+    const owner = await store.get<string>(idx);
+    if (owner && owner.value !== me.accountId) await update<PushSubscriptionData[]>(store, `push:${owner.value}`, [], (l) => l.filter((s) => s.endpoint !== sub.endpoint));
+    await store.set(idx, me.accountId);
     await update<PushSubscriptionData[]>(store, key, [], (l) => [...l.filter((s) => s.endpoint !== sub.endpoint), sub].slice(-MAX_DEVICES));
     return json(200, { ok: true });
   }
@@ -134,16 +146,33 @@ async function loadTables(store: Store, names = TABLE_NAMES): Promise<Tables> {
 }
 const bumpRev = (store: Store) => store.set('rev', `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`);
 
+/** Code lists a real installation starts with; everything about people stays empty. */
+const CODE_TABLES = ['units', 'shiftTypes', 'coverageRules', 'holidays', 'posts', 'payRates'];
+
 async function ensureSeed(store: Store, env: Env) {
-  if (await store.get('meta')) return;
-  if (!(await store.set('meta', { seededAt: new Date().toISOString() }, null))) return;
+  const meta = await store.get<{ state?: string }>('meta');
+  if (meta && meta.value.state !== 'seeding') return;
+  // `meta` says "seeding" until everything is written, so an interrupted first start is repeated, not left half done.
+  if (!meta && !(await store.set('meta', { state: 'seeding', startedAt: new Date().toISOString() }, null))) return;
   const seed = env.seed?.();
-  if (!seed) return;
-  for (const [name, rows] of Object.entries(seed.tables)) await store.set(tkey(name), rows);
-  const users: User[] = [];
-  for (const u of seed.users) users.push({ accountId: u.accountId, email: normEmail(u.email), pass: await hashPassword(u.password), createdAt: new Date().toISOString() });
-  await store.set('users', users);
-  await bumpRev(store);
+  if (seed) {
+    const demo = env.demo !== false;
+    const now = new Date().toISOString();
+    const users: User[] = [];
+    const tables: Tables = demo ? seed.tables : Object.fromEntries(Object.entries(seed.tables).map(([n, rows]) => [n, CODE_TABLES.includes(n) ? rows : []]));
+    if (demo) {
+      for (const u of seed.users) users.push({ accountId: u.accountId, email: normEmail(u.email), pass: await hashPassword(u.password), createdAt: now });
+    } else if (env.firstAdmin && validEmail(normEmail(env.firstAdmin.email)) && !passwordProblem(env.firstAdmin.password)) {
+      const email = normEmail(env.firstAdmin.email);
+      tables.persons = [{ id: 'P_ADMIN', firstName: 'Administrator', lastName: 'urnika', displayName: 'Administrator urnika', email, category: 'specialist', employmentPct: 100, units: [], independent: true, active: true }];
+      tables.accounts = [{ id: 'acc_ADMIN', personId: 'P_ADMIN', email, status: 'active', roles: ['superadmin'], editorOf: [], createdAt: now }];
+      users.push({ accountId: 'acc_ADMIN', email, pass: await hashPassword(env.firstAdmin.password), createdAt: now });
+    }
+    for (const [name, rows] of Object.entries(tables)) await store.set(tkey(name), rows);
+    if (!(await store.get('users'))) await store.set('users', users, null);
+    await bumpRev(store);
+  }
+  await store.set('meta', { state: 'done', seededAt: new Date().toISOString(), demo: env.demo !== false });
 }
 
 function cookieOf(req: Request): string | null {
@@ -162,6 +191,8 @@ async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: 
   const t = await loadTables(store, ['accounts', 'persons']);
   const account = t.accounts.find((a) => a.id === s.value.accountId);
   if (!account || account.status !== 'active') return null;
+  // A password change or reset ends every other session of the account.
+  if ((s.value.epoch ?? 0) !== (((await store.get<User[]>('users'))?.value ?? []).find((u) => u.accountId === account.id)?.epoch ?? 0)) return null;
   const person = t.persons.find((p) => p.id === account.personId);
   if (!person) return null;
   return { me: { personId: person.id, accountId: account.id, roles: account.roles ?? [], editorOf: account.editorOf ?? [] }, account, person };
@@ -176,17 +207,31 @@ async function body(req: Request): Promise<Row> {
   return v as Row;
 }
 
-/** Too many wrong passwords for one e-mail: a short lock. */
-async function throttled(store: Store, email: string, now: number): Promise<boolean> {
-  const f = await store.get<{ n: number; until: number }>(`fail:${sha(email)}`);
-  return !!f && f.value.n >= 8 && f.value.until > now;
+/**
+ * Wrong passwords are counted per e-mail and caller address (8 tries, then 10 minutes), so a stranger cannot lock
+ * a colleague out; a much higher count per e-mail alone still stops guessing from many addresses.
+ */
+const failKeys = (email: string, ip: string | null): [string, number][] => [[`fail:${sha(`${email}|${ip ?? '-'}`)}`, 8], [`fail:${sha(email)}`, 60]];
+async function throttled(store: Store, email: string, ip: string | null, now: number): Promise<boolean> {
+  for (const [key, max] of failKeys(email, ip)) {
+    const f = await store.get<{ n: number; until: number }>(key);
+    if (f && f.value.n >= max && f.value.until > now) return true;
+  }
+  return false;
 }
-async function noteFailure(store: Store, email: string, now: number) {
-  await update(store, `fail:${sha(email)}`, { n: 0, until: 0 }, (c) => (c.until < now ? { n: 1, until: now + 10 * 60_000 } : { n: c.n + 1, until: c.until }));
+async function noteFailure(store: Store, email: string, ip: string | null, now: number) {
+  for (const [key] of failKeys(email, ip)) await update(store, key, { n: 0, until: 0 }, (c) => (c.until < now ? { n: 1, until: now + 10 * 60_000 } : { n: c.n + 1, until: c.until }));
+}
+/** Counts an action per key in a time window; true when the limit is passed. */
+async function overLimit(store: Store, key: string, max: number, windowMs: number, now: number): Promise<boolean> {
+  const c = await update(store, `rate:${sha(key)}`, { n: 0, until: 0 }, (x) => (x.until < now ? { n: 1, until: now + windowMs } : { n: x.n + 1, until: x.until }));
+  return c.n > max;
 }
 
-async function register(req: Request, store: Store): Promise<Response> {
+async function register(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
+  const at = env.now?.() ?? Date.now();
+  if (await overLimit(store, `reg|${env.clientIp?.(req) ?? '-'}`, 5, 3600_000, at)) return fail(429, 'Preveč registracij s te naprave. Poskusi znova čez eno uro.');
   const errors: Record<string, string> = {};
   const firstName = String(b.firstName ?? '').trim(), lastName = String(b.lastName ?? '').trim();
   const email = normEmail(b.email), phone = String(b.phone ?? '').trim();
@@ -202,7 +247,9 @@ async function register(req: Request, store: Store): Promise<Response> {
   if (!units.length) errors.units = 'Izberi vsaj en oddelek.';
   if (b.terms !== true) errors.terms = 'Za registracijo se moraš strinjati s pogoji uporabe.';
   const users = (await store.get<User[]>('users'))?.value ?? [];
-  if (!errors.email && users.some((u) => u.email === email)) errors.email = 'Račun s tem e-naslovom že obstaja.';
+  const known = (await store.get<Row[]>(tkey('accounts')))?.value ?? [];
+  if (!errors.email && (users.some((u) => u.email === email) || known.some((a) => normEmail(a.email) === email))) errors.email = 'Račun s tem e-naslovom že obstaja.';
+  if (known.filter((a) => a.status === 'pending_approval').length >= 40) return fail(429, 'Trenutno čaka preveč registracij. Obrni se na administratorja urnika.');
   if (Object.keys(errors).length) return fail(400, 'Popravi označena polja.', { errors });
 
   const now = new Date().toISOString();
@@ -229,26 +276,33 @@ async function login(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const email = normEmail(b.email);
   const now = env.now?.() ?? Date.now();
-  if (await throttled(store, email, now)) return fail(429, 'Preveč napačnih poskusov. Poskusi znova čez 10 minut.');
+  const ip = env.clientIp?.(req) ?? null;
+  if (await throttled(store, email, ip, now)) return fail(429, 'Preveč napačnih poskusov. Poskusi znova čez 10 minut.');
   const users = (await store.get<User[]>('users'))?.value ?? [];
   const user = users.find((u) => u.email === email);
   // Always hash, so the answer takes the same time whether the account exists or not.
   const ok = await checkPassword(String(b.password ?? ''), user?.pass ?? null);
-  if (!user || !ok) { await noteFailure(store, email, now); return fail(401, 'E-pošta ali geslo ni pravilno.'); }
+  if (!user || !ok) { await noteFailure(store, email, ip, now); return fail(401, 'E-pošta ali geslo ni pravilno.'); }
   const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === user.accountId);
   if (!account) return fail(401, 'E-pošta ali geslo ni pravilno.');
   if (account.status === 'pending_approval') return fail(403, 'Račun čaka na odobritev administratorja. Do takrat podatki urnika niso vidni.', { status: 'pending_approval' });
   if (account.status !== 'active') return fail(403, account.rejected ? 'Registracija je bila zavrnjena. Obrni se na administratorja urnika.' : 'Račun ni aktiven. Obrni se na administratorja urnika.', { status: 'disabled' });
   const token = randomBytes(32).toString('base64url');
   const remember = b.remember !== false;
-  await store.set(`sess:${sha(token)}`, { accountId: account.id, exp: now + (remember ? 30 * DAY : DAY / 2) } satisfies Session);
-  await store.delete(`fail:${sha(email)}`);
+  await store.set(`sess:${sha(token)}`, { accountId: account.id, exp: now + (remember ? 30 * DAY : DAY / 2), epoch: user.epoch ?? 0 } satisfies Session);
+  await store.delete(failKeys(email, ip)[0][0]);
   return json(200, { ok: true }, { 'set-cookie': setCookie(token, remember ? 30 * 86400 : null, env) });
 }
 
 async function logout(req: Request, store: Store, env: Env): Promise<Response> {
   const token = cookieOf(req);
-  if (token) await store.delete(`sess:${sha(token)}`);
+  if (token) {
+    const s = await store.get<Session>(`sess:${sha(token)}`);
+    // The device stops receiving this person's notifications when they sign out on it.
+    const endpoint = await body(req).then((b) => b.pushEndpoint, () => undefined);
+    if (s && typeof endpoint === 'string') await update<PushSubscriptionData[]>(store, `push:${s.value.accountId}`, [], (l) => l.filter((x) => x.endpoint !== endpoint));
+    await store.delete(`sess:${sha(token)}`);
+  }
   return json(200, { ok: true }, { 'set-cookie': setCookie('', 0, env) });
 }
 
@@ -263,7 +317,9 @@ async function forgot(req: Request, store: Store): Promise<Response> {
     const person = t.persons.find((p) => p.id === account?.personId);
     const admins = t.accounts.filter((a) => a.status === 'active' && (a.roles ?? []).includes('superadmin')).map((a) => a.personId);
     const now = new Date().toISOString();
-    await update<Row[]>(store, tkey('notifications'), [], (l) => [...l, ...admins.map((personId) => ({ id: newId('ntf'), personId, kind: 'password_reset_requested', read: false, createdAt: now, link: 'uporabniki', text: `${person?.displayName ?? email} prosi za novo geslo. Na strani Uporabniki ustvari povezavo za geslo in mu jo pošlji.` }))]);
+    const tag = `pwreq:${user.accountId}`;
+    // One open request per account: repeating the form does not flood the administrators.
+    await update<Row[]>(store, tkey('notifications'), [], (l) => l.some((n) => n.tag === tag && !n.read) ? l : [...l, ...admins.map((personId) => ({ tag, id: newId('ntf'), personId, kind: 'password_reset_requested', read: false, createdAt: now, link: 'uporabniki', text: `${person?.displayName ?? email} prosi za novo geslo. Na strani Uporabniki ustvari povezavo za geslo in mu jo pošlji.` }))]);
     await bumpRev(store);
   }
   // Same answer whether the account exists or not.
@@ -294,8 +350,8 @@ async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   if (!account) return fail(400, 'Računa ni več.');
   const pass = await hashPassword(b.password);
   await update<User[]>(store, 'users', [], (list) => {
-    const rest = list.filter((u) => u.accountId !== account.id);
-    return [...rest, { accountId: account.id, email: normEmail(account.email), pass, createdAt: new Date().toISOString() }];
+    const old = list.find((u) => u.accountId === account.id);
+    return [...list.filter((u) => u.accountId !== account.id), { accountId: account.id, email: normEmail(account.email), pass, createdAt: old?.createdAt ?? new Date().toISOString(), epoch: (old?.epoch ?? 0) + 1 }];
   });
   // An invited person becomes active by setting the password.
   if (account.status === 'invited') {
@@ -315,10 +371,15 @@ async function changePassword(req: Request, store: Store, me: Me): Promise<Respo
   const pw = passwordProblem(b.password);
   if (pw) return fail(400, pw, { errors: { password: pw } });
   const pass = await hashPassword(b.password);
-  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass } : u)));
+  const epoch = (user.epoch ?? 0) + 1;
+  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass, epoch } : u)));
+  // This device stays signed in; every other session of the account ends.
+  const token = cookieOf(req);
+  if (token) await update<Session | null>(store, `sess:${sha(token)}`, null, (x) => (x ? { ...x, epoch } : x));
   return json(200, { ok: true });
 }
 
+class Conflict extends Error {}
 interface Op { table: string; upsert?: Row[]; remove?: string[] }
 
 /** New notifications also go out by e-mail when the host configured delivery. Failures never block the change. */
@@ -340,24 +401,31 @@ async function mailNotifications(put: Map<string, Row> | undefined, before: Reco
 async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   const { ops } = (await body(req)) as { ops: Op[] };
   if (!Array.isArray(ops) || ops.length > 200) return fail(400, 'Neveljavna zahteva.');
+  const isAdmin = me.roles.includes('superadmin') || me.roles.includes('unit_editor');
+  const rows = ops.reduce((n, op) => n + (op.upsert?.length ?? 0) + (op.remove?.length ?? 0), 0);
+  // Schedule work writes whole months at once; everybody else changes a handful of rows.
+  if (rows > (isAdmin ? 6000 : 400)) return fail(413, 'Preveč sprememb naenkrat.');
+  if (!isAdmin && await overLimit(store, `mut|${me.accountId}`, 240, 600_000, Date.now())) return fail(429, 'Preveč sprememb v kratkem času. Počakaj nekaj minut.');
   for (const op of ops) if (!TABLE_NAMES.includes(op.table)) return fail(400, `Neznana tabela ${op.table}.`);
   // Check every row against the state before the batch, then write table by table.
   const before = await loadTables(store);
-  const plan = new Map<string, { put: Map<string, Row>; del: Set<string> }>();
+  const plan = new Map<string, { put: Map<string, Row>; del: Set<string>; seen: Map<string, string> }>();
   try {
     for (const op of ops) {
-      const p = plan.get(op.table) ?? { put: new Map(), del: new Set() };
+      const p = plan.get(op.table) ?? { put: new Map(), del: new Set(), seen: new Map() };
       plan.set(op.table, p);
       const byId = new Map(before[op.table].map((r) => [r.id as string, r]));
       for (const row of op.upsert ?? []) {
         if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 200) return fail(400, 'Vrstica brez veljavnega id.');
-        const kept = guard(op.table, p.put.get(row.id) ?? byId.get(row.id), row, me, before);
+        if (!p.put.has(row.id) && !p.del.has(row.id)) p.seen.set(row.id, JSON.stringify(byId.get(row.id) ?? null));
+        const kept = guard(op.table, p.put.get(row.id) ?? byId.get(row.id), row, me, before, plan.get('versions')?.put);
         if (kept) { p.put.set(row.id, kept); p.del.delete(row.id); }
       }
       for (const id of op.remove ?? []) {
         const prev = p.put.get(id) ?? byId.get(id);
         if (!prev) continue;
-        guard(op.table, prev, undefined, me, before);
+        if (!p.put.has(id) && !p.del.has(id)) p.seen.set(id, JSON.stringify(byId.get(id) ?? null));
+        guard(op.table, prev, undefined, me, before, plan.get('versions')?.put);
         p.put.delete(id); p.del.add(id);
       }
     }
@@ -373,10 +441,17 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
     }
     for (const [table, p] of plan) {
       if (!p.put.size && !p.del.size) continue;
-      await update<Row[]>(store, tkey(table), [], (rows) => [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()]);
+      await update<Row[]>(store, tkey(table), [], (rows) => {
+        // The rights were checked against the rows as they were when the request arrived. If somebody changed one of
+        // them meanwhile (e.g. the administrator decided the request the person is still editing), nothing is overwritten.
+        const cur = new Map(rows.map((r) => [r.id as string, r]));
+        for (const [id, was] of p.seen) if (JSON.stringify(cur.get(id) ?? null) !== was) throw new Conflict();
+        return [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()];
+      });
     }
     await Promise.all([mailNotifications(plan.get('notifications')?.put, before, env), pushNotifications(store, plan.get('notifications')?.put, before, env)]);
   } catch (e) {
+    if (e instanceof Conflict) return fail(409, 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
     if (e instanceof Forbidden) return fail(403, e.message);
     throw e;
   }
@@ -393,7 +468,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (req.method === 'POST') {
       // Cross-site forms cannot set this header: a simple CSRF guard on top of SameSite cookies.
       if (req.headers.get('x-uc') !== '1') return fail(403, 'Manjka glava zahteve.');
-      if (path === '/register') return await register(req, store);
+      if (path === '/register') return await register(req, store, env);
       if (path === '/login') return await login(req, store, env);
       if (path === '/logout') return await logout(req, store, env);
       if (path === '/forgot') return await forgot(req, store);

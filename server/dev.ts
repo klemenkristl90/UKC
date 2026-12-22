@@ -19,8 +19,10 @@ async function makeStore(): Promise<Store> {
   }
   return new MemoryStore(process.env.UC_MEMORY ? undefined : join(import.meta.dirname, '..', '.data', 'store.json'));
 }
+// Same policy as netlify.toml, so the tests run under it.
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 const store = await makeStore();
-const env = { seed: () => seed as unknown as SeedData, secure: false, push: makePush(process.env.PUSH_CONTACT ?? 'mailto:urnik-uc@example.org') };
+const env = { seed: () => seed as unknown as SeedData, secure: false, demo: process.env.UC_DEMO !== '0', firstAdmin: process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD ? { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD } : undefined, push: makePush(process.env.PUSH_CONTACT ?? 'mailto:urnik-uc@example.org') };
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
@@ -36,7 +38,7 @@ createServer(async (req, res) => {
   const file = join(root, rel === '/' || !extname(rel) ? 'index.html' : rel);
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' || file.endsWith('sw.js') ? 'no-store' : 'public, max-age=3600' });
+    res.writeHead(200, { ...(extname(file) === '.html' ? { 'content-security-policy': CSP } : {}), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' || file.endsWith('sw.js') ? 'no-store' : 'public, max-age=3600' });
     res.end(data);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');

@@ -125,7 +125,7 @@ describe('registration', () => {
     expect(outbox[0].text).toContain('https://urnik.example.org/#moj-urnik');
     await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [{ ...mailAcc, email: REG.email }] }] });
     // A new account is never an administrator.
-    expect((await c.call('/state')).data.tables.accounts[0].roles).toEqual(['employee']);
+    expect((await c.call('/state')).data.tables.accounts.find((a: any) => a.email === REG.email).roles).toEqual(['employee']);
   });
   it('forgotten password: administrator hands over a one-time link', async () => {
     const c = client();
@@ -152,7 +152,9 @@ describe('access rights', () => {
   const put = (table: string, row: any) => c.call('/mutate', { ops: [{ table, upsert: [row] }] });
 
   it('an employee sees only their own private data', () => {
-    expect(st.accounts.map((a: any) => a.personId)).toEqual(['SPEC02']);
+    // Own account in full; of colleagues only the role (to address notifications), never the e-mail.
+    expect(st.accounts.filter((a: any) => a.email).map((a: any) => a.personId)).toEqual(['SPEC02']);
+    expect(st.accounts.every((a: any) => a.status === 'active')).toBe(true);
     expect(st.wishes.every((w: any) => w.personId === 'SPEC02')).toBe(true);
     expect(st.notifications.every((n: any) => n.personId === 'SPEC02')).toBe(true);
     expect(st.versions.every((v: any) => v.status === 'published')).toBe(true);
@@ -220,4 +222,91 @@ describe('Postgres store', () => {
     expect((await c.login('admin@urnik-uc.test')).status).toBe(200);
     const st = await c.call('/state'); expect(st.data.error ?? '').toBe(''); expect(st.data.tables.persons.length).toBeGreaterThan(50);
   }, 60_000);
+});
+
+describe('findings of the independent review stay fixed', () => {
+  const ops = (c: ReturnType<typeof client>, list: any[]) => c.call('/mutate', { ops: list });
+  it('an administrator cannot repoint an account to read another person\'s payslips', async () => {
+    const admin = client();
+    await admin.login('admin@urnik-uc.test');
+    const acc = (await admin.call('/state')).data.tables.accounts.find((a: any) => a.personId === 'SPEC01');
+    expect((await ops(admin, [{ table: 'accounts', upsert: [{ ...acc, personId: 'SPEC02' }] }])).status).toBe(403);
+    const other = (await admin.call('/state')).data.tables.accounts.find((a: any) => a.personId === 'SPEC05');
+    expect((await ops(admin, [{ table: 'accounts', upsert: [{ ...other, personId: 'SPEC02' }] }])).status).toBe(403);
+  });
+  it('a swap cannot be filed as already agreed, and only the counterpart can agree', async () => {
+    const c = client();
+    await c.login('specialist@urnik-uc.test');
+    const base = { id: 'sw-x', type: 'takeover', requesterId: 'SPEC02', counterpartId: 'SPEC07', fromDate: '2027-01-20', fromCode: 'BD1', createdAt: '2027-01-01T08:00:00Z' };
+    expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'waiting_admin' }] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'waiting_counterpart' }] }])).status).toBe(200);
+    expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'waiting_admin' }] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'waiting_counterpart', counterpartId: 'SPEC08' }] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'cancelled' }] }])).status).toBe(200);
+  });
+  it('notifications between people are short plain text with the sender, and writes are capped', async () => {
+    const c = client();
+    await c.login('specializant@urnik-uc.test');
+    const n = (id: string, text: string) => ({ id, personId: 'SPEC01', kind: 'info', text, read: false, createdAt: '2027-01-01T08:00:00Z' });
+    expect((await ops(c, [{ table: 'notifications', upsert: [n('x1', 'Prijavi se na http://evil.example')] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'notifications', upsert: [n('x2', 'a'.repeat(500))] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'notifications', upsert: [n('x3', 'Prosim za menjavo.')] }])).status).toBe(200);
+    expect((await ops(c, [{ table: 'notifications', upsert: Array.from({ length: 500 }, (_, i) => n(`f${i}`, 'x')) }])).status).toBe(413);
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    expect((await admin.call('/state')).data.tables.notifications.find((x: any) => x.id === 'x3').fromId).toBe('SPZ01');
+  });
+  it('the schedule maker creates a draft with its rows in one request and publishes the month', async () => {
+    const ed = client();
+    await ed.login('vodja@urnik-uc.test');
+    const st = (await ed.call('/state')).data.tables;
+    const v = { id: 'v-new', month: '2027-03', unit: 'EZB', number: 1, status: 'draft', createdAt: '2027-01-01T08:00:00Z', createdBy: 'SPEC03' };
+    expect((await ops(ed, [{ table: 'versions', upsert: [v] }, { table: 'assignments', upsert: [{ id: 'a-new', versionId: 'v-new', personId: 'SPEC02', date: '2027-03-02', code: 'BD1' }] }])).status).toBe(200);
+    const period = st.periods.find((p: any) => p.month === '2027-02');
+    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(200);
+    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'collecting', deadline: '2030-01-01' }] }])).status).toBe(403);
+  });
+  it('wishes of a closed month are refused; private notes and reasons of open shifts stay private', async () => {
+    const c = client();
+    await c.login('specialist@urnik-uc.test');
+    expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-late', personId: 'SPEC02', date: '2026-12-24', type: 'X', priority: 'must' }] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-ok', personId: 'SPEC02', date: '2027-02-24', type: 'X', priority: 'must', note: 'zasebno' }] }])).status).toBe(200);
+    const ed = c.fork();
+    await ed.login('vodja@urnik-uc.test');
+    expect((await ed.call('/state')).data.tables.wishes.find((w: any) => w.id === 'w-ok').note).toBeUndefined();
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    await ops(admin, [{ table: 'openShifts', upsert: [{ id: 'os-x', date: '2027-01-28', code: 'BD1', unit: 'EZB', status: 'open', fromPersonId: 'SPEC05', reason: 'sick', offeredTo: ['SPEC02', 'SPEC07'], createdAt: '2027-01-01T08:00:00Z' }] }]);
+    const tr = c.fork();
+    await tr.login('specializant@urnik-uc.test');
+    expect((await tr.call('/state')).data.tables.openShifts.some((o: any) => o.id === 'os-x')).toBe(false);
+    const mine = (await c.call('/state')).data.tables.openShifts.find((o: any) => o.id === 'os-x');
+    expect(mine.reason).toBeUndefined();
+    // Declining removes only me; cancelling the offer for everyone is refused.
+    expect((await ops(c, [{ table: 'openShifts', upsert: [{ ...mine, status: 'cancelled', offeredTo: [] }] }])).status).toBe(403);
+    expect((await ops(c, [{ table: 'openShifts', upsert: [{ ...mine, offeredTo: [] }] }])).status).toBe(200);
+    expect((await admin.call('/state')).data.tables.openShifts.find((o: any) => o.id === 'os-x').offeredTo).toEqual(['SPEC07']);
+  });
+  it('a password change ends the other sessions; a stranger cannot lock a colleague out', async () => {
+    const a = client();
+    await a.login('specialist@urnik-uc.test');
+    const b = a.fork();
+    await b.login('specialist@urnik-uc.test');
+    expect((await a.call('/password', { current: PW, password: 'NovoGeslo-2028' })).status).toBe(200);
+    expect((await a.call('/state')).status).toBe(200);
+    expect((await b.call('/state')).status).toBe(401);
+  });
+  it('real use: no demo people, only code lists and the first administrator from the host settings', async () => {
+    const store = new MemoryStore();
+    const env = { seed: () => structuredClone(seed) as unknown as SeedData, demo: false, firstAdmin: { email: 'Prva@Example.org', password: 'Zacetno-geslo-1' } };
+    const post = (path: string, body: unknown, cookie = '') => handle(new Request(`http://x/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-uc': '1', cookie }, body: JSON.stringify(body) }), store, env);
+    expect((await post('/login', { email: 'admin@urnik-uc.test', password: PW })).status).toBe(401);
+    const r = await post('/login', { email: 'prva@example.org', password: 'Zacetno-geslo-1' });
+    expect(r.status).toBe(200);
+    const cookie = r.headers.get('set-cookie')!.split(';')[0];
+    const st = (await (await handle(new Request('http://x/api/state', { headers: { cookie } }), store, env)).json()) as any;
+    expect(st.tables.persons).toHaveLength(1);
+    expect(st.tables.shiftTypes.length).toBeGreaterThan(5);
+    expect(st.tables.assignments).toHaveLength(0);
+  });
 });

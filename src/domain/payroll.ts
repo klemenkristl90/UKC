@@ -5,7 +5,7 @@ import { isHoliday } from './holidays';
 import { obligationHours } from './hours';
 import { shiftTypeMap } from './shiftTypes';
 
-export const PDF_MAX_CHARS = 3_400_000; // about 2.5 MB of PDF as a data URL
+export const PDF_MAX_CHARS = 1_400_000; // about 1 MB of PDF as a data URL (the server refuses more)
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface SlipAnalysis {
@@ -35,7 +35,8 @@ export function analyseSlip(s: Payslip, prev?: Payslip): SlipAnalysis {
     burdenPct: pct(deductions, s.gross),
     netPct: pct(s.net - s.travel - s.meal, s.gross),
     allowancesPct: pct(s.allowances, s.gross),
-    payout: round2(s.net + s.travel + s.meal),
+    // `net` is the amount paid out, travel and meal included (as on the payslip).
+    payout: round2(s.net),
     grossDelta: prev ? round2(s.gross - prev.gross) : null,
     netDelta: prev ? round2(s.net - prev.net) : null,
     unexplained: round2(Math.abs(s.gross - deductions + s.travel + s.meal - s.net) > 1 ? s.gross - deductions + s.travel + s.meal - s.net : 0),

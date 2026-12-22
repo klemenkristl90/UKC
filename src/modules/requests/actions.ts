@@ -108,6 +108,8 @@ export function decideRequest(adminId: string, id: string, approve: boolean, com
   if (!r || !['submitted', 'in_review'].includes(r.status)) return { ok: false, message: 'O tej zahtevi ni več mogoče odločati.' };
   if (r.personId === adminId) return { ok: false, message: 'Svoje zahteve ne moreš potrditi sam(a).' };
   if (!approve && comment.trim().length < 3) return { ok: false, message: 'Pri zavrnitvi napiši razlog.' };
+  // A confirmed month is closed: a correction of hours waits until the administrator reopens it.
+  if (approve && r.type === 'hours' && db.list('monthConfirmations').some((c) => c.month === r.from.slice(0, 7))) return { ok: false, message: 'Mesec je že potrjen. Najprej ga znova odpri v Ure in obračun.' };
   const now = nowIso();
   const applied = approve ? apply(r, adminId) : undefined;
   db.upsert('requests', { ...r, status: approve ? 'approved' : 'rejected', adminComment: comment.trim() || undefined, decidedBy: adminId, decidedAt: now, updatedAt: now, ...(applied ? { applied } : {}) });

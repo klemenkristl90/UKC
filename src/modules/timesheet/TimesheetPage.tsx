@@ -179,25 +179,43 @@ function AdjustForm({ personId, month, adminId }: { personId: string; month: str
   );
 }
 
+const PCT: [keyof PayRates, string][] = [['overtimePct', 'Nadure (+ %)'], ['nightPct', 'Nočno delo (%)'], ['sundayPct', 'Nedelja (%)'], ['holidayPct', 'Praznik (%)'], ['dutyPct', 'Dežurstvo (%)'], ['standbyHourly', 'Pripravljenost (€ na uro)']];
+
 function RatesEditor({ rates, adminId }: { rates: PayRates; adminId: string }) {
-  const [draft, setDraft] = useState(rates);
+  // Raw text while typing (so "15,5" can be entered); parsed when saving.
+  const text = (r: PayRates): Record<string, string> => ({
+    ...Object.fromEntries(Object.entries(r.hourly).map(([c, v]) => [`h:${c}`, String(v).replace('.', ',')])),
+    ...Object.fromEntries(PCT.map(([k]) => [k, String(r[k]).replace('.', ',')])),
+  });
+  const [raw, setRaw] = useState(() => text(rates));
   const [saved, setSaved] = useState(false);
-  const num = (v: string) => Math.max(0, Number(v.replace(',', '.')) || 0);
-  const pct: [keyof PayRates, string][] = [['overtimePct', 'Nadure (+ %)'], ['nightPct', 'Nočno delo (%)'], ['sundayPct', 'Nedelja (%)'], ['holidayPct', 'Praznik (%)'], ['dutyPct', 'Dežurstvo (%)'], ['standbyHourly', 'Pripravljenost (€ na uro)']];
+  const [error, setError] = useState('');
+  const parse = (v: string) => { const n = Number(v.trim().replace(',', '.')); return v.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 10000 ? n : null; };
+  const draft = rates;
+  const edit = (key: string, v: string) => { setSaved(false); setError(''); setRaw((r) => ({ ...r, [key]: v })); };
+  const save = () => {
+    const next: PayRates = { ...rates, hourly: { ...rates.hourly } };
+    for (const c of Object.keys(rates.hourly) as PersonCategory[]) { const n = parse(raw[`h:${c}`] ?? ''); if (n === null) return setError(`Postavka »${CATEGORY_LABELS[c]}« ni veljavno število.`); next.hourly[c] = n; }
+    for (const [k, label] of PCT) { const n = parse(raw[k] ?? ''); if (n === null) return setError(`»${label}« ni veljavno število.`); (next[k] as number) = n; }
+    db.upsert('payRates', { ...next, id: 'default' });
+    log(adminId, 'hours.rates_changed', 'Spremenjene urne postavke in dodatki');
+    setSaved(true);
+  };
   return (
     <details className="panel ts-rates">
       <summary><b>Urne postavke in dodatki</b> <span className="badge">predpostavka</span></summary>
       <p className="note">Vrednosti so izmišljene začetne postavke. Vpiši prave, izračun se takoj preračuna.</p>
       <div className="ts-rates-grid">
         {(Object.keys(draft.hourly) as PersonCategory[]).map((c) => (
-          <label key={c}>{CATEGORY_LABELS[c]} (€ na uro)<input name={`rate-${c}`} inputMode="decimal" value={String(draft.hourly[c])} onChange={(e) => { setSaved(false); setDraft({ ...draft, hourly: { ...draft.hourly, [c]: num(e.target.value) } }); }} /></label>
+          <label key={c}>{CATEGORY_LABELS[c]} (€ na uro)<input name={`rate-${c}`} inputMode="decimal" value={raw[`h:${c}`] ?? ''} onChange={(e) => edit(`h:${c}`, e.target.value)} /></label>
         ))}
-        {pct.map(([k, label]) => (
-          <label key={k}>{label}<input name={`rate-${k}`} inputMode="decimal" value={String(draft[k])} onChange={(e) => { setSaved(false); setDraft({ ...draft, [k]: num(e.target.value) }); }} /></label>
+        {PCT.map(([k, label]) => (
+          <label key={k}>{label}<input name={`rate-${k}`} inputMode="decimal" value={raw[k] ?? ''} onChange={(e) => edit(k, e.target.value)} /></label>
         ))}
       </div>
       <div className="row">
-        <button type="button" className="pri" onClick={() => { db.upsert('payRates', { ...draft, id: 'default' }); log(adminId, 'hours.rates_changed', 'Spremenjene urne postavke in dodatki'); setSaved(true); }}>Shrani postavke</button>
+        <button type="button" className="pri" onClick={save}>Shrani postavke</button>
+        {error && <span className="auth-error" role="alert">{error}</span>}
         {saved && <span className="req-ok" role="status">Shranjeno.</span>}
       </div>
     </details>

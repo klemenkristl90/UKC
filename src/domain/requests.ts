@@ -23,7 +23,7 @@ export const REQUEST_EFFECT: Record<RequestType, string> = {
   hours: 'Po potrditvi se popravek prišteje k evidenci ur tega meseca.',
   other: 'Administrator odgovori s komentarjem.',
 };
-export const MAX_ATTACHMENT_BYTES = 1_500_000;
+export const MAX_ATTACHMENT_BYTES = 1_000_000; // PDF or picture; the server refuses more
 
 export type RequestDraft = Pick<StaffRequest, 'type' | 'from' | 'to' | 'description' | 'shiftCode' | 'hours' | 'attachmentName' | 'attachmentData'>;
 export function validateRequest(d: RequestDraft): Record<string, string> {

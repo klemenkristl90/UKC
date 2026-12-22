@@ -11,7 +11,7 @@ const editor = (me: Me) => me.roles.includes('unit_editor');
 const head = (me: Me) => me.roles.includes('head');
 
 /** Tables every approved user reads in full: code lists and calendar. */
-const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'openShifts', 'payRates', 'monthConfirmations']);
+const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'payRates', 'monthConfirmations']);
 /** Tables where a row belongs to `personId` and only the owner (and the admin) reads it. */
 const OWNED = new Set(['wishes', 'standingWishes', 'wishSubmissions', 'absences', 'sickReports', 'notifications', 'requests', 'timeAdjustments']);
 const PRIVATE_PERSON_FIELDS = ['openingBalance', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays'];
@@ -29,14 +29,25 @@ export function readable(t: Tables, me: Me): Tables {
   for (const [name, rows] of Object.entries(t)) {
     if (SHARED.has(name)) out[name] = rows;
     else if (name === 'persons') {
-      out[name] = admin(me) ? rows : rows.map((p) => {
+      // People whose registration is not approved yet are the administrator's business only.
+      const waiting = new Set((t.accounts ?? []).filter((a) => a.status === 'pending_approval').map((a) => a.personId));
+      out[name] = admin(me) ? rows : rows.filter((p) => p.id === me.personId || !waiting.has(p.id)).map((p) => {
         if (p.id === me.personId) return p;
         const c = { ...p };
         for (const f of PRIVATE_PERSON_FIELDS) delete c[f];
         if (p.shareContact === false) { delete c.phone; c.email = ''; }
         return c;
       });
-    } else if (name === 'accounts') out[name] = admin(me) ? rows : rows.filter((a) => a.personId === me.personId);
+    } else if (name === 'accounts') {
+      // Own account in full; of colleagues only who holds which role (needed to address notifications), no e-mail.
+      out[name] = admin(me) ? rows : rows.filter((a) => a.personId === me.personId || a.status === 'active')
+        .map((a) => (a.personId === me.personId ? a : { id: a.id, personId: a.personId, email: '', status: 'active', roles: a.roles ?? [], editorOf: a.editorOf ?? [], createdAt: '' }));
+    } else if (name === 'openShifts') {
+      // Why a shift is open (e.g. sick leave) is not everybody's business: only the people it is offered to see it.
+      out[name] = admin(me) || editor(me) ? rows : rows
+        .filter((o) => (o.offeredTo ?? []).includes(me.personId) || o.filledBy === me.personId || o.fromPersonId === me.personId)
+        .map((o) => (o.fromPersonId === me.personId ? o : { ...o, reason: undefined, absenceId: undefined, sickReportId: undefined }));
+    }
     else if (name === 'versions') out[name] = rows.filter((v) => vis.has(v.id));
     else if (name === 'assignments') out[name] = rows.filter((a) => vis.has(a.versionId));
     else if (name === 'payslips') out[name] = rows.filter((p) => p.personId === me.personId); // owner only, not even the admin
@@ -46,7 +57,7 @@ export function readable(t: Tables, me: Me): Tables {
       const all = admin(me) || (editor(me) && ['wishes', 'standingWishes', 'wishSubmissions', 'absences'].includes(name));
       let list = all ? rows : rows.filter((r) => r.personId === me.personId);
       // The private note of a wish submission is for its owner and the administrator only.
-      if (name === 'wishSubmissions' && !admin(me)) list = list.map((r) => (r.personId === me.personId ? r : { ...r, freeText: undefined }));
+      if (!admin(me)) list = list.map((r) => (r.personId === me.personId ? r : { ...r, freeText: undefined, note: undefined, decisionNote: undefined }));
       out[name] = list;
     } else out[name] = admin(me) ? rows : [];
   }
@@ -59,11 +70,30 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * Checks one row write. `prev` is the stored row (undefined = insert), `row` the incoming one (undefined = delete).
  * Returns the row to store (possibly narrowed to the fields the user may change) or throws Forbidden.
  */
-export function guard(table: string, prev: Row | undefined, row: Row | undefined, me: Me, t: Tables): Row | undefined {
+const FILE = /^data:(application\/pdf|image\/(png|jpeg));base64,[A-Za-z0-9+/=]+$/;
+/** Size and shape limits of one row, the same for everybody: nothing can grow the data without bound. */
+function checkSize(table: string, row: Row, no: (why: string) => never) {
+  for (const [k, v] of Object.entries(row)) {
+    if (k === 'attachmentData' || k === 'fileData') {
+      if (v != null && (typeof v !== 'string' || v.length > 1_400_000 || !FILE.test(v))) no('Priloga mora biti PDF ali slika do 1 MB.');
+    } else if (typeof v === 'string' && v.length > 4000) no('Besedilo je predolgo.');
+  }
+  if (JSON.stringify(row).length > (table === 'payslips' || table === 'requests' ? 1_500_000 : 60_000)) no('Zapis je prevelik.');
+}
+
+export function guard(table: string, prev: Row | undefined, row: Row | undefined, me: Me, t: Tables, planned?: Map<string, Row>): Row | undefined {
   const no = (why: string): never => { throw new Forbidden(why); };
   const mine = (r: Row | undefined) => !r || r.personId === me.personId;
 
+  if (row && prev && row.id !== prev.id) return no('Oznake zapisa ni mogoče spremeniti.');
+  if (row) checkSize(table, row, no);
   if (table === 'payslips') return mine(prev) && mine(row) ? row : no('Plačilne liste ureja samo lastnik.');
+
+  if (table === 'accounts' && row) {
+    // An account never moves to another person: that would open that person's private data.
+    if (prev && row.personId !== prev.personId) return no('Računa ni mogoče prenesti na drugo osebo.');
+    if (!prev && (t.accounts ?? []).some((a) => a.personId === row.personId)) return no('Ta oseba že ima račun.');
+  }
 
   if (admin(me)) {
     if (table === 'accounts' && (prev ?? row)!.personId === me.personId) {
@@ -83,8 +113,15 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       for (const f of OWN_PROFILE_FIELDS) if (f in row) next[f] = row[f]; else delete next[f];
       return next;
     }
-    case 'wishes': case 'standingWishes': case 'wishSubmissions':
-      return mine(prev) && mine(row) ? row : no('Urejaš lahko samo svoje želje.');
+    case 'wishes': case 'standingWishes': case 'wishSubmissions': {
+      if (!mine(prev) || !mine(row)) return no('Urejaš lahko samo svoje želje.');
+      if (table === 'wishes') {
+        // After the administrator closes the month, wishes change only through a request.
+        const closed = (r: Row | undefined) => !!r && typeof r.date === 'string' && (t.periods ?? []).some((p) => p.month === r.date.slice(0, 7) && p.status !== 'collecting');
+        if (closed(prev) || closed(row)) return no('Zbiranje želja za ta mesec je zaključeno. Oddaj zahtevo.');
+      }
+      return row;
+    }
     case 'absences':
       if (!mine(prev) || !mine(row)) return no('Urejaš lahko samo svoje odsotnosti.');
       if (prev && prev.status !== 'requested') return no('O tej odsotnosti je že odločeno.');
@@ -99,42 +136,71 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       if (!mine(prev) || !mine(row)) return no('Urejaš lahko samo svoje zahteve.');
       if (prev && !['draft', 'submitted'].includes(prev.status)) return no('Zahteva je že v obravnavi ali zaključena.');
       if (row && !['draft', 'submitted', 'cancelled'].includes(row.status)) return no('O zahtevi odloča administrator.');
-      if (row && (row.adminComment !== prev?.adminComment || row.decidedBy !== prev?.decidedBy)) return no('Odgovor vpiše administrator.');
+      if (row && (row.adminComment !== prev?.adminComment || row.decidedBy !== prev?.decidedBy || row.applied !== prev?.applied)) return no('Odgovor vpiše administrator.');
       return row;
     }
     case 'swaps': {
-      const involved = (r: Row) => r.requesterId === me.personId || r.counterpartId === me.personId;
+      const frozen = ['id', 'type', 'requesterId', 'fromDate', 'fromCode', 'toDate', 'toCode', 'createdAt'];
       if (!row) return prev && prev.requesterId === me.personId && prev.status !== 'approved' ? row : no('Menjavo lahko umakne samo predlagatelj.');
-      if (!prev) return row.requesterId === me.personId && row.status !== 'approved' ? row : no('Menjavo predlagaš samo zase; potrdi jo administrator.');
-      const open = prev.type !== 'swap' && prev.status === 'waiting_counterpart' && !prev.counterpartId;
-      if (!(involved(prev) || open) || !involved(row)) return no('Ta menjava ni tvoja.');
-      if (['approved', 'rejected', 'cancelled'].includes(prev.status)) return no('Menjava je že zaključena.');
-      if (row.status === 'approved') return no('Menjavo potrdi administrator.');
-      if (row.requesterId !== prev.requesterId || row.fromDate !== prev.fromDate || row.fromCode !== prev.fromCode) return no('Izmene v predlogu ni mogoče spremeniti.');
-      return row;
+      if (!prev) {
+        // A new proposal always starts by waiting for the other side; nobody can file one as already agreed.
+        if (row.requesterId !== me.personId || row.status !== 'waiting_counterpart' || row.decidedBy || row.checkNote) return no('Menjavo predlagaš samo zase; najprej jo potrdi druga stran.');
+        if (row.type === 'market' ? row.counterpartId : !row.counterpartId || row.counterpartId === me.personId) return no('Izberi sodelavca za menjavo.');
+        return row;
+      }
+      if (prev.status !== 'waiting_counterpart' && prev.status !== 'waiting_admin') return no('Menjava je že zaključena.');
+      if (frozen.some((f) => !same(prev[f], row[f]))) return no('Izmene v predlogu ni mogoče spremeniti.');
+      const requester = prev.requesterId === me.personId;
+      const counterpart = prev.counterpartId === me.personId;
+      const takesMarket = prev.type === 'market' && !prev.counterpartId && prev.status === 'waiting_counterpart' && row.counterpartId === me.personId && !requester;
+      if (!takesMarket && row.counterpartId !== prev.counterpartId) return no('Druge strani menjave ni mogoče zamenjati.');
+      if (row.status === prev.status) return requester || counterpart ? row : no('Ta menjava ni tvoja.');
+      if (row.status === 'cancelled' && requester) return row;
+      if (prev.status === 'waiting_counterpart' && counterpart && (row.status === 'waiting_admin' || row.status === 'rejected')) return row;
+      if (takesMarket && row.status === 'waiting_admin') return row;
+      return no(row.status === 'approved' ? 'Menjavo potrdi administrator.' : 'Te spremembe menjave ne moreš narediti.');
     }
     case 'notifications':
-      if (!prev) return row; // anyone may send a notification (e.g. to the administrators)
-      return prev.personId === me.personId && mine(row) ? row : no('Obvestila drugih niso tvoja.');
+      if (!prev) {
+        // People notify each other about their own actions (a swap proposal, a request). Plain short text only,
+        // marked with the sender, so it cannot pose as a message of the system or carry a link.
+        if (!row || typeof row.text !== 'string' || row.text.length > 400 || /https?:|www\.|:\/\//i.test(row.text)) return no('Obvestilo ni veljavno.');
+        if (typeof row.kind !== 'string' || !/^[a-z_.]{1,40}$/.test(row.kind) || (row.link !== undefined && !/^[a-z-]{1,30}$/.test(String(row.link)))) return no('Obvestilo ni veljavno.');
+        if (!(t.persons ?? []).some((p) => p.id === row.personId)) return no('Prejemnika ni.');
+        return { id: row.id, personId: row.personId, kind: row.kind, text: row.text, link: row.link, read: false, createdAt: row.createdAt, fromId: me.personId };
+      }
+      if (prev.personId !== me.personId || !mine(row)) return no('Obvestila drugih niso tvoja.');
+      return row ? { ...prev, read: !!row.read } : row;
     case 'audit':
       return !prev && row && row.actorId === me.personId ? row : no('Revizijske sledi ni mogoče spreminjati.');
     case 'openShifts': {
       if (editor(me)) return row;
       if (!prev || !row) return no('Odprte izmene ureja administrator.');
       if (!(prev.offeredTo ?? []).includes(me.personId) || prev.status !== 'open') return no('Ta izmena ti ni bila ponujena.');
-      if (row.filledBy && row.filledBy !== me.personId) return no('Izmeno lahko prevzameš samo zase.');
-      return { ...prev, status: row.status, filledBy: row.filledBy, filledAt: row.filledAt, offeredTo: (prev.offeredTo as string[]).filter((id) => (row.offeredTo ?? []).includes(id)) };
+      // Two things only: take the shift for myself, or decline (leave the list). The offer to others stays.
+      if (row.status === 'filled' && row.filledBy === me.personId) return { ...prev, status: 'filled', filledBy: me.personId, filledAt: row.filledAt };
+      if (row.status === 'open' && !row.filledBy && !(row.offeredTo ?? []).includes(me.personId)) return { ...prev, offeredTo: (prev.offeredTo as string[]).filter((id) => id !== me.personId) };
+      return no('Izmeno lahko prevzameš zase ali ponudbo zavrneš.');
     }
     case 'versions': case 'assignments': {
-      const unitOf = (r: Row | undefined) => (r ? (table === 'versions' ? r.unit : (t.versions ?? []).find((v) => v.id === r.versionId)?.unit) : undefined);
+      // `planned` holds versions written earlier in the same request (a new draft and its rows arrive together).
+      const versionOf = (id: string) => planned?.get(id) ?? (t.versions ?? []).find((v) => v.id === id);
+      const unitOf = (r: Row | undefined) => (r ? (table === 'versions' ? r.unit : versionOf(r.versionId)?.unit) : undefined);
       const units = [unitOf(prev), unitOf(row)].filter(Boolean) as string[];
       if (editor(me) && units.length && units.every((u) => me.editorOf.includes(u))) return row;
       // An employee may take a shift that was offered to them: one own row in a published schedule.
       if (table === 'assignments' && row && !prev && row.personId === me.personId && row.source === 'swap') {
         const offered = (t.openShifts ?? []).some((o) => o.status === 'open' && o.date === row.date && o.code === row.code && (o.offeredTo ?? []).includes(me.personId));
-        if (offered) return row;
+        const version = (t.versions ?? []).find((v) => v.id === row.versionId);
+        const taken = (t.assignments ?? []).some((a) => a.versionId === row.versionId && a.personId === me.personId && a.date === row.date);
+        if (offered && version?.status === 'published' && !taken) return { id: row.id, versionId: row.versionId, personId: me.personId, date: row.date, code: row.code, post: row.post, source: 'swap' };
       }
       return no('Urnik ureja administrator ali urednik enote.');
+    }
+    case 'periods': {
+      // The schedule maker publishes: the month then counts as published. Opening and locking months stays with the administrator.
+      if (editor(me) && row && row.status === 'published' && (!prev || same({ ...prev, status: 'published' }, row))) return row;
+      return no('Obdobja ureja administrator.');
     }
     default:
       return no('Za to spremembo nimaš pravic.');

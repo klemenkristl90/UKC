@@ -37,9 +37,15 @@ function mailer(): ((batch: Mail[]) => Promise<void>) | undefined {
 
 const push = makePush(process.env.PUSH_CONTACT ?? process.env.URL ?? 'mailto:urnik-uc@example.org');
 
-export default async (req: Request): Promise<Response> => {
+export default async (req: Request, context?: { ip?: string }): Promise<Response> => {
   try {
-    return await handle(req, await store(), { seed: () => seed as unknown as SeedData, secure: true, mail: mailer(), origin: process.env.URL, push });
+    return await handle(req, await store(), {
+      seed: () => seed as unknown as SeedData, secure: true, mail: mailer(), origin: process.env.URL, push,
+      // UC_DEMO=0 in the site's environment variables = real use: no demo people, first administrator from ADMIN_EMAIL / ADMIN_PASSWORD.
+      demo: process.env.UC_DEMO !== '0',
+      firstAdmin: process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD ? { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD } : undefined,
+      clientIp: (r) => context?.ip ?? r.headers.get('x-nf-client-connection-ip'),
+    });
   } catch (e) {
     console.error('api failure', e instanceof Error ? e.message : e);
     return new Response(JSON.stringify({ error: 'Strežnik trenutno ni dosegljiv. Poskusi znova čez minuto.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8' } });

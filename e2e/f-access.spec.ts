@@ -15,7 +15,7 @@ test.describe('F. Pravice dostopa', () => {
       await expect(user.getByRole('button', { name: 'Povabi osebo' })).toHaveCount(0);
     }
     const state = await user.evaluate(async () => (await fetch('/api/state')).json());
-    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.tables.accounts.filter((a: any) => a.email)).toHaveLength(1);
     expect(state.tables.versions.every((v: any) => v.status === 'published')).toBe(true);
     expect(await post(user, [{ table: 'accounts', upsert: [{ ...state.tables.accounts[0], roles: ['superadmin'] }] }])).toBe(403);
     expect(await post(user, [{ table: 'shiftTypes', remove: ['BD1'] }])).toBe(403);
@@ -54,6 +54,6 @@ test.describe('F. Pravice dostopa', () => {
     await expect(ed.locator('.adm-nav a', { hasText: 'Uporabniki' })).toHaveCount(0);
     const state = await ed.evaluate(async () => (await fetch('/api/state')).json());
     expect(state.tables.versions.some((v: any) => v.status === 'draft')).toBe(true);
-    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.tables.accounts.filter((a: any) => a.email)).toHaveLength(1);
   });
 });

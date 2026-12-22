@@ -172,8 +172,8 @@ function ContactForm({ person, takenEmails, onSaved }: { person: Person; takenEm
         </Field>
       </div>
       <div className="auth-grid2">
-        <Field label="E-naslov" error={errors.email} hint="Na ta naslov dobiš povezavo za prijavo in obvestila.">
-          {(p) => <input {...p} type="email" inputMode="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />}
+        <Field label="E-naslov" error={errors.email} hint={REMOTE ? 'S tem naslovom se prijavljaš. Spremeni ga administrator urnika.' : 'Na ta naslov dobiš povezavo za prijavo in obvestila.'}>
+          {(p) => <input {...p} type="email" inputMode="email" value={form.email} readOnly={REMOTE} aria-readonly={REMOTE} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />}
         </Field>
         <Field label="Telefon (neobvezno)" error={errors.phone} hint="Za nujne zamenjave ob bolniški.">
           {(p) => <input {...p} type="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="tel" />}

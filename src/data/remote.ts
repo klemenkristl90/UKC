@@ -39,23 +39,43 @@ let queue: RemoteOp[] = [];
 let flushing = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+let after: ReturnType<typeof setTimeout> | null = null;
 async function flush() {
   if (flushing) return;
   flushing = true; set({ saving: true });
+  let failed: unknown = null;
+  let ops: RemoteOp[] = [];
   try {
     while (queue.length) {
-      const ops = queue; queue = [];
-      const r = await api<{ rev: string }>('/mutate', { ops });
-      rev = r.rev;
+      ops = queue; queue = [];
+      await api<{ rev: string }>('/mutate', { ops });
+      ops = [];
     }
   } catch (e) {
-    queue = [];
-    const msg = e instanceof ApiError ? e.message : 'Shranjevanje ni uspelo.';
-    if (e instanceof ApiError && e.status === 401) { signedOut(); }
-    else { await refresh(true); set({ error: `Sprememba ni shranjena: ${msg}` }); }
+    failed = e;
   } finally {
     flushing = false; set({ saving: false });
   }
+  if (!failed) {
+    // The revision is deliberately not taken from the answer: the next load also brings what others changed meanwhile.
+    if (after) clearTimeout(after);
+    after = setTimeout(() => { after = null; void refresh(); }, 1500);
+    return;
+  }
+  if (failed instanceof ApiError && failed.status === 401) { queue = []; signedOut(); return; }
+  if (failed instanceof ApiError && failed.status === 0) {
+    // No connection: keep the changes and try again, nothing is thrown away.
+    queue = [...ops, ...queue];
+    set({ error: 'Ni povezave s strežnikom. Spremembe so shranjene na tej napravi in se pošljejo, ko bo povezava.' });
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; void flush(); }, 5000);
+    return;
+  }
+  // Refused: show what is really stored, so nothing looks saved when it is not.
+  queue = [];
+  rev = '';
+  await refresh(true);
+  set({ error: `Sprememba ni shranjena: ${failed instanceof ApiError ? failed.message : 'Shranjevanje ni uspelo.'}` });
 }
 function push(op: RemoteOp) {
   queue.push(op);
@@ -75,7 +95,7 @@ export async function refresh(force = false): Promise<void> {
   try {
     const r = await api<{ unchanged?: boolean; rev: string; me: { personId: string }; tables: Record<string, unknown[]> }>(`/state${!force && rev ? `?rev=${encodeURIComponent(rev)}` : ''}`);
     if (r.unchanged) return;
-    if (queue.length || flushing) return; // a local change started meanwhile: the next poll catches up
+    if (!force && (queue.length || flushing)) return; // a local change started meanwhile: the next poll catches up
     rev = r.rev;
     db.setSink(null);
     db.hydrate(r.tables as never);
@@ -92,7 +112,14 @@ export async function signIn(email: string, password: string, remember: boolean)
   await refresh(true);
 }
 export async function signOutRemote() {
-  try { await api('/logout', {}); } finally { signedOut(); }
+  // This device stops receiving the person's push notifications.
+  let pushEndpoint: string | undefined;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration('/');
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) { pushEndpoint = sub.endpoint; await sub.unsubscribe(); }
+  } catch { /* no push on this device */ }
+  try { await api('/logout', { pushEndpoint }); } finally { signedOut(); }
 }
 
 let started = false;
@@ -100,6 +127,6 @@ export function startRemote() {
   if (started) return;
   started = true;
   void refresh(true);
-  setInterval(() => { if (state.phase === 'ready' && document.visibilityState === 'visible') void refresh(); }, 12_000);
+  setInterval(() => { if (state.phase === 'ready' && document.visibilityState === 'visible') void refresh(); }, 30_000);
   document.addEventListener('visibilitychange', () => { if (state.phase === 'ready' && document.visibilityState === 'visible') void refresh(); });
 }
