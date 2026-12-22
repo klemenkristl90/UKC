@@ -1066,3 +1066,27 @@ table.sch-grid td.sch-over::after{content:'!';position:absolute;top:0;right:0;wi
 table.sch-grid .sum.pos{color:inherit}
 .sch-else{margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#e5e5e5);display:grid;gap:6px}
 .sch-else .row{gap:6px;align-items:center}
+
+/* Sign-in on a wide screen: brand panel + form across the whole window. */
+button.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%}
+.auth-quick-text{flex:1;min-width:0}
+.auth-quick-go{margin-left:auto}
+.auth-aside{display:none}
+.auth-main{display:grid;place-items:center;min-height:100dvh;padding:20px 14px}
+@media (min-width:960px){
+  div.auth-screen.auth-split{display:grid;grid-template-columns:minmax(380px,5fr) minmax(480px,6fr);padding:0;background:var(--page);place-items:stretch}
+  .auth-aside{display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:48px 56px;color:#fff;background:radial-gradient(120% 80% at 0% 0%,color-mix(in oklab,var(--brand-bg) 55%,transparent),transparent 60%),var(--brand-deep)}
+  .auth-aside .emp-brand-text b{color:#fff}.auth-aside .emp-sub{color:rgb(255 255 255/.7)}
+  .auth-aside h1{margin:0 0 20px;font-size:clamp(30px,3.2vw,46px);line-height:1.1;font-weight:800;max-width:15ch}
+  .auth-aside ul{margin:0;padding:0;list-style:none;display:grid;gap:12px;font-size:17px;color:rgb(255 255 255/.88)}
+  .auth-aside li{display:flex;gap:12px;align-items:center}
+  .auth-aside li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--brand-bg)}
+  .auth-aside-foot{margin:0;font-size:13px;color:rgb(255 255 255/.55)}
+  .auth-main{padding:32px 56px}
+  .auth-split .auth-screen-in{max-width:480px}
+  .auth-brand-mobile{visibility:hidden}
+  .auth-split .auth-card.auth-screen{max-width:none}
+}
+.auth-aside>.emp-brand{flex:0 0 auto;align-self:flex-start;height:auto}
+button.auth-quick-btn>span.auth-quick-go{flex:0 0 auto;display:block;margin-left:auto}
+button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}

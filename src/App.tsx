@@ -81,29 +81,36 @@ function RoleShell() {
   const route = useRoute();
   if (!account) {
     return (
-      <div className="auth-screen">
-        <div className="auth-screen-in">
-          <div className="auth-screen-top">
-            <span className="emp-brand"><span className="app-mark" aria-hidden="true">UC</span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
-            <PrefsButtons />
-          </div>
-          {route === 'registracija' ? <RegisterPage /> : <LoginPage embedded />}
-        </div>
-      </div>
+      <AuthFrame>{route === 'registracija' ? <RegisterPage /> : <LoginPage embedded />}</AuthFrame>
     );
   }
   return isAdmin ? <AdminShell /> : <EmployeeShell />;
 }
 
+/** Sign-in frame: on a wide screen a brand panel on the left and the form on the right, on a phone only the form. */
 function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="auth-screen">
-      <div className="auth-screen-in">
-        <div className="auth-screen-top">
-          <span className="emp-brand"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
-          <PrefsButtons />
+    <div className="auth-screen auth-split">
+      <aside className="auth-aside" aria-hidden="true">
+        <span className="emp-brand"><span className="app-mark"><Icon name="moj-urnik" size={22} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
+        <div className="auth-aside-body">
+          <h1>Urnik urgentnega centra na enem mestu</h1>
+          <ul>
+            <li>Mesečni urnik, menjave in odsotnosti</li>
+            <li>Želje za naslednji mesec v nekaj klikih</li>
+            <li>Pregled ur in obvestila na telefonu</li>
+          </ul>
         </div>
-        {children}
+        <p className="auth-aside-foot">Interna aplikacija Urgentnega centra</p>
+      </aside>
+      <div className="auth-main">
+        <div className="auth-screen-in">
+          <div className="auth-screen-top">
+            <span className="emp-brand auth-brand-mobile"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><span className="emp-brand-text"><b>Urnik UC</b><span className="emp-sub">Urgentni center</span></span></span>
+            <PrefsButtons />
+          </div>
+          {children}
+        </div>
       </div>
     </div>
   );
