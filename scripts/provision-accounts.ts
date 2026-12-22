@@ -1,5 +1,5 @@
 // Creates the sign-ins of the real employees on a running installation and writes the welcome cards.
-//   ADMIN_EMAIL=… ADMIN_PASSWORD=… npx tsx scripts/provision-accounts.ts --emails emaili.csv --out ./kartice [--base URL] [--apply]
+//   ADMIN_EMAIL=… ADMIN_PASSWORD=… npx tsx scripts/provision-accounts.ts --emails emaili.csv --out ./kartice [--base URL] [--skip id,id] [--apply]
 // Without --apply nothing is changed: the script only prints what it would do.
 // The CSV (columns personId,…,email) and the output folder hold real addresses and passwords: keep them OUTSIDE the repository.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ const APPLY = process.argv.includes('--apply');
 const BASE = (arg('base') ?? 'https://urnik-uc.netlify.app').replace(/\/$/, '');
 const OUT = arg('out');
 const EMAILS = arg('emails');
+const SKIP = new Set((arg('skip') ?? '').split(',').filter(Boolean));
 if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in the environment.');
 if (APPLY && !OUT) throw new Error('--apply needs --out <folder>: the passwords are shown only once.');
 
@@ -47,7 +48,8 @@ for (const person of targets) {
   const email = known.get(person.id) ?? `${person.id}@ukc.invalid`;
   const placeholder = !known.has(person.id);
   let skip: string | undefined;
-  if (account.id === state.me.accountId) skip = 'tvoj račun (administrator): geslo si nastavi v Profilu';
+  if (SKIP.has(person.id)) skip = 'izpuščena (--skip)';
+  else if (account.id === state.me.accountId) skip = 'tvoj račun (administrator): geslo si nastavi v Profilu';
   else if (/\.test$/.test(String(account.email))) skip = 'demo prijava (jo odstranimo na koncu)';
   else if (used.has(email)) skip = `e-naslov ${email} je že pri ${used.get(email)}`;
   used.set(email, person.displayName);
