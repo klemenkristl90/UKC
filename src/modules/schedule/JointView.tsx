@@ -5,7 +5,7 @@ import { canSeeBalance } from '@/domain/permissions';
 import { useMemo, useState } from 'react';
 import { useTable } from '@/data/db';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
-import { personMonthStats } from '@/domain/hours';
+import { elsewhereHours, personMonthStats } from '@/domain/hours';
 import { BOARDS, type Board, latestPublished, latestVersion } from '@/domain/schedule';
 import { crossUnitConflicts, uniqueAssignments, type UnitAssignment } from '@/domain/scheduleConflicts';
 import { shiftTypeMap } from '@/domain/shiftTypes';
@@ -25,6 +25,7 @@ export function JointView({ month, dates, canEdit, onPerson }: { month: string; 
   const all = useTable('assignments');
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
+  const adjustments = useTable('timeAdjustments');
   const [drafts, setDrafts] = useState(false);
   const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function JointView({ month, dates, canEdit, onPerson }: { month: string; 
               <tr key={s.label} className="group"><td colSpan={dates.length + 4}><span>{s.label} ({s.rows.length})</span></td></tr>,
               ...s.rows.map((p) => {
                 const mine = uniqueAssignments(entries.filter((e) => e.personId === p.id));
-                const st = personMonthStats(p, month, mine, types, holidays);
+                const st = personMonthStats(p, month, mine, types, holidays, elsewhereHours(adjustments, p.id, month));
                 return (
                   <tr key={p.id}>
                     <th className="name" scope="row"><button type="button" className="sch-name" onClick={() => onPerson(p.id)}><Avatar person={p} size={20} /> {p.displayName}</button></th>
