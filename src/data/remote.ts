@@ -58,6 +58,7 @@ async function flush() {
   }
   if (!failed) {
     // The revision is deliberately not taken from the answer: the next load also brings what others changed meanwhile.
+    if (state.error.startsWith('Ni povezave')) set({ error: '' });
     if (after) clearTimeout(after);
     after = setTimeout(() => { after = null; void refresh(); }, 1500);
     return;

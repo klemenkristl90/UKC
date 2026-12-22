@@ -8,11 +8,12 @@ import { formatDate } from '@/domain/dates';
 import { isOpen, MAX_ATTACHMENT_BYTES, REQUEST_EFFECT, REQUEST_KINDS, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL, type RequestDraft, type RequestScope } from '@/domain/requests';
 import type { RequestStatus, RequestType, StaffRequest } from '@/domain/types';
 import { Field } from '@/modules/auth/ui';
+import { timeLabel } from '@/modules/other/ui';
 import { today as getToday } from '@/modules/schedule/today';
 import { cancelRequest, decideRequest, saveRequest, takeIntoReview, type Result } from './actions';
 
 const STATUS_CLASS: Record<RequestStatus, string> = { draft: '', submitted: 'blue', in_review: 'amber', approved: 'green', rejected: 'red', cancelled: 'mute' };
-const when = (iso?: string) => (iso ? `${formatDate(iso.slice(0, 10))} ob ${iso.slice(11, 16)}` : '–');
+const when = (iso?: string) => (iso ? timeLabel(iso).replace(/ (\d\d:\d\d)$/, ' ob $1') : '–');
 const period = (r: Pick<StaffRequest, 'from' | 'to'>) => (r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)} – ${formatDate(r.to)}`);
 
 const shareText = (r: StaffRequest) => `Oddal(a) sem zahtevo: ${REQUEST_TYPE_LABEL[r.type]}, ${period(r)}. Prosim za pregled v Urnik UC, Menjave in odsotnosti.`;
@@ -139,7 +140,7 @@ function RequestForm({ scope, initial, personId, onDone, onCancel }: { scope: Re
   const today = getToday();
   const [d, setD] = useState<RequestDraft>(() => initial
     ? { type: initial.type, from: initial.from, to: initial.to, description: initial.description, shiftCode: initial.shiftCode, hours: initial.hours, attachmentName: initial.attachmentName, attachmentData: initial.attachmentData }
-    : { type: REQUEST_KINDS[scope][0], from: today, to: today, description: '' });
+    : { type: REQUEST_KINDS[scope][0], from: '', to: '', description: '' });
   const [hoursText, setHoursText] = useState(initial?.hours != null ? String(initial.hours).replace('.', ',') : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [fileError, setFileError] = useState('');
@@ -167,7 +168,7 @@ function RequestForm({ scope, initial, personId, onDone, onCancel }: { scope: Re
       <>
           <div className="auth-grid2">
             <Field label={d.type === 'hours' ? 'Datum' : 'Od'} error={errors.from}>{(p) => <input {...p} name="from" type="date" value={d.from} onChange={(e) => upd({ from: e.target.value, to: d.to < e.target.value || d.type === 'hours' ? e.target.value : d.to })} />}</Field>
-            {d.type !== 'hours' && <Field label="Do" error={errors.to}>{(p) => <input {...p} name="to" type="date" value={d.to} min={d.from} onChange={(e) => upd({ to: e.target.value })} />}</Field>}
+            {d.type !== 'hours' && <Field label="Do" error={errors.to}>{(p) => <input {...p} name="to" type="date" value={d.to} min={d.from || today} onChange={(e) => upd({ to: e.target.value })} />}</Field>}
           </div>
           {d.type === 'shift_wish' && (
             <Field label="Želena izmena" error={errors.shiftCode}>

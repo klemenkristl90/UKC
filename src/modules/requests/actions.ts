@@ -11,6 +11,7 @@ import type { Absence, Assignment, OpenShift, StaffRequest, Wish, WishType } fro
 import { log, notify, personName, staff, writePublishedChange } from '@/modules/other/actions';
 import { publishedAssignments, versionForDate } from '@/modules/other/published';
 import { wishId } from '@/modules/wishes/actions';
+import { today } from '@/modules/schedule/today';
 
 export type Result = { ok: true; message: string } | { ok: false; message: string; errors?: Record<string, string> };
 /** Where the administrator decides (Menjave in odsotnosti, view Odsotnosti). */
@@ -24,7 +25,12 @@ export const describe = (r: StaffRequest) => `${REQUEST_TYPE_LABEL[r.type]}, ${p
 export function saveRequest(actorId: string, draft: RequestDraft, submit: boolean, id?: string): Result {
   const errors = validateRequest(draft);
   if (Object.keys(errors).length) return { ok: false, message: 'Popravi označena polja.', errors };
+  if (draft.from < today()) return { ok: false, message: 'Popravi označena polja.', errors: { from: 'Datum je že mimo.' } };
   const prev = id ? db.get('requests', id) : undefined;
+  if (submit) {
+    const clash = db.list('requests').find((r) => r.personId === actorId && r.id !== id && (r.status === 'submitted' || r.status === 'in_review') && r.from <= draft.to && r.to >= draft.from);
+    if (clash) return { ok: false, message: `Za ta čas že čaka prošnja: ${describe(clash)}.` };
+  }
   if (prev && (prev.personId !== actorId || !['draft', 'submitted'].includes(prev.status))) return { ok: false, message: 'Te zahteve ni več mogoče spreminjati.' };
   const now = nowIso();
   const r: StaffRequest = {

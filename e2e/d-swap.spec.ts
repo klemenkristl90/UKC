@@ -44,7 +44,7 @@ test.describe('D. Zamenjava izmene', () => {
 
     const admin = await as(browser, USERS.admin);
     await open(admin, 'menjave');
-    await admin.getByRole('button', { name: /Vse prošnje/ }).click();
+    await admin.getByRole('button', { name: /Menjave za potrditev|Vse menjave/ }).click();
     const approve = admin.getByRole('button', { name: 'Potrdi menjavo' });
     for (let n = await approve.count(); n > 0; n -= 1) { await approve.first().click(); await admin.waitForTimeout(150); }
     await saved(admin);

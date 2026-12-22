@@ -9,6 +9,7 @@ import { ROLE_LABELS } from '@/domain/accounts';
 import { isRostered } from '@/domain/persons';
 import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { Bell } from '@/modules/other/Notifications';
 import { PrefsButtons } from '@/ui/PrefsControls';
 import { navigate, useRoute } from '@/ui/router';
@@ -24,13 +25,17 @@ const START_AS_PERSON = 'moj-urnik';
 /** Sidebar order and the label used there. */
 const ADMIN_NAV: [path: string, label: string][] = [
   ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in odsotnosti'],
-  ['statistika', 'Statistika in pravičnost'], ['placa', 'Moja plača'], ['izvozi', 'Izvozi'], ['imenik', 'Organigram'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
+  ['statistika', 'Statistika'], ['izvozi', 'Izvozi'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
+  // The administrator also works shifts: their own pages, named as in the employee app.
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['uradni-urnik', 'Uradni urnik'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
   ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in odsotnosti'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
 ];
+
+const BAR_LABEL: Record<string, string> = { menjave: 'Menjave', urnik: 'Urnik', 'moj-mesec': 'Moje želje' };
 
 /** Schedule editor (vodja urnika): the editor plus their own personal pages. */
 const EDITOR_NAV: [path: string, label: string][] = [['urnik', 'Urnik (urejanje)'], ...PERSON_NAV];
@@ -63,6 +68,8 @@ export function AdminShell() {
   const nav = (isEditor ? EDITOR_NAV : asPerson ? PERSON_NAV : ADMIN_NAV)
     .map(([path, label]) => ({ route: ROUTES.find((r) => r.path === path), label }))
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
+  // Phone: the same bottom bar as the employee app (three places and "Več", which opens the full menu).
+  const bar = isEditor ? ['urnik', 'moj-urnik', 'menjave'] : asPerson ? ['moj-urnik', 'moj-mesec', 'menjave'] : ['plosca', 'urnik', 'menjave'];
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
   // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
   const current = pickRoute(allowed, tabRoute(route), isEditor ? 'urnik' : asPerson ? START_AS_PERSON : START);
@@ -70,6 +77,8 @@ export function AdminShell() {
   const title = currentNav?.label ?? current.label;
   useDocumentTitle(`${title} · Urnik UC admin`);
 
+  // A new page opens at its top, not where the previous one was scrolled to.
+  useEffect(() => { window.scrollTo(0, 0); }, [current.path]);
   useEffect(() => {
     const el = drawerRef.current;
     if (el?.matches(':popover-open')) el.hidePopover();
@@ -143,8 +152,25 @@ export function AdminShell() {
             <button type="button" className="small" onClick={() => viewAs(ADMIN_PERSON_ID)}>Nazaj na admina</button>
           </div>
         )}
-        <main key={generation} className="adm-main"><AuthGate>{current.element}</AuthGate></main>
+        <main key={generation} className="adm-main"><ErrorBoundary resetKey={route}><AuthGate>{current.element}</AuthGate></ErrorBoundary></main>
       </div>
+      <nav className="emp-bar adm-bar" aria-label="Glavna navigacija (telefon)">
+        {bar.map((path) => {
+          const item = nav.find((x) => x.route.path === path);
+          if (!item) return null;
+          const on = item.route === current;
+          const n = asPerson ? 0 : counters[path] ?? 0;
+          return (
+            <a key={path} href={`#${path}`} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}>
+              <Icon name={path} /><span>{BAR_LABEL[path] ?? item.label}</span>
+              {n > 0 && <span className="adm-bar-count" aria-label={`${n} odprtih`}>{n}</span>}
+            </a>
+          );
+        })}
+        <button type="button" className={bar.includes(current.path) ? '' : 'active'} popoverTarget="adm-drawer" aria-label="Več" aria-haspopup="true">
+          <Icon name="vec" /><span>Več</span>
+        </button>
+      </nav>
       {searchOpen && <QuickSearch nav={nav} asPerson={asPerson} onPickPerson={viewAs} onClose={() => setSearchOpen(false)} />}
     </div>
   );
@@ -166,7 +192,7 @@ function QuickSearch({ nav, asPerson, onPickPerson, onClose }: {
     const pages: Hit[] = nav.map(({ route, label }) => ({ key: `r-${route.path}`, label, hint: 'Stran', run: () => navigate(route.path) }));
     const people: Hit[] = persons.filter(isRostered).map((p) => ({ key: `p-${p.id}`, label: p.displayName, hint: asPerson ? 'Poglej kot' : 'Oseba: poglej kot', run: () => onPickPerson(p.id) }));
     const match = (h: Hit) => !needle || h.label.toLowerCase().includes(needle);
-    return [...pages.filter(match), ...(needle ? people.filter(match) : [])].slice(0, 9);
+    return [...pages.filter(match), ...(needle && !REMOTE ? people.filter(match) : [])].slice(0, 9);
   }, [q, nav, persons, asPerson, onPickPerson]);
   const go = (h?: Hit) => { if (!h) return; h.run(); onClose(); };
   return (

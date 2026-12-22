@@ -1,6 +1,7 @@
 // "Moje stanje": leave days and hours balance today. Shown in Moj urnik and at the top of Moja statistika.
 // Only the person's own numbers (or the admin's view of someone else), see canSeeBalance in domain/permissions.ts.
 import { useMemo } from 'react';
+import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { currentStatus } from '@/domain/status';
 import type { Person } from '@/domain/types';
@@ -8,6 +9,7 @@ import { num, signed, usePublished } from './ui';
 import { today } from './published';
 
 export function StatusPanel({ person, compact = false }: { person: Person; compact?: boolean }) {
+  const mine = useSession().person?.id === person.id;
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const { assignments } = usePublished();
@@ -21,7 +23,7 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
   const plannedPct = Math.min(100 - usedPct, (st.leave.planned / total) * 100);
   return (
     <div className={`panel status-panel ${compact ? 'compact' : ''}`} aria-label="Moje stanje dopusta in ur">
-      <h3>Moje stanje danes</h3>
+      <h3>{mine ? 'Moje stanje danes' : `Stanje danes: ${person.displayName}`}</h3>
       <div className="status-grid">
         <div className="status-card">
           <div className="ot-label">Dopust</div>

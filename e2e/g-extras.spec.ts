@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { as, login, open, reload, saved, USERS } from './helpers';
+import { as, login, open, PW, reload, saved, USERS } from './helpers';
 
 test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
   test('administrator povabi osebo, ustvari povezavo za geslo, oseba si nastavi geslo in se prijavi', async ({ browser }) => {
@@ -131,5 +131,23 @@ test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
     await expect(user.getByText('Potrjeno', { exact: true })).toBeVisible();
     const after = await user.evaluate(async () => (await fetch('/api/state')).json());
     expect(after.tables.persons.find((p: any) => p.id === 'SPZ01').openingBalance).toEqual({ month: '2027-01', leaveDays: 17, hours: 12.5 });
+  });
+
+  test('geslo se zamenja v profilu; staro ne deluje več', async ({ browser }) => {
+    const user = await as(browser, USERS.editor);
+    await open(user, 'profil');
+    await user.locator('input[name=pw-current]').fill(PW);
+    await user.locator('input[name=pw-new]').fill('Novo-geslo-2027!');
+    await user.locator('input[name=pw-again]').fill('Novo-geslo-2027!');
+    await user.getByRole('button', { name: 'Spremeni geslo' }).click();
+    await expect(user.getByText('Geslo je spremenjeno')).toBeVisible();
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await login(page, USERS.editor);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await login(page, USERS.editor, 'Novo-geslo-2027!');
+    await expect(page.locator('.adm-app, .emp-app')).toBeVisible();
+    // Back to the shared test password, so the tests that follow can sign in.
+    await page.evaluate(async (pw) => { await fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json', 'x-uc': '1' }, body: JSON.stringify({ current: 'Novo-geslo-2027!', password: pw }) }); }, PW);
   });
 });

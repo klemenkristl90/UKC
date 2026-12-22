@@ -161,7 +161,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       const counterpart = prev.counterpartId === me.personId;
       const takesMarket = prev.type === 'market' && !prev.counterpartId && prev.status === 'waiting_counterpart' && row.counterpartId === me.personId && !requester;
       if (!takesMarket && row.counterpartId !== prev.counterpartId) return no('Druge strani menjave ni mogoče zamenjati.');
-      if (row.status === prev.status) return requester || counterpart ? row : no('Ta menjava ni tvoja.');
+      if (row.status === prev.status) return requester || counterpart || takesMarket ? row : no('Ta menjava ni tvoja.');
       if (row.status === 'cancelled' && requester) return row;
       if (prev.status === 'waiting_counterpart' && counterpart && (row.status === 'waiting_admin' || row.status === 'rejected')) return row;
       if (takesMarket && row.status === 'waiting_admin') return row;

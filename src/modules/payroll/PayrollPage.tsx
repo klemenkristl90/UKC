@@ -107,7 +107,7 @@ function MonthView({ personId, slips, month, setMonth }: { personId: string; sli
             <div className="ot-tile"><div className="ot-label">Bruto</div><div className="big">{eur(slip.gross)}</div>
               <div className="note">{a.grossDelta === null ? 'ni prejšnjega meseca' : `${a.grossDelta >= 0 ? '+' : '−'}${eur(Math.abs(a.grossDelta))} proti prejšnjemu`}</div></div>
             <div className="ot-tile"><div className="ot-label">Neto izplačilo</div><div className="big">{eur(slip.net)}</div>
-              <div className="note">skupaj z prevozom in prehrano {eur(a.payout)}</div></div>
+              <div className="note">skupaj s prevozom in prehrano {eur(a.payout)}</div></div>
             <div className="ot-tile"><div className="ot-label">Obremenitev</div><div className="big">{a.burdenPct} %</div>
               <div className="note">prispevki + akontacija = {eur(a.deductions)}</div></div>
             <div className="ot-tile"><div className="ot-label">Dodatki</div><div className="big">{a.allowancesPct} %</div>
@@ -227,7 +227,7 @@ function TaxView({ personId, slips, year, setYear }: { personId: string; slips: 
         {y.missing.length > 0 && <p className="note red">Akontacija je nepopolna: manjkajo meseci {y.missing.map(formatMonth).join(', ')}.</p>}
         <label className="wi-field"><span>Olajšave in opombe (vzdrževani družinski člani, študentje, drugi dohodki ...)</span>
           <textarea rows={4} value={notes} onChange={(e) => { setNotes(e.target.value); keep(`${key}-notes`, e.target.value); }} /></label>
-        <p className="note">V aplikaciji ni vgrajenih davčnih lestvic ali olajšav: odmerjeno dohodnino vpišeš ti, aplikacija jo primerja s plačanimi akontacijami. To ni davčni nasvet.</p>
+        <p className="note">Ocena spodaj je informativna (lestvica 2026 in splošna olajšava). Odmerjeno dohodnino iz odločbe vpišeš ti, aplikacija jo primerja s plačanimi akontacijami. To ni davčni nasvet.</p>
       </div>
       <EstimatePanel personId={personId} slips={slips} year={year} />
       <div className="panel">

@@ -32,7 +32,7 @@ export function StatsPage() {
   return (
     <section className="ot">
       <div className="row ot-head">
-        <h2>{current === 'me' ? 'Moja statistika' : 'Pregled pravičnosti'}</h2>
+        <h2>{current === 'me' ? 'Statistika' : 'Pregled pravičnosti'}</h2>
         {seesAll && <Segments label="Pogled" value={current} onChange={setView} options={[['me', 'Po osebi'], ['fair', 'Pregled pravičnosti']]} />}
       </div>
       {current === 'me' ? <Personal key={person.id} me={person} canPick={isAdmin} /> : <Fairness showBalance={seesBalance} />}
@@ -205,7 +205,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
                 </tfoot>
               </table>
             </div>
-            <p className="note">Vsaka izmena in vsak dan odsotnosti šteje 12 ur; obveza = delovni dnevi × 8 h × delež zaposlitve. LD, BS, SI, ŠD, KU so dnevi odsotnosti v urniku.</p>
+            <p className="note">Vsaka izmena šteje 12 ur, vsak dan odsotnosti 8 ur; obveza = delovni dnevi × 8 h × delež zaposlitve. LD, BS, SI, ŠD, KU so dnevi odsotnosti v urniku.</p>
             {t.unknownCodes.length > 0 && <p className="note red">Neznane kode v urniku (niso štete): {[...new Set(t.unknownCodes)].join(', ')}</p>}
           </div>
 

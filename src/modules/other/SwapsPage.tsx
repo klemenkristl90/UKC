@@ -63,15 +63,18 @@ export function SwapsPage() {
   const openAbs = isAdmin ? requests.filter((r) => isOpen(r) && r.personId !== person.id).length : 0;
   const openSick = sickReports.filter((r) => r.status === 'reported').length;
   const options: [View, string][] = [
-    ['mine', 'Menjave'], ['absence', openAbs ? `Odsotnosti (${openAbs})` : 'Odsotnosti'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'],
-    ...(isAdmin ? [['all', waitingSwaps ? `Vse prošnje (${waitingSwaps})` : 'Vse prošnje'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : []),
+    ['mine', isAdmin ? 'Moje menjave' : 'Menjave'], ['absence', openAbs ? `Odsotnosti (${openAbs})` : 'Odsotnosti'], ['sick', isAdmin && openSick ? `Bolniška (${openSick})` : 'Bolniška'],
+    ...(isAdmin ? [['all', waitingSwaps ? `Menjave za potrditev (${waitingSwaps})` : 'Vse menjave'] as [View, string], ['log', 'Dnevnik sprememb'] as [View, string]] : []),
   ];
-  const current = options.some(([v]) => v === view) ? view : 'mine';
+  // The administrator lands on what waits for a decision, not on their own swaps.
+  const [auto, setAuto] = useState(true);
+  const preferred: View = !isAdmin || routeView || !auto ? view : waitingSwaps ? 'all' : openAbs ? 'absence' : openSick ? 'sick' : view;
+  const current = options.some(([v]) => v === preferred) ? preferred : 'mine';
   return (
     <section className="ot" key={person.id}>
       <div className="row ot-head">
         <h2>Menjave in odsotnosti</h2>
-        <Segments label="Pogled" value={current} onChange={setView} options={options} />
+        <Segments label="Pogled" value={current} onChange={(v) => { setAuto(false); setView(v); }} options={options} />
       </div>
       <Offers meId={person.id} />
       {current === 'mine' && <Mine key={person.id} meId={person.id} />}

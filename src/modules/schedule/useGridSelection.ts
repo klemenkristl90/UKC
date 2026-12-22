@@ -227,5 +227,8 @@ export function useGridSelection(ops: GridOps) {
 
   const wrapProps = useMemo(() => ({ ref: wrapRef, tabIndex: 0, onKeyDown, onPointerDown, onPointerOver }), [onKeyDown, onPointerDown, onPointerOver]);
   const activeId = sel ? `${ops.id}-${sel.r}-${sel.c}` : undefined;
-  return { sel, buf, wrapProps, activeId, fill, copy, paste, jump, selectedCells };
+  // The effect above runs after the render: a view with fewer columns (week, day, a shorter month) must not see a
+  // selection outside the grid in the meantime.
+  const safe = sel && ops.rows && ops.cols ? { r: clamp(sel.r, ops.rows), c: clamp(sel.c, ops.cols), r2: clamp(sel.r2, ops.rows), c2: clamp(sel.c2, ops.cols) } : null;
+  return { sel: safe, buf, wrapProps, activeId, fill, copy, paste, jump, selectedCells };
 }

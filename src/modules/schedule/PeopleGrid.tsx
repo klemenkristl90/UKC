@@ -323,7 +323,7 @@ export function PeopleGrid(props: PeopleGridProps) {
     props.onLock(cells.map((c) => ({ rowId: rows[c.r].id, colId: dates[c.c] })));
   };
   const selText = !sel || !b ? 'Ni izbrane celice' : b.r0 === b.r1 && b.c0 === b.c1
-    ? `${rows[sel.r]?.displayName ?? ''}, ${formatDate(dates[sel.c])}`
+    ? `${rows[sel.r]?.displayName ?? ''}, ${dates[sel.c] ? formatDate(dates[sel.c]) : ''}`
     : `${(b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1)} celic (${b.r1 - b.r0 + 1} × ${b.c1 - b.c0 + 1})`;
 
   let r = -1;

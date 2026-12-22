@@ -30,6 +30,7 @@ export function BoardPage() {
   const notifications = useTable('notifications');
   const swaps = useTable('swaps');
   const sickReports = useTable('sickReports');
+  const requests = useTable('requests');
   const [picked, setPicked] = useState<YearMonth | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -67,7 +68,7 @@ export function BoardPage() {
   };
   const wishCount = (id: string) => wishes.filter((w) => w.personId === id && w.date.startsWith(month)).length;
   const openSwaps = swaps.filter((s) => s.status === 'waiting_counterpart' || s.status === 'waiting_admin').length;
-  const openAbsences = sickReports.filter((a) => a.status === 'reported').length;
+  const openAbsences = sickReports.filter((a) => a.status === 'reported').length + requests.filter((r) => r.status === 'submitted' || r.status === 'in_review').length;
   const changeRequests = notifications.filter((n) => n.kind === KIND_CHANGE_REQUEST && n.personId === me.id && !n.read);
   const left = period ? daysUntil(today(), period.wishDeadline) : null;
 
@@ -116,7 +117,8 @@ export function BoardPage() {
         </div>
         <div className="panel">
           <div className="big">{openAbsences}</div>
-          <div>odprtih prošenj za odsotnost</div>
+          <div>odprtih bolniških in prošenj za odsotnost</div>
+          <a href="#odsotnosti" className="note">Odpri odsotnosti</a>
         </div>
       </div>
 

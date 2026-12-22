@@ -446,7 +446,10 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
         // them meanwhile (e.g. the administrator decided the request the person is still editing), nothing is overwritten.
         const cur = new Map(rows.map((r) => [r.id as string, r]));
         for (const [id, was] of p.seen) if (JSON.stringify(cur.get(id) ?? null) !== was) throw new Conflict();
-        return [...rows.filter((r) => !p.put.has(r.id) && !p.del.has(r.id)), ...p.put.values()];
+        // A changed row keeps its place (lists such as the schedule grid follow the stored order); new rows go to the end.
+        const fresh = new Map(p.put);
+        const kept = rows.filter((r) => !p.del.has(r.id as string)).map((r) => { const n = fresh.get(r.id as string); if (n) fresh.delete(r.id as string); return n ?? r; });
+        return [...kept, ...fresh.values()];
       });
     }
     await Promise.all([mailNotifications(plan.get('notifications')?.put, before, env), pushNotifications(store, plan.get('notifications')?.put, before, env)]);

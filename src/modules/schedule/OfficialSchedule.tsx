@@ -256,7 +256,7 @@ function DayList({ board, day, assignments, tmap, names, posts, hol, onClose }: 
   }, [day, assignments, board.layout, posts, tmap, names]);
   if (!day) return null;
   return (
-    <div className="panel off-sheet" role="region" aria-label={`Kdo dela ${formatDate(day)}`}>
+    <div className="panel off-sheet" ref={(el) => { if (el && window.innerWidth >= 720) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }} role="region" aria-label={`Kdo dela ${formatDate(day)}`}>
       <div className="row off-sheet-head">
         <h3>Kdo dela, {WEEKDAY_FULL[weekday(day)]} {formatDate(day)}{hol.has(day) ? <span className="red"> · {hol.get(day)}</span> : null}</h3>
         <button type="button" className="small" onClick={onClose}>Zapri</button>

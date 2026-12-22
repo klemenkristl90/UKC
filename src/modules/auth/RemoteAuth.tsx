@@ -73,7 +73,7 @@ function Login({ onRegister, onForgot }: { onRegister: () => void; onForgot: () 
           <p className="note">Prijavi se kot ena od dveh vlog. Geslo: <code>{DEMO_PASSWORD}</code></p>
           {DEMO_LOGINS.map(([mail, label]) => (
             <button key={mail} type="button" className="auth-quick-btn" disabled={busy} onClick={() => { setEmail(mail); setPassword(DEMO_PASSWORD); void run(mail, DEMO_PASSWORD); }}>
-              <span><b>{label}</b><span className="note">{mail}</span></span>
+              <span className="auth-quick-text"><b>{label}</b><span className="note">{mail}</span></span>
               <span className="auth-quick-go" aria-hidden="true">›</span>
             </button>
           ))}

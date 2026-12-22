@@ -19,6 +19,10 @@ import { Checks, DemoNote, Dialog, Field, UnitChecks, useToast } from './ui';
 interface Row { person: Person; account: UserAccount }
 type StatusFilter = '' | UserAccount['status'];
 
+/** A list re-flows after a decision, so a second click of a double click would land on the next person's button. */
+let lastDecision = 0;
+const once = (run: () => void) => { const now = Date.now(); if (now - lastDecision < 800) return; lastDecision = now; run(); };
+
 const ROLE_HINTS: Record<Role, string> = {
   superadmin: 'Vse: nastavitve, uporabniki, objava vseh urnikov',
   unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote',
@@ -101,9 +105,9 @@ export function UsersPage() {
                   </div>
                 </div>
                 <div className="row">
-                  <button className="pri" onClick={() => { approveRegistration(me.id, account); showToast(`${person.displayName}: registracija odobrena.`); }}>Odobri</button>
+                  <button className="pri" onClick={() => once(() => { approveRegistration(me.id, account); showToast(`${person.displayName}: registracija odobrena.`); })}>Odobri</button>
                   <button onClick={() => setEditing(account.id)}>Preglej</button>
-                  <button onClick={() => { rejectRegistration(me.id, account); showToast(`${person.displayName}: registracija zavrnjena.`); }}>Zavrni</button>
+                  <button onClick={() => once(() => { rejectRegistration(me.id, account); showToast(`${person.displayName}: registracija zavrnjena.`); })}>Zavrni</button>
                 </div>
               </li>
             ))}
@@ -534,11 +538,11 @@ function OpeningQueue({ meId, onDone }: { meId: string; onDone: (t: string) => v
               <b>{p.displayName}</b>
               <div className="note">Na dan 1. 1. 2027: {p.openingProposal!.leaveDays} dni dopusta, {p.openingProposal!.hours > 0 ? '+' : ''}{String(p.openingProposal!.hours).replace('.', ',')} h.
                 {p.openingBalance ? ` Zdaj velja: ${p.openingBalance.leaveDays} dni, ${String(p.openingBalance.hours).replace('.', ',')} h.` : ' Zdaj ni vnesenega stanja.'}</div>
-              <input className="small" aria-label={`Razlog zavrnitve: ${p.displayName}`} placeholder="Razlog, če zavrneš" value={reasons[p.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [p.id]: e.target.value })} />
+              <input className="small" aria-label={`Razlog zavrnitve: ${p.displayName}`} placeholder="Razlog (obvezen, če zavrneš)" value={reasons[p.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [p.id]: e.target.value })} />
             </div>
             <div className="row">
               <button className="pri" disabled={p.id === meId} title={p.id === meId ? 'Svojega stanja ne moreš potrditi sam(a).' : undefined} onClick={() => { decideOpening(meId, p, true); onDone(`${p.displayName}: začetno stanje potrjeno.`); }}>Potrdi stanje</button>
-              <button disabled={p.id === meId} onClick={() => { decideOpening(meId, p, false, reasons[p.id] ?? ''); onDone(`${p.displayName}: začetno stanje zavrnjeno.`); }}>Zavrni stanje</button>
+              <button disabled={p.id === meId || (reasons[p.id] ?? '').trim().length < 3} title="Za zavrnitev napiši razlog." onClick={() => { decideOpening(meId, p, false, reasons[p.id] ?? ''); onDone(`${p.displayName}: začetno stanje zavrnjeno.`); }}>Zavrni stanje</button>
             </div>
           </li>
         ))}

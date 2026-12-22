@@ -244,6 +244,30 @@ describe('findings of the independent review stay fixed', () => {
     expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'waiting_counterpart', counterpartId: 'SPEC08' }] }])).status).toBe(403);
     expect((await ops(c, [{ table: 'swaps', upsert: [{ ...base, status: 'cancelled' }] }])).status).toBe(200);
   });
+  it('a shift offered on the market can be taken in the two steps the app sends', async () => {
+    const owner = client();
+    await owner.login('specialist@urnik-uc.test');
+    const offer = { id: 'sw-market', type: 'market', requesterId: 'SPEC02', fromDate: '2027-01-20', fromCode: 'BD1', createdAt: '2027-01-01T08:00:00Z', status: 'waiting_counterpart' };
+    expect((await ops(owner, [{ table: 'swaps', upsert: [offer] }])).status).toBe(200);
+    const taker = owner.fork();
+    await taker.login('specializant@urnik-uc.test');
+    const seen = (await taker.call('/state')).data;
+    const me = seen.me.personId;
+    expect(seen.tables.swaps.some((x: any) => x.id === 'sw-market')).toBe(true);
+    const took = await ops(taker, [{ table: 'swaps', upsert: [{ ...offer, counterpartId: me }, { ...offer, counterpartId: me, status: 'waiting_admin' }] }]);
+    expect(took.data.error ?? '').toBe('');
+    expect(took.status).toBe(200);
+    const stored = (await taker.call('/state')).data.tables.swaps.find((x: any) => x.id === 'sw-market');
+    expect(stored).toMatchObject({ counterpartId: me, status: 'waiting_admin' });
+  });
+  it('a changed row keeps its place in the table', async () => {
+    const admin = client();
+    await admin.login('admin@urnik-uc.test');
+    const before = (await admin.call('/state')).data.tables.persons;
+    expect((await ops(admin, [{ table: 'persons', upsert: [{ ...before[1], phone: '041 000 000' }] }])).status).toBe(200);
+    const after = (await admin.call('/state')).data.tables.persons;
+    expect(after.map((p: any) => p.id)).toEqual(before.map((p: any) => p.id));
+  });
   it('notifications between people are short plain text with the sender, and writes are capped', async () => {
     const c = client();
     await c.login('specializant@urnik-uc.test');

@@ -105,4 +105,16 @@ test.describe('C. Urnik', () => {
     await expect(admin.locator('main h2')).toContainText('Urnik');
     expect(await admin.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(2);
   });
+
+  test('izbrana celica pozno v mesecu ne sesuje pogleda Dan in Teden', async ({ browser }) => {
+    const admin = await as(browser, USERS.admin);
+    await open(admin, 'urnik');
+    await cell(admin, 2, 15).click();
+    await admin.getByRole('button', { name: 'Dan', exact: true }).click();
+    await expect(admin.locator('main h2')).toContainText('Urnik');
+    await admin.getByRole('button', { name: 'Mesec', exact: true }).click();
+    await cell(admin, 2, 20).click();
+    await admin.getByRole('button', { name: 'Teden', exact: true }).click();
+    await expect(admin.locator('table.grid')).toBeVisible();
+  });
 });

@@ -247,3 +247,12 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .emp-top .status-chips{order:5;flex:1 1 auto}
   .emp-top .next-chip{order:6;margin-left:auto}
 }
+/* Admin on a phone: the same bottom bar as the employee app; the full menu opens from "Več". */
+.adm-app .adm-bar{display:none!important}
+@media(max-width:719px){
+  .adm-app .adm-bar{display:grid!important}
+  .adm-app .adm-menu-btn{display:none}
+  .adm-app .adm-main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .adm-bar a{position:relative}
+  .adm-bar-count{position:absolute;top:4px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:999px;background:var(--brand-bg);color:var(--on-brand);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+}

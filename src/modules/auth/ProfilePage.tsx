@@ -1,5 +1,6 @@
 // My profile: contact data and notification settings are mine to edit; employment and roles belong to the admin.
 import { PushPanel } from '@/ui/PushPanel';
+import { api } from '@/data/remote';
 import { REMOTE } from '@/data/db';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/auth/session';
@@ -54,6 +55,7 @@ function Profile({ person }: { person: Person }) {
           {showRotation && <RotationForm person={person} editable={mayEditRotation} mentorName={mentor?.displayName} onSaved={showToast} />}
           {person.rostered !== false && <OpeningForm person={person} onSaved={showToast} />}
           <NotificationForm person={person} onSaved={showToast} />
+          {REMOTE && <PasswordForm onSaved={showToast} />}
           {REMOTE && <PushPanel />}
         </div>
         <aside className="panel" aria-label="Zaposlitev in vloge">
@@ -69,7 +71,7 @@ function Profile({ person }: { person: Person }) {
               </span>
               {account?.editorOf.length ? <div className="note">Ureja enote: {account.editorOf.join(', ')}</div> : null}
             </dd>
-            <dt>Račun</dt><dd>Aktiven, prijava s povezavo na e-naslov</dd>
+            <dt>Račun</dt><dd>{REMOTE ? 'Aktiven, prijava z e-naslovom in geslom' : 'Aktiven'}</dd>
           </dl>
           {isAdmin
             ? <p className="note">Te podatke urejaš na zavihku <a href="#uporabniki">Uporabniki</a>.</p>
@@ -284,6 +286,39 @@ function NotificationForm({ person, onSaved }: { person: Person; onSaved: (t: st
 }
 
 /** Leave and hours on 1 January, entered by the person and confirmed by the administrator. */
+function PasswordForm({ onSaved }: { onSaved: (t: string) => void }) {
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (password !== again) return setError('Novi gesli se ne ujemata.');
+    setBusy(true); setError('');
+    try {
+      await api('/password', { current, password });
+      setCurrent(''); setPassword(''); setAgain('');
+      onSaved('Geslo je spremenjeno. Druge naprave so odjavljene.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gesla ni bilo mogoče spremeniti.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <form className="auth-section" onSubmit={submit} aria-labelledby="pw-h" noValidate>
+      <h3 id="pw-h">Geslo</h3>
+      <Field label="Trenutno geslo">{(p) => <input {...p} name="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}</Field>
+      <div className="auth-grid2">
+        <Field label="Novo geslo" hint="Vsaj 10 znakov.">{(p) => <input {...p} name="pw-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <Field label="Ponovi novo geslo">{(p) => <input {...p} name="pw-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />}</Field>
+      </div>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <button className="pri" type="submit" disabled={busy || !current || !password}>Spremeni geslo</button>
+    </form>
+  );
+}
+
 function OpeningForm({ person, onSaved }: { person: Person; onSaved: (t: string) => void }) {
   const proposal = person.openingProposal;
   const confirmed = person.openingBalance;

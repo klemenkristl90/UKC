@@ -14,17 +14,30 @@ export const CATEGORY_LABEL: Record<PersonCategory, string> = {
 /** "Pet, 8. 1. 2027" */
 export const dayLabel = (d: ISODate) => `${WEEKDAYS_SHORT[weekday(d)]}, ${formatDate(d)}`;
 /** "8. 1. 2027 14:05" from an ISO timestamp. */
-export const timeLabel = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+const LOCAL = new Intl.DateTimeFormat('sl-SI', { timeZone: 'Europe/Ljubljana', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+/** A stored moment (UTC) as local date and time, "22. 12. 2026 09:43". */
+export const timeLabel = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = Object.fromEntries(LOCAL.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${Number(p.day)}. ${Number(p.month)}. ${p.year} ${p.hour}:${p.minute}`;
+};
 export const signed = (n: number) => `${n > 0 ? '+' : ''}${String(n).replace('.', ',')}`;
 export const num = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
 /** Published schedule (latest published version per month and unit) and helpers that depend on it. */
+function uniqueShifts<T extends { personId: string; date: string; code: string }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((a) => { const k = `${a.personId}|${a.date}|${a.code}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
 export function usePublished() {
   const versions = useTable('versions');
   const all = useTable('assignments');
   return useMemo(() => ({
     versions: latestPublished(versions),
-    assignments: publishedAssignments(versions, all),
+    // One shift can stand in two unit schedules (EzB and EzP list the same PAN): it is one shift of that person.
+    assignments: uniqueShifts(publishedAssignments(versions, all)),
   }), [versions, all]);
 }
 

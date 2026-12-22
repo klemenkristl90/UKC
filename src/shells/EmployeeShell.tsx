@@ -9,6 +9,7 @@ import { Bell } from '@/modules/other/Notifications';
 import { StatusChips } from '@/modules/other/StatusPanel';
 import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
 import { useRoute } from '@/ui/router';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { Avatar } from '@/ui/Avatar';
 import { PrefsButtons } from '@/ui/PrefsControls';
 import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
@@ -43,6 +44,9 @@ export function EmployeeShell() {
   }, [current.path]);
 
   const wide = ALL.map(byPath).filter((r): r is NonNullable<typeof r> => !!r);
+  // A new page opens at its top, not where the previous one was scrolled to.
+  useEffect(() => { window.scrollTo(0, 0); }, [current.path]);
+
   return (
     <div className="emp-app">
       <header className="emp-top">
@@ -66,7 +70,7 @@ export function EmployeeShell() {
           ))}
         </nav>
       </header>
-      <main key={generation} className="emp-main"><AuthGate>{current.element}</AuthGate></main>
+      <main key={generation} className="emp-main"><ErrorBoundary resetKey={route}><AuthGate>{current.element}</AuthGate></ErrorBoundary></main>
       <nav className="emp-bar" aria-label="Glavna navigacija (telefon)">
         {BAR.map(([path, label]) => {
           const r = byPath(path);
