@@ -1,5 +1,5 @@
 // Sign-in, registration and password reset of the server build. Everything is checked again on the server.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api, replaceTemporaryPassword, signIn, signOutRemote } from '@/data/remote';
 import { CATEGORY_LABELS } from '@/domain/accounts';
 import type { PersonCategory, UnitId } from '@/domain/types';
@@ -16,21 +16,24 @@ export const DEMO_LOGINS: [email: string, label: string][] = REAL_DEMO
   : [['admin@urnik-uc.test', 'Vodja'], ['specialist@urnik-uc.test', 'Zaposleni']];
 const SHOW_DEMO = import.meta.env.VITE_DEMO_LOGINS !== '0';
 
-type View = 'login' | 'register' | 'registered' | 'forgot' | 'forgot-sent' | 'reset' | 'reset-done';
+type View = 'login' | 'register' | 'registered' | 'forgot' | 'forgot-sent' | 'reset' | 'reset-done' | 'verify';
 const resetToken = () => new URLSearchParams(window.location.search).get('reset') ?? '';
+const verifyToken = () => new URLSearchParams(window.location.search).get('verify') ?? '';
 
 export function RemoteAuth() {
-  const [view, setView] = useState<View>(() => (resetToken() ? 'reset' : window.location.hash === '#registracija' ? 'register' : 'login'));
+  const [view, setView] = useState<View>(() => (verifyToken() ? 'verify' : resetToken() ? 'reset' : window.location.hash === '#registracija' ? 'register' : 'login'));
   const go = (v: View) => { setView(v); window.scrollTo(0, 0); };
-  if (view === 'register') return <Register onDone={() => go('registered')} onBack={() => go('login')} />;
+  const [mailed, setMailed] = useState(false);
+  if (view === 'verify') return <Verify onBack={() => { window.history.replaceState(null, '', window.location.pathname); go('login'); }} />;
+  if (view === 'register') return <Register onDone={(m) => { setMailed(m); go('registered'); }} onBack={() => go('login')} />;
   if (view === 'registered') return (
     <section className="auth-card auth-screen" role="status">
       <h2>Registracija oddana</h2>
-      <p className="auth-lead">Račun čaka na odobritev administratorja. Ko ga odobri, se prijaviš z e-pošto in geslom. Do takrat podatki urnika niso vidni.</p>
+      <p className="auth-lead">{mailed ? 'Na tvoj e-naslov smo poslali povezavo za potrditev (poglej tudi med vsiljeno pošto). ' : ''}Račun čaka na odobritev administratorja. Ko ga odobri, se prijaviš z e-pošto in geslom. Do takrat podatki urnika niso vidni.</p>
       <button className="pri auth-wide" onClick={() => go('login')}>Nazaj na prijavo</button>
     </section>
   );
-  if (view === 'forgot' || view === 'forgot-sent') return <Forgot sent={view === 'forgot-sent'} onSent={() => go('forgot-sent')} onBack={() => go('login')} />;
+  if (view === 'forgot' || view === 'forgot-sent') return <Forgot sent={view === 'forgot-sent'} mailed={mailed} onSent={(m) => { setMailed(m); go('forgot-sent'); }} onBack={() => go('login')} />;
   if (view === 'reset' || view === 'reset-done') return <Reset done={view === 'reset-done'} onDone={() => go('reset-done')} onBack={() => { window.history.replaceState(null, '', window.location.pathname); go('login'); }} />;
   return <Login onRegister={() => go('register')} onForgot={() => go('forgot')} />;
 }
@@ -85,7 +88,7 @@ function Login({ onRegister, onForgot }: { onRegister: () => void; onForgot: () 
 
 const EMPTY = { firstName: '', lastName: '', email: '', password: '', passwordConfirm: '', phone: '', category: '' as PersonCategory | '', units: [] as UnitId[], terms: false };
 
-function Register({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+function Register({ onDone, onBack }: { onDone: (mailed: boolean) => void; onBack: () => void }) {
   const [f, setF] = useState(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -112,7 +115,7 @@ function Register({ onDone, onBack }: { onDone: () => void; onBack: () => void }
     setErrors(e); setTop('');
     if (Object.keys(e).length) { setTop(`Popravi označena polja (${Object.keys(e).length}).`); return; }
     setBusy(true);
-    try { await api('/register', f); onDone(); }
+    try { const r = await api<{ mailed?: boolean }>('/register', f); onDone(!!r.mailed); }
     catch (err) {
       if (err instanceof ApiError) { setErrors(err.errors ?? {}); setTop(err.message); } else setTop('Registracija ni uspela.');
     } finally { setBusy(false); }
@@ -162,20 +165,32 @@ function Register({ onDone, onBack }: { onDone: () => void; onBack: () => void }
   );
 }
 
-function Forgot({ sent, onSent, onBack }: { sent: boolean; onSent: () => void; onBack: () => void }) {
+function Verify({ onBack }: { onBack: () => void }) {
+  const [state, setState] = useState<'wait' | 'ok' | string>('wait');
+  useEffect(() => { api('/verify', { token: verifyToken() }).then(() => setState('ok')).catch((e) => setState(e instanceof Error ? e.message : 'Potrditev ni uspela.')); }, []);
+  return (
+    <section className="auth-card auth-screen" role="status">
+      <h2>Potrditev e-naslova</h2>
+      <p className="auth-lead">{state === 'wait' ? 'Potrjujem …' : state === 'ok' ? 'E-naslov je potrjen. Račun zdaj čaka na odobritev administratorja; o odločitvi dobiš sporočilo.' : state}</p>
+      <button className="pri auth-wide" onClick={onBack}>Na prijavo</button>
+    </section>
+  );
+}
+
+function Forgot({ sent, mailed, onSent, onBack }: { sent: boolean; mailed: boolean; onSent: (mailed: boolean) => void; onBack: () => void }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) { setError('Vpiši veljaven e-naslov.'); return; }
-    try { await api('/forgot', { email }); onSent(); } catch (err) { setError(err instanceof Error ? err.message : 'Ni uspelo.'); }
+    try { const r = await api<{ mailed?: boolean }>('/forgot', { email }); onSent(!!r.mailed); } catch (err) { setError(err instanceof Error ? err.message : 'Ni uspelo.'); }
   };
   return (
     <section className="auth-card auth-screen">
       <h2>Pozabljeno geslo</h2>
       {sent ? (
         <div role="status">
-          <p className="auth-lead">Če račun obstaja, je administrator urnika prejel tvojo prošnjo. Poslal ti bo enkratno povezavo, s katero nastaviš novo geslo (velja 24 ur).</p>
+          <p className="auth-lead">{mailed ? 'Če račun obstaja, smo nanj poslali povezavo za novo geslo (velja 2 uri; poglej tudi med vsiljeno pošto).' : 'Če račun obstaja, je administrator urnika prejel tvojo prošnjo.'}{mailed ? '' : ' '} {mailed ? '' : 'Poslal ti bo enkratno povezavo, s katero nastaviš novo geslo (velja 24 ur).'}</p>
           <button className="pri auth-wide" onClick={onBack}>Nazaj na prijavo</button>
         </div>
       ) : (
@@ -220,7 +235,8 @@ function Reset({ done, onDone, onBack }: { done: boolean; onDone: () => void; on
 }
 
 /** Shown instead of the app after a sign-in with the password the administrator set. */
-export function ForcedPasswordChange({ name }: { name?: string }) {
+export function ForcedPasswordChange({ name, askEmail }: { name?: string; askEmail?: boolean }) {
+  const [email, setEmail] = useState('');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -232,8 +248,9 @@ export function ForcedPasswordChange({ name }: { name?: string }) {
     if (busy) return;
     setErrors({}); setTop('');
     if (password !== confirm) { setErrors({ passwordConfirm: 'Gesli se ne ujemata.' }); return; }
+    if (askEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) { setErrors({ email: 'Vpiši svoj veljaven e-naslov.' }); return; }
     setBusy(true);
-    try { await replaceTemporaryPassword(current, password); }
+    try { await replaceTemporaryPassword(current, password, askEmail ? email : undefined); }
     catch (err) { if (err instanceof ApiError && Object.keys(err.errors ?? {}).length) setErrors(err.errors); else setTop(err instanceof Error ? err.message : 'Gesla ni bilo mogoče shraniti.'); }
     finally { setBusy(false); }
   };
@@ -243,6 +260,7 @@ export function ForcedPasswordChange({ name }: { name?: string }) {
       <p className="auth-lead">{name ? `${name}, prijavil(a) si se z začasnim geslom.` : 'Prijavil(a) si se z začasnim geslom.'} Preden nadaljuješ, si izberi svoje geslo. Začasno po tem ne velja več.</p>
       <form onSubmit={submit} noValidate>
         <Field label="Začasno geslo" error={errors.current}>{(p) => <input {...p} name="current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}</Field>
+        {askEmail && <Field label="Tvoj e-naslov" error={errors.email} hint="Z njim se odslej prijavljaš in nanj dobiš sporočila.">{(p) => <input {...p} name="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>}
         <Field label="Novo geslo" error={errors.password} hint="Vsaj 8 znakov, s črko in številko.">{(p) => <input {...p} name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         <Field label="Potrditev gesla" error={errors.passwordConfirm}>{(p) => <input {...p} name="passwordConfirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}</Field>
         {top && <p className="auth-error" role="alert">{top}</p>}

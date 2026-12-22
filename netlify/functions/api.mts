@@ -20,8 +20,23 @@ async function store(): Promise<Store> {
   return cached;
 }
 
+/** E-mail through SMTP (e.g. a Gmail address with an app password), only when SMTP_USER and SMTP_PASS are set in the site's environment variables. */
+function smtpMailer(): ((batch: Mail[]) => Promise<void>) | undefined {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) return undefined;
+  const from = process.env.MAIL_FROM ?? `Urnik UC <${user}>`;
+  return async (batch) => {
+    const { createTransport } = await import('nodemailer');
+    const transport = createTransport({ host: process.env.SMTP_HOST ?? 'smtp.gmail.com', port: Number(process.env.SMTP_PORT ?? 465), secure: (process.env.SMTP_PORT ?? '465') === '465', auth: { user, pass } });
+    for (const m of batch) await transport.sendMail({ from, to: m.to, subject: m.subject, text: m.text });
+  };
+}
+
 /** E-mail through Resend, only when RESEND_API_KEY and MAIL_FROM are set in the site's environment variables. */
 function mailer(): ((batch: Mail[]) => Promise<void>) | undefined {
+  const smtp = smtpMailer();
+  if (smtp) return smtp;
   const key = process.env.RESEND_API_KEY;
   const from = process.env.MAIL_FROM;
   if (!key || !from) return undefined;
