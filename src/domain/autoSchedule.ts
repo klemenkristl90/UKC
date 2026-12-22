@@ -74,7 +74,9 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
   };
   const score = (p: Person, date: ISODate, night: boolean): number => {
     const t = target.get(p.id) ?? 0, e = entries.get(p.id) ?? 0;
-    let s = (t - e) * 10; // who is furthest from the target goes first
+    // Who has the smallest share of their own target goes first. Counting the share (not the number of missing shifts)
+    // keeps people on 60 or 80 % in step with full-timers; with absolute numbers they only got a turn at the very end.
+    let s = t > 0 ? ((t - e) / t) * 150 : -1000;
     for (const w of wishAt(p.id, date)) {
       if ((w.type === 'WN' && night) || (w.type === 'WD' && !night)) s += 15;
       if ((w.type === 'WN' && !night) || (w.type === 'WD' && night)) s -= 8;

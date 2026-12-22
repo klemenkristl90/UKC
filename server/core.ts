@@ -379,8 +379,12 @@ async function changePassword(req: Request, store: Store, me: Me): Promise<Respo
   return json(200, { ok: true });
 }
 
+/** JSON with sorted keys: the same row gives the same text whatever order its fields were stored in. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as object).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 class Conflict extends Error {}
-interface Op { table: string; upsert?: Row[]; remove?: string[] }
+/** `base` = the rows as the sender last saw them (JSON, null = did not exist); `versionStatus` = the state of the schedule
+ *  versions the sender believes it is writing into. Both let the server refuse a change made on a stale screen. */
+interface Op { table: string; upsert?: Row[]; remove?: string[]; base?: Record<string, string | null>; versionStatus?: Record<string, string> }
 
 /** New notifications also go out by e-mail when the host configured delivery. Failures never block the change. */
 async function mailNotifications(put: Map<string, Row> | undefined, before: Record<string, Row[]>, env: Env) {
@@ -415,6 +419,20 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
       const p = plan.get(op.table) ?? { put: new Map(), del: new Set(), seen: new Map() };
       plan.set(op.table, p);
       const byId = new Map(before[op.table].map((r) => [r.id as string, r]));
+      // Somebody else changed the same row, or published the version, since this screen was loaded: nothing is overwritten.
+      if (op.base && typeof op.base === 'object') {
+        for (const [id, was] of Object.entries(op.base)) {
+          if (p.put.has(id) || p.del.has(id)) continue;
+          const now = byId.get(id);
+          if ((now ? canon(now) : null) !== was) throw new Conflict();
+        }
+      }
+      if (op.versionStatus && typeof op.versionStatus === 'object') {
+        for (const [vid, status] of Object.entries(op.versionStatus)) {
+          const v = before.versions.find((x) => x.id === vid);
+          if (v && v.status !== status) throw new Conflict('Urnik je medtem dobil drugo stanje (npr. objavljen). Prikazano je novo stanje; spremembo po potrebi ponovi v novi različici.');
+        }
+      }
       for (const row of op.upsert ?? []) {
         if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 200) return fail(400, 'Vrstica brez veljavnega id.');
         if (!p.put.has(row.id) && !p.del.has(row.id)) p.seen.set(row.id, JSON.stringify(byId.get(row.id) ?? null));
@@ -427,6 +445,16 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
         if (!p.put.has(id) && !p.del.has(id)) p.seen.set(id, JSON.stringify(byId.get(id) ?? null));
         guard(op.table, prev, undefined, me, before, plan.get('versions')?.put);
         p.put.delete(id); p.del.add(id);
+      }
+    }
+    // Two people typed into the same empty cell: the second one is told, instead of the person getting two shifts that day.
+    const asg = plan.get('assignments');
+    if (asg) {
+      const known = new Set(before.assignments.map((r) => r.id as string));
+      const fresh = [...asg.put.values()].filter((r) => !known.has(r.id as string) && !r.post);
+      if (fresh.length) {
+        const taken = new Set(before.assignments.filter((r) => !asg.del.has(r.id as string) && !asg.put.has(r.id as string) && !r.post).map((r) => `${r.versionId}|${r.personId}|${r.date}`));
+        if (fresh.some((r) => taken.has(`${r.versionId}|${r.personId}|${r.date}`))) throw new Conflict('V to celico je medtem vpisal nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
       }
     }
     // Account e-mail changes by the administrator follow into the sign-in list.
@@ -454,7 +482,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
     }
     await Promise.all([mailNotifications(plan.get('notifications')?.put, before, env), pushNotifications(store, plan.get('notifications')?.put, before, env)]);
   } catch (e) {
-    if (e instanceof Conflict) return fail(409, 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
+    if (e instanceof Conflict) return fail(409, e.message || 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
     if (e instanceof Forbidden) return fail(403, e.message);
     throw e;
   }

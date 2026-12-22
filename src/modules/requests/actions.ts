@@ -73,6 +73,12 @@ const ABSENCE_OF: Partial<Record<StaffRequest['type'], { type: Absence['type']; 
   childcare: { type: 'OTHER', code: 'NEGA', wish: 'X' },
 };
 
+/** The person's published shifts inside the period of the request. */
+export function shiftsInPeriod(r: Pick<StaffRequest, 'personId' | 'from' | 'to'>): Assignment[] {
+  const tmap = shiftTypeMap(db.list('shiftTypes'));
+  return publishedAssignments(db.list('versions'), db.list('assignments')).filter((a) => a.personId === r.personId && a.date >= r.from && a.date <= r.to && tmap.get(a.code)?.kind === 'shift');
+}
+
 /** Writes an approved request where it belongs and says what it did. */
 function apply(r: StaffRequest, adminId: string): string {
   const types = db.list('shiftTypes');
@@ -103,6 +109,18 @@ function apply(r: StaffRequest, adminId: string): string {
     const type: WishType = r.type === 'unavailable' ? 'X' : night ? 'WN' : 'WD';
     const dates = dateRange(r.from, r.to);
     db.upsert('wishes', ...dates.map<Wish>((date) => ({ id: wishId(r.personId, date), personId: r.personId, date, type, priority: 'must', note: `Potrjena zahteva${r.shiftCode ? `: ${r.shiftCode}` : ''}` })));
+    // "Ne morem" on a day that already has a published shift: the shift is released and waits for a replacement,
+    // otherwise the person would read "Potrjeno" and still be on the schedule.
+    if (r.type === 'unavailable') {
+      const freed = shiftsInPeriod(r);
+      if (freed.length) {
+        writePublishedChange(freed, []);
+        const createdAt = nowIso();
+        db.upsert('openShifts', ...freed.map<OpenShift>((a) => ({ id: newId('open'), versionId: a.versionId, date: a.date, code: a.code, post: a.post, fromPersonId: r.personId, reason: 'absence', status: 'open', offeredTo: [], createdAt })));
+        notify(staff('superadmin', 'unit_editor'), 'coverage_gap', `Kadrovska nepokritost po potrjeni prošnji (${personName(r.personId)}): ${freed.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ')}.`, 'menjave', adminId);
+        return `dan označen kot »ne morem«; sproščene izmene, ki čakajo na zamenjavo: ${freed.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ')}`;
+      }
+    }
     return `med želje vpisano »${type === 'X' ? 'ne morem' : night ? 'želim noč' : 'želim dan'}« za ${dates.length} ${dates.length === 1 ? 'dan' : 'dni'}`;
   }
   if (r.type === 'hours') {

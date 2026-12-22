@@ -260,6 +260,30 @@ describe('findings of the independent review stay fixed', () => {
     const stored = (await taker.call('/state')).data.tables.swaps.find((x: any) => x.id === 'sw-market');
     expect(stored).toMatchObject({ counterpartId: me, status: 'waiting_admin' });
   });
+  it('an edit made on a stale screen is refused instead of overwriting somebody else', async () => {
+    const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as object).sort(([p], [q]) => (p < q ? -1 : 1))) : x));
+    const a = client();
+    await a.login('admin@urnik-uc.test');
+    const b = a.fork();
+    await b.login('vodja@urnik-uc.test');
+    const st = (await a.call('/state')).data.tables;
+    const draft = st.versions.find((v: any) => v.status === 'draft' && v.unit === 'EZB');
+    const row = { id: 'as-conc-1', versionId: draft.id, personId: 'SPEC09', date: `${draft.month}-27`, code: 'BD2', source: 'manual' };
+    const vs = { [draft.id]: 'draft' };
+    // Both saw an empty cell; the second writer is told.
+    expect((await ops(a, [{ table: 'assignments', upsert: [row], base: { [row.id]: null }, versionStatus: vs }])).status).toBe(200);
+    expect((await ops(b, [{ table: 'assignments', upsert: [{ ...row, id: 'as-conc-2', code: 'BN2' }], base: { 'as-conc-2': null }, versionStatus: vs }])).status).toBe(409);
+    // B still shows the old value of a row that A changed meanwhile.
+    expect((await ops(a, [{ table: 'assignments', upsert: [{ ...row, code: 'BD3' }], base: { [row.id]: canon(row) }, versionStatus: vs }])).status).toBe(200);
+    const stale = await ops(b, [{ table: 'assignments', upsert: [{ ...row, code: 'BD4' }], base: { [row.id]: canon(row) }, versionStatus: vs }]);
+    expect(stale.status).toBe(409);
+    expect((await a.call('/state')).data.tables.assignments.find((x: any) => x.id === row.id).code).toBe('BD3');
+    // A publishes; B's screen still says draft.
+    expect((await ops(a, [{ table: 'versions', upsert: [{ ...draft, status: 'published', publishedAt: '2026-12-22T10:00:00Z' }] }])).status).toBe(200);
+    const late = await ops(b, [{ table: 'assignments', upsert: [{ ...row, id: 'as-conc-3', date: `${draft.month}-26`, code: 'BN1' }], base: { 'as-conc-3': null }, versionStatus: vs }]);
+    expect(late.status).toBe(409);
+    expect(late.data.error).toContain('objavljen');
+  });
   it('a changed row keeps its place in the table', async () => {
     const admin = client();
     await admin.login('admin@urnik-uc.test');

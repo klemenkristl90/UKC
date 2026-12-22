@@ -20,6 +20,7 @@ export function context(): SwapContext {
   return {
     assignments: publishedAssignments(db.list('versions'), db.list('assignments')),
     persons: db.list('persons'), types: db.list('shiftTypes'), rules: db.list('coverageRules'), holidays: db.list('holidays'),
+    openSick: db.list('sickReports').filter((r) => r.status === 'reported'),
   };
 }
 export const personName = (id: string | undefined) => (id ? db.get('persons', id)?.displayName ?? id : '–');

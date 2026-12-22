@@ -515,6 +515,10 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
   }, [assignments, others, types, rules, holidays, all, board, dates, previous, version.month]);
   const critical = check.hard > 0 || check.gaps > 0;
   const [ack, setAck] = useState(false);
+  const periods = useTable('periods');
+  const submissions = useTable('wishSubmissions');
+  const collecting = periods.some((p) => p.month === version.month && p.status === 'collecting');
+  const missing = Math.max(0, people - new Set(submissions.filter((s) => s.month === version.month).map((s) => s.personId)).size);
   return (
     <Dialog title="Objava urnika" onClose={onClose}>
       <p><b>{board.label}, {formatMonth(version.month)}, v{version.number}</b></p>
@@ -524,6 +528,11 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
         <li>{assignments.length} vpisov, obvestilo dobi {people} oseb</li>
         {check.changes !== null && <li>Spremenjenih celic glede na objavljeno v{previous!.number}: {check.changes}. Vsaka gre v dnevnik sprememb.</li>}
       </ul>
+      {collecting && (
+        <p className="note sch-warn" role="note">
+          Zbiranje želja za {formatMonth(version.month)} je še odprto{missing > 0 ? `, ${missing} oseb še ni oddalo` : ''}. Objava zbiranje zapre: želje za ta mesec se potem oddajajo samo še kot prošnja po roku.
+        </p>
+      )}
       {critical && (
         <label className="auth-check sch-ack">
           <input type="checkbox" name="publish-ack" checked={ack} onChange={(e) => setAck(e.target.checked)} />

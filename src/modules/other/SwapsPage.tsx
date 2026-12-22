@@ -27,7 +27,8 @@ export function useSwapContext(): SwapContext {
   const types = useTable('shiftTypes');
   const rules = useTable('coverageRules');
   const holidays = useTable('holidays');
-  return useMemo(() => ({ assignments, persons, types, rules, holidays }), [assignments, persons, types, rules, holidays]);
+  const sick = useTable('sickReports');
+  return useMemo(() => ({ assignments, persons, types, rules, holidays, openSick: sick.filter((r) => r.status === 'reported') }), [assignments, persons, types, rules, holidays, sick]);
 }
 
 function statusLabel(s: SwapRequest): string {

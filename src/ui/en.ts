@@ -1,4 +1,6 @@
 // English texts for the Slovenian source phrases (exact match on the trimmed text). See i18n.ts.
+import { EN_MORE } from './en2';
+
 export const EN: Record<string, string> = {
   // navigation and shell
   'Moj urnik': 'My schedule', 'Urnik': 'Schedule', 'Uradni': 'Team', 'Uradni urnik': 'Team schedule', 'Želje': 'Requests', 'Moje želje': 'My requests',
@@ -109,3 +111,5 @@ Object.assign(EN, {
   'Vse strani': 'All pages', 'Moj račun': 'My account', 'Videz in jezik': 'Appearance and language',
 });
 Object.assign(EN, { 'Želje za naslednji mesec → Moje želje': 'Wishes for next month → My wishes', '⇄ Odpri menjave': '⇄ Open swaps' });
+// The hand-written entries above win over the collected list.
+for (const [k, v] of Object.entries(EN_MORE)) if (EN[k] === undefined) EN[k] = v;

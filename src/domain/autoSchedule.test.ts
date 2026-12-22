@@ -33,4 +33,12 @@ describe('proposeSchedule', () => {
     const r = proposeSchedule({ ...base, people: people.slice(0, 3) });
     expect(r.gaps.length).toBeGreaterThan(0);
   });
+  it('fills part-timers to the same share of their target as full-timers', () => {
+    const mixed = [...Array.from({ length: 22 }, (_, i) => person(`F${String(i + 1).padStart(2, '0')}`)), person('H60', { employmentPct: 60 }), person('H70', { employmentPct: 70 }), person('H80', { employmentPct: 80 })];
+    const r = proposeSchedule({ ...base, people: mixed });
+    const share = (id: string) => { const l = r.load.find((x) => x.personId === id)!; return l.entries / l.target; };
+    const full = mixed.filter((p) => p.employmentPct === 100).map((p) => share(p.id));
+    const avg = full.reduce((a, b) => a + b, 0) / full.length;
+    for (const id of ['H60', 'H70', 'H80']) expect(Math.abs(share(id) - avg)).toBeLessThan(0.2);
+  });
 });

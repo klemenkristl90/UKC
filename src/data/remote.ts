@@ -40,6 +40,39 @@ let flushing = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 let after: ReturnType<typeof setTimeout> | null = null;
+/** Schedule rows as the server last gave them (or accepted them): sent along with a change, so the server can refuse
+ *  an edit made on a screen that somebody else's change has already overtaken. */
+/** JSON with sorted keys: the same row gives the same text whatever order its fields were stored in. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as object).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+let knownRows = new Map<string, string>();
+let knownVersions = new Map<string, string>();
+type Sent = RemoteOp & { base?: Record<string, string | null>; versionStatus?: Record<string, string> };
+function withBase(ops: RemoteOp[]): Sent[] {
+  const touched = new Set<string>();
+  return ops.map((op) => {
+    if (op.table !== 'assignments') return op;
+    const base: Record<string, string | null> = {};
+    const versionStatus: Record<string, string> = {};
+    const rows = (op.upsert ?? []) as { id: string; versionId?: string }[];
+    for (const id of [...rows.map((r) => r.id), ...(op.remove ?? [])]) {
+      if (touched.has(id)) continue; // an earlier change in the same batch already carries the comparison
+      touched.add(id);
+      base[id] = knownRows.get(id) ?? null;
+    }
+    for (const r of rows) { const st = r.versionId && knownVersions.get(r.versionId); if (r.versionId && st) versionStatus[r.versionId] = st; }
+    return { ...op, base, versionStatus };
+  });
+}
+function remember(ops: RemoteOp[]) {
+  for (const op of ops) {
+    if (op.table === 'assignments') {
+      for (const r of (op.upsert ?? []) as { id: string }[]) knownRows.set(r.id, canon(r));
+      for (const id of op.remove ?? []) knownRows.delete(id);
+    } else if (op.table === 'versions') {
+      for (const v of (op.upsert ?? []) as { id: string; status: string }[]) knownVersions.set(v.id, v.status);
+    }
+  }
+}
 async function flush() {
   if (flushing) return;
   flushing = true; set({ saving: true });
@@ -48,7 +81,8 @@ async function flush() {
   try {
     while (queue.length) {
       ops = queue; queue = [];
-      await api<{ rev: string }>('/mutate', { ops });
+      await api<{ rev: string }>('/mutate', { ops: withBase(ops) });
+      remember(ops);
       ops = [];
     }
   } catch (e) {
@@ -98,6 +132,8 @@ export async function refresh(force = false): Promise<void> {
     if (r.unchanged) return;
     if (!force && (queue.length || flushing)) return; // a local change started meanwhile: the next poll catches up
     rev = r.rev;
+    knownRows = new Map(((r.tables.assignments ?? []) as { id: string }[]).map((a) => [a.id, canon(a)]));
+    knownVersions = new Map(((r.tables.versions ?? []) as { id: string; status: string }[]).map((v) => [v.id, v.status]));
     db.setSink(null);
     db.hydrate(r.tables as never);
     db.setSink(push);

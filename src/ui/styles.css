@@ -1028,3 +1028,13 @@ table.off-grid th.off-today .off-dayb:hover{background:transparent;color:inherit
 .adm-nav-label{white-space:normal;line-height:1.2}
 .trend .bar{background:var(--ink)}
 .trend .bar.neg{background:var(--brand-bg)}
+/* Schedule editor on a phone: once a cell is chosen, the codes dock above the bottom bar, so entering a shift is
+   tap cell, tap code, without scrolling back to the top. */
+@media(max-width:719px){
+  .sch-palette.has-sel{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:11;margin:0;padding:8px 10px;background:var(--bg);border-top:1px solid var(--line-strong);box-shadow:0 -6px 18px rgb(16 24 40/.12);display:grid;gap:6px}
+  .sch-palette.has-sel .sch-codes,.sch-palette.has-sel .sch-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:none;padding-bottom:2px}
+  .sch-palette.has-sel .sch-codes button,.sch-palette.has-sel .sch-actions button{flex:0 0 auto;min-height:40px}
+  .sch-palette.has-sel .sch-seltext{font-weight:700;color:var(--ink)}
+  .sch-editor:has(.sch-palette.has-sel){padding-bottom:200px}
+}
+.req-warn,.sch-warn{border-left:3px solid var(--brand-bg);padding:6px 10px;background:var(--soft);border-radius:0 var(--r) var(--r) 0}

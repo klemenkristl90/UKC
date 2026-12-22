@@ -10,7 +10,7 @@ import type { RequestStatus, RequestType, StaffRequest } from '@/domain/types';
 import { Field } from '@/modules/auth/ui';
 import { timeLabel } from '@/modules/other/ui';
 import { today as getToday } from '@/modules/schedule/today';
-import { cancelRequest, decideRequest, saveRequest, takeIntoReview, type Result } from './actions';
+import { cancelRequest, decideRequest, saveRequest, shiftsInPeriod, takeIntoReview, type Result } from './actions';
 
 const STATUS_CLASS: Record<RequestStatus, string> = { draft: '', submitted: 'blue', in_review: 'amber', approved: 'green', rejected: 'red', cancelled: 'mute' };
 const when = (iso?: string) => (iso ? timeLabel(iso).replace(/ (\d\d:\d\d)$/, ' ob $1') : '–');
@@ -122,6 +122,7 @@ function RequestCard({ r, name, own, admin, adminId, onEdit, onResult, deciderNa
       )}
       {canDecide && (
         <div className="req-decide">
+          {(() => { const hit = shiftsInPeriod(r); return hit.length ? <p className="note req-warn" role="note">V tem času ima že objavljene izmene: {hit.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ')}. Ob potrditvi se sprostijo in čakajo na zamenjavo.</p> : null; })()}
           <label htmlFor={`rc-${r.id}`}>Komentar administratorja</label>
           <textarea id={`rc-${r.id}`} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Odgovor vlagatelju (pri zavrnitvi obvezen)" />
           <div className="row req-actions">

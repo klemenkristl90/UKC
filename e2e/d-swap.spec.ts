@@ -11,11 +11,11 @@ test.describe('D. Zamenjava izmene', () => {
     expect(count).toBeGreaterThan(1);
     // Find one of my shifts that can be swapped 1:1 with Specialist 03 without breaking a rule.
     let picked = '';
-    for (let i = 1; i < count && !picked; i += 1) {
+    for (let i = count - 1; i >= 1 && !picked; i -= 1) {
       await mine.selectOption({ index: i });
       await form.locator('select').nth(1).selectOption({ label: 'Specialist 03' });
       const free = form.locator('input[name=ot-swap-to]:not([disabled])');
-      if (await free.count()) { await free.first().check(); picked = (await mine.locator('option').nth(i).innerText()).trim(); }
+      if (await free.count()) { await free.last().check(); picked = (await mine.locator('option').nth(i).innerText()).trim(); }
     }
     expect(picked, 'ni izmene, ki bi jo bilo mogoče zamenjati').not.toBe('');
     await form.getByRole('button', { name: /Oddaj|Pošlji/ }).click();
@@ -28,7 +28,7 @@ test.describe('D. Zamenjava izmene', () => {
     // The colleague accepts.
     const mate = await as(browser, USERS.editor);
     await open(mate, 'menjave');
-    await mate.getByRole('button', { name: 'Potrdi', exact: true }).first().click();
+    await mate.locator('button:not([disabled])').filter({ hasText: /^Potrdi$/ }).last().click();
     await saved(mate);
 
     // The schedule has not changed yet: the administrator decides.

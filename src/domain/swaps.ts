@@ -14,6 +14,8 @@ export interface SwapContext {
   types: ShiftType[];
   rules: CoverageRule[];
   holidays: Holiday[];
+  /** Sick reports that still wait for the administrator: their shifts cannot change hands meanwhile. */
+  openSick?: { personId: string; from: string; to: string }[];
 }
 
 export type SwapOp = Pick<SwapRequest, 'type' | 'requesterId' | 'fromDate' | 'fromCode' | 'counterpartId' | 'toDate' | 'toCode'>;
@@ -134,6 +136,11 @@ export function evaluateSwap(op: SwapOp, ctx: SwapContext): SwapEvaluation {
     return { sim, violations: [], coverageChanges: [], compositionChanges: [], decision: 'blocked', reasons: [sim.error ?? 'Menjava ni mogoča.'] };
   }
   const people = [op.requesterId, op.counterpartId!];
+  const sick = (personId: string | undefined, date: string | undefined) => !!personId && !!date && (ctx.openSick ?? []).some((r) => r.personId === personId && r.from <= date && r.to >= date);
+  const blockedBySick = sick(op.requesterId, op.fromDate) ? op.fromDate : op.type === 'swap' && sick(op.counterpartId ?? undefined, op.toDate ?? undefined) ? op.toDate! : null;
+  if (blockedBySick) {
+    return { sim, violations: [], coverageChanges: [], compositionChanges: [], decision: 'blocked', reasons: [`za izmeno ${formatDate(blockedBySick)} je prijavljena bolniška, ki še čaka na administratorja`] };
+  }
   const dates = [...new Set([op.fromDate, ...(op.type === 'swap' && op.toDate ? [op.toDate] : [])])];
   const before = new Set(hardViolations(ctx.assignments, people, dates, ctx).map(key));
   const violations = hardViolations(sim.next, people, dates, ctx).filter((v) => !before.has(key(v)));

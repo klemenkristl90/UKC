@@ -330,7 +330,7 @@ export function PeopleGrid(props: PeopleGridProps) {
   return (
     <div className="sch-editor">
       {editable && (
-        <div className="sch-palette" role="toolbar" aria-label="Paleta kod">
+        <div className={`sch-palette ${sel ? 'has-sel' : ''}`} role="toolbar" aria-label="Paleta kod">
           <span className="note sch-seltext" aria-live="polite">{selText}</span>
           <div className="sch-codes">
             {(moreCodes ? [...palette.main, ...palette.rest] : palette.main).map((t) => (
