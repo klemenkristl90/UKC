@@ -133,6 +133,12 @@ describe('registration', () => {
     const tmp = (await admin.call('/temp-password', { accountId: acc.id })).data;
     expect((await c.login(tmp.email, tmp.password)).status).toBe(200);
     expect((await c.call('/state')).data.askEmail).toBe(true);
+    const own = (await admin.call('/temp-password', { accountId: acc.id, password: 'kratko' }));
+    expect(own.status).toBe(400);
+    const chosen = (await admin.call('/temp-password', { accountId: acc.id, password: 'Izbrano2026' })).data;
+    expect(chosen.password).toBe('Izbrano2026');
+    expect((await c.login(chosen.email, 'Izbrano2026')).status).toBe(200);
+    tmp.password = 'Izbrano2026';
     const bad = await c.call('/password', { current: tmp.password, password: 'Novo12345', email: 'spet@x.invalid' });
     expect(bad.status).toBe(400);
     outbox.length = 0;

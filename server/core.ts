@@ -396,14 +396,19 @@ function temporaryPassword(): string {
 /** The administrator creates the sign-in: a one-time password that the person must replace at the first sign-in. */
 async function tempPassword(req: Request, store: Store, me: Me): Promise<Response> {
   if (!me.roles.includes('superadmin')) return fail(403, 'Začasno geslo nastavi administrator.');
-  const { accountId } = await body(req);
+  const b = await body(req);
+  const { accountId } = b;
   const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === accountId);
   if (!account) return fail(404, 'Računa ni.');
   if (account.id === me.accountId) return fail(400, 'Svoje geslo spremeniš v Profilu.');
   if (account.status !== 'active' && account.status !== 'invited') return fail(400, 'Račun ni aktiven. Najprej ga odobri ali znova aktiviraj.');
   const email = normEmail(account.email);
   if (!validEmail(email)) return fail(400, 'Račun nima veljavnega e-naslova. Popravi ga v podatkih osebe.');
-  const password = temporaryPassword();
+  // The administrator may choose the starting password (it still must be replaced at the first sign-in).
+  const chosen = typeof b.password === 'string' && b.password ? b.password : null;
+  const weak = chosen ? passwordProblem(chosen) : null;
+  if (weak) return fail(400, weak);
+  const password = chosen ?? temporaryPassword();
   const pass = await hashPassword(password);
   const now = new Date().toISOString();
   await update<User[]>(store, 'users', [], (list) => {
