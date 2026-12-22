@@ -4,6 +4,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { proposeSchedule } from '../src/domain/autoSchedule';
 import { monthDates } from '../src/domain/dates';
+import { scheduleTargets } from '../src/domain/scheduleTargets';
+import { personMonthStats } from '../src/domain/hours';
 import { wishesForPerson, type DayWish } from '../src/domain/scheduleWishes';
 import { shiftTypeMap } from '../src/domain/shiftTypes';
 import { buildRealSeed, REAL_ADMIN_ID } from '../src/data/seed-real';
@@ -32,12 +34,7 @@ const prevMonths = [1, 2, 3].map((k) => { const d = new Date(Date.UTC(y, m - 1 -
 
 // Who is on the board: specialists and residents who worked on it in one of the last three months.
 const people = seed.persons.filter((p) => (p.category === 'specialist' || p.category === 'specializant') && !inp.plan.exclude.includes(p.id) && prevMonths.some((mo) => shiftsIn(mo, p.id) > 0));
-// How many shifts to aim for: what the person really worked on average in the months they were on the board.
 const targets = new Map<string, number>();
-for (const p of people) {
-  const worked = prevMonths.map((mo) => shiftsIn(mo, p.id)).filter((n) => n > 0);
-  targets.set(p.id, inp.plan.targets[p.id] ?? Math.round(worked.reduce((a, b) => a + b, 0) / worked.length));
-}
 
 const vid = `ver_EZB_${month}_1`;
 const version: ScheduleVersion = { id: vid, month, unit: 'EZB', status: 'draft', number: 1, createdBy: REAL_ADMIN_ID, createdAt: '2026-12-22T10:30:00Z' };
@@ -68,13 +65,12 @@ const block = (pid: string, date: string, type: DayWish['type']) => {
 };
 for (const pid of inp.plan.noNights) for (const d of dates) block(pid, d, 'XN');
 for (const [pid, wds] of Object.entries(inp.plan.noWeekdays)) for (const d of dates) if (wds.includes((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7)) block(pid, d, 'X');
-// Leave and education do not count as shifts: the target drops by the hours they cover (8 h per working day, by the person's share).
-const holidays = new Set(seed.holidays.map((h) => h.date));
-for (const p of people) {
-  const away = existing.filter((e) => e.personId === p.id && !isShift(e.code));
-  const workdays = away.filter((e) => { const wd = new Date(`${e.date}T12:00:00Z`).getUTCDay(); return wd !== 0 && wd !== 6 && !holidays.has(e.date); }).length;
-  const less = inp.plan.targets[p.id] !== undefined ? 0 : Math.round((workdays * 8 * (p.employmentPct / 100)) / 12);
-  targets.set(p.id, Math.max(0, (targets.get(p.id) ?? 0) - less) + away.length);
+// Target per person: a balance of 0, or the usual number of shifts for people who also work elsewhere (src/domain/scheduleTargets.ts).
+const pastIds = new Set(prevMonths.map(versionOf));
+const aims = scheduleTargets({ month, people, history: seed.assignments.filter((a) => pastIds.has(a.versionId)), existing, types, holidays: seed.holidays });
+for (const t of aims) {
+  const away = existing.filter((e) => e.personId === t.personId && !isShift(e.code)).length;
+  targets.set(t.personId, inp.plan.targets[t.personId] !== undefined ? inp.plan.targets[t.personId] + away : t.entries);
 }
 // Trauma posts (PA1D, PAN) first, only for the people who held them in the last three months; then EzB days and nights for everyone.
 const heldPa = (pid: string) => prevMonths.some((mo) => seed.assignments.some((a) => a.versionId === versionOf(mo) && a.personId === pid && map.get(a.code)?.group?.startsWith('PA')));
@@ -83,7 +79,7 @@ const pa = proposeSchedule({ ...base, people: people.filter((p) => heldPa(p.id))
 // The workbook writes the single trauma night as PAN.
 for (const e of pa.edits) if (e.value === 'PA1N' && map.has('PAN')) e.value = 'PAN';
 const withPa = [...existing, ...pa.edits.map((e) => ({ personId: e.rowId, date: e.colId, code: e.value }))];
-const ezb = proposeSchedule({ ...base, people, existing: withPa, groups: ['BD', 'BN'], unit: 'EZB' });
+const ezb = proposeSchedule({ ...base, people, existing: withPa, groups: ['BD', 'BN'], unit: 'EZB', topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) } });
 const res = { edits: [...pa.edits, ...ezb.edits], gaps: [...pa.gaps, ...ezb.gaps], load: ezb.load };
 
 const all = [...existing.map((e) => ({ ...e, source: 'manual' as const })), ...res.edits.map((e) => ({ personId: e.rowId, date: e.colId, code: e.value, source: 'generator' as const }))];
@@ -104,7 +100,7 @@ const granted = inp.wishes.filter((w) => (w.type === 'WD' || w.type === 'WN')).m
 const report = {
   month, people: people.length, entries: assignments.length, shifts: assignments.filter((a) => isShift(a.code)).length,
   gaps: res.gaps, asked, against, granted,
-  load: res.load.map((l) => ({ name: name.get(l.personId), ...l, shifts: assignments.filter((a) => a.personId === l.personId && isShift(a.code)).length, nights: assignments.filter((a) => a.personId === l.personId && map.get(a.code)?.isNight).length })),
+  load: res.load.map((l) => ({ name: name.get(l.personId), ...l, basis: aims.find((t) => t.personId === l.personId)?.basis, balance: personMonthStats(seed.persons.find((p) => p.id === l.personId)!, month, assignments.filter((a) => a.personId === l.personId), types, seed.holidays).balance, shifts: assignments.filter((a) => a.personId === l.personId && isShift(a.code)).length, nights: assignments.filter((a) => a.personId === l.personId && map.get(a.code)?.isNight).length })),
   flags: inp.flags,
 };
 writeFileSync('private/overlay.json', JSON.stringify({ replace: ['payslips'], tables: { wishes: inp.wishes, wishSubmissions: inp.submissions, versions: [version], assignments, payslips } }));

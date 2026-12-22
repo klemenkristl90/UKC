@@ -6,7 +6,7 @@ import { formatDate, formatMonth } from '@/domain/dates';
 import { nowIso } from './today';
 
 /** One cell edit in grid terms. people: row = person, col = date, value = code. posts: row = date, col = post, value = personId. */
-export interface CellEdit { rowId: string; colId: string; value: string | null }
+export interface CellEdit { rowId: string; colId: string; value: string | null; /** Confirmed although it goes against a wish. */ wishOverride?: Assignment['wishOverride'] }
 export interface Change { before: Assignment | null; after: Assignment | null }
 export type Batch = Change[];
 
@@ -35,7 +35,7 @@ export function buildBatch(versionId: string, layout: 'people' | 'posts', edits:
     if (e.value !== null) {
       after = layout === 'posts'
         ? { id: before?.id ?? `as_${versionId}_${e.rowId}_${e.colId}`, versionId, personId: e.value, date: e.rowId, code: posts.find((p) => p.id === e.colId)?.code ?? 'PRD', post: e.colId, source: 'manual' }
-        : { id: before?.id ?? `as_${versionId}_${e.rowId}_${e.colId}`, versionId, personId: e.rowId, date: e.colId, code: e.value, source: 'manual' };
+        : { id: before?.id ?? `as_${versionId}_${e.rowId}_${e.colId}`, versionId, personId: e.rowId, date: e.colId, code: e.value, source: 'manual', ...(e.wishOverride ? { wishOverride: e.wishOverride } : {}) };
     }
     batch.push({ before, after });
   }

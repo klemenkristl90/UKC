@@ -1046,3 +1046,21 @@ table.off-grid th.off-today .off-dayb:hover{background:transparent;color:inherit
 .auth-temp code{font-size:1.15em;font-weight:700;letter-spacing:.04em}
 
 .trend .col.est .bar{opacity:.45;background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.55) 4px 7px)}
+
+/* Entry against a wish: a corner mark that stays, whatever the wish colours are set to show. */
+table.sch-grid td.sch-over{position:relative}
+table.sch-grid td.sch-over::after{content:'!';position:absolute;top:0;right:0;width:13px;height:13px;border-radius:0 0 0 7px;background:var(--red);color:#fff;font:800 10px/13px system-ui,sans-serif;text-align:center}
+.sch-legend i.sch-over{position:relative;display:inline-block}
+.sch-wishask{margin:8px 0;padding-left:18px;display:grid;gap:8px;max-height:46vh;overflow:auto}
+.sch-over-key{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--red);color:#fff;font-size:10px;line-height:14px;text-align:center;margin-right:6px}
+
+/* Schedule editor: shifts, hours, obligation and balance stay at the right edge while the days scroll. */
+@media(min-width:900px){
+  table.sch-grid .sum.pin{position:sticky;width:54px;min-width:54px;max-width:54px;background:var(--bg);z-index:1}
+  table.sch-grid thead .sum.pin{z-index:3}
+  table.sch-grid .sum.pin.p0{right:0;font-weight:700}
+  table.sch-grid .sum.pin.p1{right:54px}
+  table.sch-grid .sum.pin.p2{right:108px}
+  table.sch-grid .sum.pin.p3{right:162px;box-shadow:-1px 0 0 var(--line-strong),-6px 0 8px -6px rgb(0 0 0/.18)}
+}
+table.sch-grid .sum.pos{color:inherit}

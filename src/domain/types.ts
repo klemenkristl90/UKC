@@ -236,6 +236,8 @@ export interface Assignment {
   /** For 'posts' layout units: the work post (column), e.g. 'DOP1'. */
   post?: string;
   locked?: boolean;
+  /** The entry goes against a wish of the person and the editor confirmed it (who and when). */
+  wishOverride?: { by: Id; at: string };
   source: 'manual' | 'import' | 'generator' | 'swap';
 }
 

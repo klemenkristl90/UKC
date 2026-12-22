@@ -1,0 +1,51 @@
+// How many entries the proposal aims for per person. Rule (Klemen, 22. 12. 2026): everybody ends the month on a balance
+// of 0 or as close as possible. That only holds for people whose hours are all on this board. Somebody who also works on
+// another unit or rotates elsewhere shows a large minus here every month (those hours are not in the app yet), so for
+// them the target is what they really worked on this board lately, never the full obligation.
+import { addMonths } from './dates';
+import { obligationHours, personMonthStats } from './hours';
+import type { Assignment, Holiday, Person, ShiftType, YearMonth } from './types';
+
+/** A person counts as working elsewhere when the board left them more than this many hours short in the latest month. */
+export const ELSEWHERE_HOURS = 36;
+const SHIFT_HOURS = 12;
+
+export interface TargetInput {
+  month: YearMonth;
+  people: Person[];
+  /** Published rows of this board for the months before `month` (other months are ignored). */
+  history: Pick<Assignment, 'personId' | 'date' | 'code'>[];
+  /** Rows already entered for `month` (leave, education, fixed shifts). */
+  existing: Pick<Assignment, 'personId' | 'date' | 'code'>[];
+  types: ShiftType[];
+  holidays: Holiday[];
+  monthsBack?: number;
+}
+export interface PersonTarget {
+  personId: string;
+  /** Entries to aim for, counting the ones already entered. */
+  entries: number;
+  /** 'balance' = filled up to a balance of 0; 'history' = works elsewhere too, average of the last months. */
+  basis: 'balance' | 'history';
+}
+
+export function scheduleTargets(inp: TargetInput): PersonTarget[] {
+  const months = Array.from({ length: inp.monthsBack ?? 3 }, (_, i) => addMonths(inp.month, -(i + 1)));
+  const byPerson = new Map<string, Pick<Assignment, 'personId' | 'date' | 'code'>[]>();
+  for (const a of inp.history) { const l = byPerson.get(a.personId); if (l) l.push(a); else byPerson.set(a.personId, [a]); }
+  return inp.people.map((p) => {
+    const mine = byPerson.get(p.id) ?? [];
+    const past = months.map((m) => personMonthStats(p, m, mine.filter((a) => a.date.startsWith(m)), inp.types, inp.holidays)).filter((s) => s.shifts + s.absenceDays > 0);
+    const now = personMonthStats(p, inp.month, inp.existing.filter((a) => a.personId === p.id), inp.types, inp.holidays);
+    const already = now.shifts + now.absenceDays;
+    // `past` is newest first. The latest month decides (a rotation may have started only then); the usual number of
+    // shifts is the average of the months that were short in the same way.
+    const shortMonths = past.filter((s) => s.balance < -ELSEWHERE_HOURS);
+    if (past.length && past[0].balance < -ELSEWHERE_HOURS) {
+      const usual = Math.round(shortMonths.reduce((n, s) => n + s.shifts, 0) / shortMonths.length);
+      return { personId: p.id, entries: Math.max(already, usual + now.absenceDays), basis: 'history' };
+    }
+    const missing = Math.max(0, Math.round((obligationHours(inp.month, p.employmentPct, inp.holidays) - now.hours) / SHIFT_HOURS));
+    return { personId: p.id, entries: already + missing, basis: 'balance' };
+  });
+}

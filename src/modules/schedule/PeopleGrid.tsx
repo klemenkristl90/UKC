@@ -27,7 +27,9 @@ const GRID_ID = 'schp';
 const MARK: Record<string, string> = { X: 'X', XD: 'XD', XN: 'XN', F: 'F', LD: 'LD', SI: 'SI', BS: 'BS', EXT: 'EXT', WD: '+D', WN: '+N', MENTOR: 'M' };
 /** Short text for an empty cell with wishes, so leave, sick leave and "cannot" read without colour. */
 const wishMark = (list: DayWish[]) => [...new Set(list.map((w) => MARK[w.type] ?? w.type))].slice(0, 2).join(' ');
-const SUMS = ['Izmene', 'Ure', 'Obveza', 'Saldo', 'Nočne', 'Vikendi', 'Prazniki'];
+// The last four stay in view while the days scroll (see .sum.pin in styles.css).
+const SUMS = ['Nočne', 'Vikendi', 'Prazniki', 'Izmene', 'Ure', 'Obveza', 'Saldo'];
+const PINNED = 4;
 
 interface DayInfo { date: string; we: boolean; hol: string | null }
 type Cells = (Assignment | undefined)[];
@@ -43,6 +45,7 @@ interface RowProps {
   holidays: Holiday[];
   wishes: Map<string, DayWish[]> | undefined;
   flags: Map<string, string[]> | undefined;
+  names?: Map<string, string>;
   selFrom: number;
   selTo: number;
   act: number;
@@ -84,6 +87,7 @@ const Row = memo(function Row(p: RowProps) {
         let cls = a ? cellClass(t) || 'sch-c-unknown' : d.we || d.hol ? 'we' : '';
         if (tone) cls += a ? ` sch-ws sch-ws-${tone}` : ` sch-w-${tone}`;
         if (viol) cls += viol.hard ? ' sch-viol' : ' sch-viol soft';
+        if (a && (viol || a.wishOverride)) cls += ' sch-over';
         if (flags) cls += ' sch-bad';
         if (a?.locked) cls += ' sch-lock';
         if (selected) cls += ' sch-sel';
@@ -92,7 +96,8 @@ const Row = memo(function Row(p: RowProps) {
         if (a) tip.push(`${a.code}${t ? `: ${t.name}` : ' (neznana koda)'}`);
         if (a?.locked) tip.push('Zaklenjeno');
         if (wl) tip.push(...wl.map((w) => `Želja: ${describeWish(w)}`));
-        if (viol) tip.push(`Proti želji: ${viol.message}`);
+        if (viol) tip.push(`Mimo želje: ${viol.message}`);
+        if (a?.wishOverride) tip.push(`Mimo želje potrdil(a) ${p.names?.get(a.wishOverride.by) ?? a.wishOverride.by}, ${formatDate(a.wishOverride.at.slice(0, 10))}`);
         if (flags) tip.push(...flags);
         return (
           <td key={d.date} id={`${GRID_ID}-${p.r}-${c}`} role="gridcell" data-r={p.r} data-c={c} className={cls}
@@ -111,13 +116,13 @@ const Row = memo(function Row(p: RowProps) {
           </td>
         );
       })}
-      <td className="sum">{stats.shifts}</td>
-      <td className="sum">{p.seeBalance ? stats.hours : '–'}</td>
-      <td className="sum">{p.seeBalance ? stats.obligation : '–'}</td>
-      <td className={`sum ${p.seeBalance && stats.balance < 0 ? 'neg' : ''}`}>{p.seeBalance ? `${stats.balance > 0 ? '+' : ''}${stats.balance}` : '–'}</td>
       <td className="sum">{stats.nights}</td>
       <td className="sum">{stats.weekendShifts}</td>
       <td className="sum">{stats.holidayShifts}</td>
+      <td className="sum pin p3">{stats.shifts}</td>
+      <td className="sum pin p2">{p.seeBalance ? stats.hours : '–'}</td>
+      <td className="sum pin p1">{p.seeBalance ? stats.obligation : '–'}</td>
+      <td className={`sum pin p0 ${p.seeBalance && stats.balance < 0 ? 'neg' : p.seeBalance && stats.balance > 0 ? 'pos' : ''}`}>{p.seeBalance ? `${stats.balance > 0 ? '+' : ''}${stats.balance}` : '–'}</td>
     </tr>
   );
 });
@@ -272,7 +277,7 @@ export function PeopleGrid(props: PeopleGridProps) {
     if (props.showWishes) {
       for (const a of assignments) {
         const v = wishViolation(wishMaps.get(a.personId)?.get(a.date), tmap.get(a.code));
-        if (v && rowOf.has(a.personId)) out.push({ key: `w${a.id}`, group: 'wish', text: `${nameOf.get(a.personId)}, ${formatDate(a.date)}: ${v.message}${v.hard ? '' : ' (zaželeno)'}`, ...at(a.personId, a.date) });
+        if (v && rowOf.has(a.personId)) out.push({ key: `w${a.id}`, group: 'wish', text: `${nameOf.get(a.personId)}, ${formatDate(a.date)}: ${v.message}${v.hard ? '' : ' (zaželeno)'}${a.wishOverride ? `, potrdil(a) ${nameOf.get(a.wishOverride.by) ?? ''}` : ''}`, ...at(a.personId, a.date) });
       }
       out.sort((x, y) => (x.group === 'wish' && y.group === 'wish' ? x.c - y.c : 0));
     }
@@ -360,7 +365,7 @@ export function PeopleGrid(props: PeopleGridProps) {
                   {WEEKDAYS_SHORT[weekday(d.date)]}<br />{dayOf(d.date)}
                 </th>
               ))}
-              {SUMS.map((s) => <th key={s} className="sum" role="columnheader">{s}</th>)}
+              {SUMS.map((s, i) => <th key={s} className={i >= SUMS.length - PINNED ? `sum pin p${SUMS.length - 1 - i}` : 'sum'} role="columnheader">{s}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -371,7 +376,7 @@ export function PeopleGrid(props: PeopleGridProps) {
                 const inSel = b !== null && r >= b.r0 && r <= b.r1;
                 const isAct = sel?.r === r;
                 return (
-                  <Row key={p.id} r={r} person={p} cells={cellsByPerson.get(p.id)!} days={days} month={month} tmap={tmap} types={types}
+                  <Row key={p.id} r={r} person={p} names={nameOf} cells={cellsByPerson.get(p.id)!} days={days} month={month} tmap={tmap} types={types}
                     holidays={holidays} wishes={wishMaps.get(p.id)} flags={flagsByPerson.get(p.id)}
                     selFrom={inSel ? b!.c0 : -1} selTo={inSel ? b!.c1 : -1} act={isAct ? sel!.c : -1}
                     buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson}
@@ -415,6 +420,7 @@ export function PeopleGrid(props: PeopleGridProps) {
               <li><i className="sch-w-free" /> prosi za prosto</li>
               <li><i className="sch-w-away" /> dopust, izobraževanje, zunanja obveznost</li>
               <li><i className="sch-viol" /> vpis proti želji (črtkano: zaželeno)</li>
+              <li><b className="sch-over-key">!</b> vpisano mimo želje (ostane označeno)</li>
             </>}
             <li><i className="sch-w-away" /> črke v praznih celicah: X ne more, XD/XN ne dan/noč, F prosto, LD dopust, SI izobraževanje, BS bolniška, EXT zunanja obveznost, +D/+N želi dan/noč</li>
             <li><i className="sch-bad" /> kršitev trdega pravila ali konflikt z drugo enoto</li>

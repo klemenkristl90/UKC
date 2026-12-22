@@ -4,7 +4,9 @@ import { useSession } from '@/auth/session';
 import { useTable, audit } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { proposeSchedule, type Proposal } from '@/domain/autoSchedule';
-import { wishesForPerson } from '@/domain/scheduleWishes';
+import { describeWish, wishConflict, wishesForPerson } from '@/domain/scheduleWishes';
+import { scheduleTargets } from '@/domain/scheduleTargets';
+import { shiftTypeMap } from '@/domain/shiftTypes';
 import { addDays, addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import { checkRules } from '@/domain/rules';
 import {
@@ -29,7 +31,8 @@ import { canSeeBalance } from '@/domain/permissions';
 const verLabel = (v: ScheduleVersion) => `v${v.number}${v.number === 1 ? ' (prvotni)' : ''}, ${STATUS[v.status]}`;
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
-type DialogKind = null | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names';
+interface WishHit { index: number; personId: string; date: string; value: string | null; hard: boolean; wish: string }
+type DialogKind = null | 'wish' | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names';
 interface Toast { text: string; tone: 'err' | 'info'; n: number }
 
 export function SchedulePage() {
@@ -54,13 +57,14 @@ export function SchedulePage() {
   const [stacks, setStacks] = useState<Record<string, UndoStack<Batch>>>({});
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const [wishAsk, setWishAsk] = useState<{ edits: CellEdit[]; hits: WishHit[] } | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [week, setWeek] = useState<number | null>(null);
   const [dayPick, setDayPick] = useState<string | null>(null);
   const [pastAck, setPastAck] = useState<Record<string, boolean>>({});
   const pending = useRef<(() => void) | null>(null);
-  const [proposal, setProposal] = useState<(Proposal & { who: string[] }) | null>(null);
+  const [proposal, setProposal] = useState<(Proposal & { who: string[]; elsewhere: string[] }) | null>(null);
   const [focus, setFocus] = useState<{ rowId: string; colId: string; n: number } | null>(null);
   const stacksRef = useRef(stacks);
   stacksRef.current = stacks;
@@ -182,7 +186,42 @@ export function SchedulePage() {
     if (isPast && !pastAck[key]) { pending.current = fn; setDialog('past'); return; }
     fn();
   };
-  const onEdit = (edits: CellEdit[]) => guarded(() => doEdit(edits));
+  /** A day with a wish is protected: a change that goes against it needs a confirmation naming the person, day and wish. */
+  const againstWishes = (edits: CellEdit[]): WishHit[] => {
+    if (!board || board.layout !== 'people' || !version) return [];
+    const tmap = shiftTypeMap(types);
+    const current = new Map(assignments.map((a) => [`${a.personId}|${a.date}`, a]));
+    const byPerson = new Map<string, ReturnType<typeof wishesForPerson>>();
+    const out: WishHit[] = [];
+    edits.forEach((e, index) => {
+      const before = current.get(`${e.rowId}|${e.colId}`);
+      if ((before?.code ?? null) === e.value || before?.locked) return;
+      if (!byPerson.has(e.rowId)) byPerson.set(e.rowId, wishesForPerson(e.rowId, dates, wishesT, standingT, { notes: false }));
+      const list = byPerson.get(e.rowId)!.get(e.colId);
+      const hit = wishConflict(list, e.value === null ? undefined : tmap.get(e.value), before ? tmap.get(before.code) : undefined);
+      // Already confirmed for this cell and still against the wish: the mark stays, no second question.
+      if (!hit) return;
+      if (before?.wishOverride && e.value !== null) { edits[index] = { ...e, wishOverride: before.wishOverride }; return; }
+      out.push({ index, personId: e.rowId, date: e.colId, value: e.value, hard: hit.hard, wish: (list ?? []).map(describeWish).join('; ') });
+    });
+    return out;
+  };
+  const onEdit = (input: CellEdit[]) => guarded(() => {
+    const edits = [...input];
+    const hits = againstWishes(edits);
+    if (!hits.length) { doEdit(edits); return; }
+    setWishAsk({ edits, hits });
+    setDialog('wish');
+  });
+  const confirmWish = (mode: 'all' | 'fitting') => {
+    if (!wishAsk) return;
+    const hit = new Set(wishAsk.hits.map((h) => h.index));
+    const stamp = { by: me, at: new Date().toISOString() };
+    const edits = mode === 'all' ? wishAsk.edits.map((e, i) => (hit.has(i) ? { ...e, wishOverride: stamp } : e)) : wishAsk.edits.filter((_e, i) => !hit.has(i));
+    setWishAsk(null); setDialog(null);
+    doEdit(edits);
+    if (mode === 'all') notify(`Vpisano mimo ${hit.size === 1 ? 'želje' : `želja (${hit.size})`}. Celica ostane označena.`);
+  };
   const doEdit = (edits: CellEdit[]) => {
     if (!board) return;
     const v = target();
@@ -241,8 +280,12 @@ export function SchedulePage() {
     if (!board || board.layout !== 'people') return;
     const wishes = new Map(candidates.map((p) => [p.id, wishesForPerson(p.id, dates, wishesT, standingT, { notes: false })]));
     const existing = [...assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code })), ...others.filter((o) => o.date.startsWith(month)).map((o) => ({ personId: o.personId, date: o.date, code: o.code }))];
-    const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
-    setProposal({ ...res, who: [...new Set(res.edits.map((e) => e.rowId))] });
+    // Everybody as close to a balance of 0 as possible; who also works elsewhere keeps the usual number of shifts here.
+    const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
+    const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT });
+    const targets = new Map(aims.map((t) => [t.personId, t.entries]));
+    const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
+    setProposal({ ...res, who: [...new Set(res.edits.map((e) => e.rowId))], elsewhere: aims.filter((t) => t.basis === 'history').map((t) => t.personId) });
     setDialog('auto');
   };
   const applyProposal = () => {
@@ -416,6 +459,24 @@ export function SchedulePage() {
           postLabel={(id) => posts.find((p) => p.id === id)?.label ?? id} onClose={() => setDialog(null)}
           onJump={(rowId, colId) => { setDialog(null); setFocus({ rowId, colId, n: Date.now() }); }} />
       )}
+      {dialog === 'wish' && wishAsk && (
+        <Dialog title={wishAsk.hits.length === 1 ? 'Sprememba je mimo želje' : `Spremembe so mimo želja (${wishAsk.hits.length})`} onClose={() => { setWishAsk(null); setDialog(null); }}>
+          <p>{wishAsk.hits.length === 1 ? 'Zaposleni je ta dan označil v željah.' : 'Zaposleni so te dni označili v željah.'} Si prepričan(a), da želiš spremembo?</p>
+          <ul className="sch-wishask">
+            {wishAsk.hits.slice(0, 12).map((h) => (
+              <li key={h.index}><b>{nameOf.get(h.personId) ?? h.personId}</b>, {formatDate(h.date)}: {h.value === null ? 'odstraniš izmeno' : <>vpisuješ <b>{h.value}</b></>}
+                <div className="note">Želja: {h.wish}{h.hard ? '' : ' (mehka želja)'}</div></li>
+            ))}
+            {wishAsk.hits.length > 12 && <li className="note">in še {wishAsk.hits.length - 12} drugih</li>}
+          </ul>
+          <p className="note">Po potrditvi ostane celica označena z znakom »mimo želje«, v pregledu pa piše, kdo je to potrdil.</p>
+          <div className="row">
+            <button type="button" className="pri" onClick={() => confirmWish('all')}>Da, vpiši mimo želje</button>
+            {wishAsk.edits.length > wishAsk.hits.length && <button type="button" onClick={() => confirmWish('fitting')}>Vpiši samo skladne ({wishAsk.edits.length - wishAsk.hits.length})</button>}
+            <button type="button" onClick={() => { setWishAsk(null); setDialog(null); }}>Prekliči</button>
+          </div>
+        </Dialog>
+      )}
       {dialog === 'past' && (
         <Dialog title="Mesec je zaključen" onClose={() => { pending.current = null; setDialog(null); }}>
           <p><b>{formatMonth(month)}</b> je že mimo. Če urnik spremeniš, se spremenijo tudi statistika, saldo ur in dopusti zaposlenih za ta mesec.</p>
@@ -437,15 +498,16 @@ export function SchedulePage() {
       )}
       {dialog === 'auto' && proposal && board && (
         <Dialog title="Predlog urnika po željah" onClose={() => setDialog(null)} wide>
-          <p>Predlog zapolni samo <b>prazne</b> celice ({proposal.edits.length} vpisov, {proposal.who.length} oseb). Obstoječi vpisi in zaklenjene celice ostanejo. Upoštevani so pokritost, želje "ne morem", dopusti, bolniške, zunanje obveznosti, počitek po nočni, največ 4 izmene zapored in delež obveznosti. Ni umetne inteligence: pravila so fiksna in rezultat je vedno enak.</p>
+          <p>Predlog zapolni samo <b>prazne</b> celice ({proposal.edits.length} vpisov, {proposal.who.length} oseb). Obstoječi vpisi in zaklenjene celice ostanejo. Upoštevani so pokritost, želje "ne morem", dopusti, bolniške, zunanje obveznosti, počitek po nočni, največ 4 izmene zapored in saldo ur: vsak naj mesec konča čim bliže saldu 0. Ni umetne inteligence: pravila so fiksna in rezultat je vedno enak.</p>
           {proposal.gaps.length === 0 ? <p className="ok">Pokritost je izpolnjena za vse dni.</p> : (
             <>
               <p className="red"><b>Pokritost ni izpolnjena na {proposal.gaps.length} mestih</b> (premalo razpoložljivih oseb):</p>
               <ul className="sch-checklist">{proposal.gaps.slice(0, 12).map((g) => <li key={`${g.date}${g.group}`} className="red">{formatDate(g.date)}: {g.group}, manjka {g.missing}</li>)}{proposal.gaps.length > 12 && <li>… in še {proposal.gaps.length - 12}</li>}</ul>
             </>
           )}
-          <div className="sch-scroll" style={{ maxHeight: '34vh', overflow: 'auto' }}><table className="plain"><thead><tr><th>Oseba</th><th>Vpisov</th><th>Cilj (obveza)</th></tr></thead>
-            <tbody>{proposal.load.filter((l) => l.entries > 0).sort((a, b) => nameOf.get(a.personId)!.localeCompare(nameOf.get(b.personId)!, 'sl')).map((l) => <tr key={l.personId}><td>{nameOf.get(l.personId)}</td><td>{l.entries}</td><td>{l.target}</td></tr>)}</tbody></table></div>
+          {proposal.elsewhere.length > 0 && <p className="note">Pri {proposal.elsewhere.length} osebah (označene z *) je cilj povprečje zadnjih treh mesecev, ne saldo 0: na tem urniku so vsak mesec daleč pod obvezo, ker delajo tudi drugje, teh ur pa v aplikaciji še ni.</p>}
+          <div className="sch-scroll" style={{ maxHeight: '34vh', overflow: 'auto' }}><table className="plain"><thead><tr><th>Oseba</th><th>Vpisov</th><th>Cilj</th></tr></thead>
+            <tbody>{proposal.load.filter((l) => l.entries > 0).sort((a, b) => nameOf.get(a.personId)!.localeCompare(nameOf.get(b.personId)!, 'sl')).map((l) => <tr key={l.personId}><td>{nameOf.get(l.personId)}{proposal.elsewhere.includes(l.personId) ? ' *' : ''}</td><td>{l.entries}</td><td>{l.target}</td></tr>)}</tbody></table></div>
           <div className="row">
             <button type="button" className="pri" onClick={applyProposal} disabled={proposal.edits.length === 0}>Uporabi predlog</button>
             <button type="button" onClick={() => setDialog(null)}>Prekliči</button>

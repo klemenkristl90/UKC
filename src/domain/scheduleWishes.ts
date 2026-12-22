@@ -96,6 +96,16 @@ export function wishViolation(list: DayWish[] | undefined, t: Pick<ShiftType, 'k
   return found;
 }
 
+/** Does a change of a cell go against the person's wishes? `next` = the new shift type (undefined = the cell is emptied
+ *  or gets an unknown code), `prev` = what is there now. Emptying a shift the person asked for counts too. */
+export function wishConflict(list: DayWish[] | undefined, next: Pick<ShiftType, 'kind' | 'isNight' | 'code'> | undefined, prev: Pick<ShiftType, 'kind' | 'isNight' | 'code'> | undefined): WishViolation | null {
+  if (!list?.length) return null;
+  if (next) return wishViolation(list, next);
+  if (!prev || prev.kind !== 'shift') return null;
+  const asked = list.find((w) => (w.type === 'WD' && !prev.isNight) || (w.type === 'WN' && prev.isNight));
+  return asked ? { hard: asked.priority === 'must', message: `${WISH_LABELS[asked.type]}, izmena ${prev.code} bi bila odstranjena` } : null;
+}
+
 export function describeWish(w: DayWish): string {
   let s = WISH_LABELS[w.type];
   if (w.label) s += ` (${w.label})`;

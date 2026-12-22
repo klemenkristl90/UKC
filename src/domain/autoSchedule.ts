@@ -26,6 +26,9 @@ export interface ProposalInput {
   maxConsecutive?: number;
   /** Number of entries to aim for per person, where it should differ from the share of the monthly obligation. */
   targets?: Map<string, number>;
+  /** After the minimum coverage: extra shifts in these groups for people still below their target (balance towards 0),
+   *  at most `extraPerDay` above the minimum of a day, and only for the listed people when `only` is given. */
+  topUp?: { groups: string[]; extraPerDay: number; only?: Set<string> };
 }
 export interface Proposal {
   edits: { rowId: string; colId: ISODate; value: string }[];
@@ -117,6 +120,36 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
         need--;
       }
       if (need > 0) gaps.push({ date, group, missing: need });
+    }
+  }
+  if (inp.topUp) {
+    const count = (date: ISODate, group: string) => [...taken.entries()].filter(([k, c]) => k.endsWith(`|${date}`) && map.get(c)?.group === group).length;
+    for (const group of inp.topUp.groups) {
+      const night = isGroupNight(group, inp.types);
+      const codes = codesOf(group);
+      if (!codes.length) continue;
+      const missing = (p: Person) => (target.get(p.id) ?? 0) - (entries.get(p.id) ?? 0);
+      const pool = inp.people.filter((p) => !inp.topUp!.only || inp.topUp!.only.has(p.id));
+      // One shift at a time to whoever is furthest below the target, on the day that has the fewest people so far.
+      for (let guard = 0; guard < 2000; guard++) {
+        const next = pool.filter((p) => missing(p) >= 1).sort((a, b) => missing(b) / (target.get(b.id) || 1) - missing(a) / (target.get(a.id) || 1) || a.id.localeCompare(b.id));
+        let placed = false;
+        for (const p of next) {
+          const day = inp.dates
+            .filter((d) => { const rule = ruleFor(inp.rules, group, d, inp.holidays); return !!rule && count(d, group) < (rule.max ?? rule.min + inp.topUp!.extraPerDay) && count(d, group) < rule.min + inp.topUp!.extraPerDay && allowed(p, d, night); })
+            .sort((a, b) => count(a, group) - count(b, group) || score(p, b, night) - score(p, a, night) || a.localeCompare(b))[0];
+          if (!day) continue;
+          const used = new Set([...taken.entries()].filter(([k]) => k.endsWith(`|${day}`)).map(([, c]) => c));
+          const code = codes.find((c) => !used.has(c)) ?? codes[0];
+          taken.set(`${p.id}|${day}`, code);
+          entries.set(p.id, (entries.get(p.id) ?? 0) + 1);
+          if (night) nights.set(p.id, (nights.get(p.id) ?? 0) + 1);
+          edits.push({ rowId: p.id, colId: day, value: code });
+          placed = true;
+          break;
+        }
+        if (!placed) break;
+      }
     }
   }
   return { edits, gaps, load: inp.people.map((p) => ({ personId: p.id, entries: entries.get(p.id) ?? 0, target: target.get(p.id) ?? 0 })) };

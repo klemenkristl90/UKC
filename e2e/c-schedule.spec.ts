@@ -11,6 +11,36 @@ async function type(page: Page, r: number, c: number, code: string) {
 const cell = (page: Page, r: number, c: number) => page.locator(`[role=gridcell][data-r="${r}"][data-c="${c}"]`);
 
 test.describe('C. Urnik', () => {
+  test('vpis proti želji zahteva potrditev; po potrditvi celica ostane označena', async ({ browser }) => {
+    const admin = await as(browser, USERS.admin);
+    await open(admin, 'urnik');
+    await admin.locator('#sch-month').selectOption('2027-01');
+    const wished = admin.locator('td.sch-w-no[title*="ne nočne"]').first();
+    await wished.scrollIntoViewIfNeeded();
+    const marked = await admin.locator('td.sch-over').count();
+    // A day shift agrees with "no nights": no question.
+    await wished.click(); await admin.keyboard.type('BD1'); await admin.keyboard.press('Enter');
+    await expect(dialog(admin)).toHaveCount(0);
+    await admin.keyboard.press('Control+z');
+    // A night shift goes against it: the dialog names the wish; cancelling changes nothing.
+    await wished.click(); await admin.keyboard.type('BN1'); await admin.keyboard.press('Enter');
+    await expect(dialog(admin)).toContainText('Zaposleni je ta dan označil v željah');
+    await expect(dialog(admin)).toContainText('ne nočne');
+    await dialog(admin).getByRole('button', { name: 'Prekliči' }).click();
+    await expect(admin.locator('td.sch-over')).toHaveCount(marked);
+    await wished.click(); await admin.keyboard.type('BN1'); await admin.keyboard.press('Enter');
+    await dialog(admin).getByRole('button', { name: 'Da, vpiši mimo želje' }).click();
+    await expect(admin.locator('td.sch-over')).toHaveCount(marked + 1);
+    await saved(admin);
+    const rows = (await state(admin)).tables.assignments as { wishOverride?: { by: string } }[];
+    expect(rows.filter((a) => a.wishOverride).length).toBe(1);
+    // Leave the month as it was for the tests that follow.
+    await admin.getByRole('button', { name: 'Izbriši osnutek' }).click();
+    await dialog(admin).getByRole('button', { name: 'Izbriši osnutek' }).click();
+    await saved(admin);
+    await admin.context().close();
+  });
+
   test('administrator ustvari izmeno, jo uredi, dobi opozorilo o konfliktu, shrani osnutek in objavi; uporabnik jo vidi', async ({ browser }) => {
     const admin = await as(browser, USERS.admin);
     await open(admin, 'urnik');
