@@ -12,7 +12,7 @@ export const DEMO_PASSWORD = 'Urnik-demo-2027';
 /** Two roles, two sign-ins. The hosted demo (VITE_UC_REAL=1) carries the real schedules, so they are named after the people. */
 const REAL_DEMO = import.meta.env.VITE_UC_REAL === '1';
 export const DEMO_LOGINS: [email: string, label: string][] = REAL_DEMO
-  ? [['admin@urnik-uc.test', 'Dragana Stojnić (vodja)'], ['specialist@urnik-uc.test', 'Mina Golc (specialist)']]
+  ? [['specialist@urnik-uc.test', 'Mina Golc (specialist)']]
   : [['admin@urnik-uc.test', 'Vodja'], ['specialist@urnik-uc.test', 'Zaposleni']];
 const SHOW_DEMO = import.meta.env.VITE_DEMO_LOGINS !== '0';
 
@@ -73,7 +73,7 @@ function Login({ onRegister, onForgot }: { onRegister: () => void; onForgot: () 
       {SHOW_DEMO && (
         <div className="auth-quick" role="group" aria-label="Testni računi">
           <h3>{REAL_DEMO ? 'Demo dostop' : 'Testni računi (izmišljeni podatki)'}</h3>
-          <p className="note">Prijavi se kot ena od dveh vlog. Geslo: <code>{DEMO_PASSWORD}</code></p>
+          <p className="note">{DEMO_LOGINS.length > 1 ? 'Prijavi se kot ena od vlog.' : 'Ogled aplikacije kot zaposleni.'} Geslo: <code>{DEMO_PASSWORD}</code></p>
           {DEMO_LOGINS.map(([mail, label]) => (
             <button key={mail} type="button" className="auth-quick-btn" disabled={busy} onClick={() => { setEmail(mail); setPassword(DEMO_PASSWORD); void run(mail, DEMO_PASSWORD); }}>
               <span className="auth-quick-text"><b>{label}</b><span className="note">{mail}</span></span>
