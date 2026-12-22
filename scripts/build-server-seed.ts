@@ -1,6 +1,6 @@
 // Writes server/seed.generated.json: the anonymised demo data the server starts with, plus four test sign-ins.
 // Run: npx tsx scripts/build-server-seed.ts   (tsx has no Vite mode, so the anonymised seed is used)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import '../src/data/db';
 import { buildDemoSeed, USE_REAL_DATA } from '../src/data/seed';
 import { extraDemoRows } from '../src/data/seed-mvp';
@@ -26,6 +26,54 @@ for (const [personId, email, roles, editorOf] of LOGINS) {
 // Nobody else is an administrator in the hosted demo.
 for (const a of t.accounts) if (!LOGINS.some(([id]) => id === a.personId)) a.roles = a.roles.filter((r: string) => r !== 'superadmin');
 for (const [k, rows] of Object.entries(extraDemoRows(t, { admin: 'SPEC01', specialist: 'SPEC02', specializant: spz }))) t[k] = [...(t[k] ?? []), ...rows];
+// ---- History: the whole year 2026 from the real EzB schedules, under pseudonyms. ----
+// Real people are matched to the demo people by their identical rows in the two months the demo already has
+// (December 2026, January 2027); everybody else gets a new pseudonym. No real name or id is written anywhere.
+{
+  const real = JSON.parse(readFileSync(new URL('../src/data/real-uc.json', import.meta.url), 'utf8')) as { persons: { id: string; displayName: string; category: string }[]; months: Record<string, Record<string, Record<string, string>>> };
+  const sig = (m: Record<string, string>) => Object.entries(m).map(([d, c]) => `${Number(d)}:${c}`).sort().join('|');
+  const alias = new Map<string, string>();
+  for (const [month, versionId] of [['2027-01', 'ver_EZB_2027-01_1'], ['2026-12', 'ver_EZB_2026-12_1']] as const) {
+    const demo = new Map<string, Record<string, string>>();
+    for (const a of t.assignments) if (a.versionId === versionId) (demo.get(a.personId) ?? demo.set(a.personId, {}).get(a.personId)!)[String(Number(a.date.slice(8)))] = a.code;
+    const bySig = new Map([...demo].map(([id, m]) => [sig(m), id]));
+    for (const [rid, m] of Object.entries(real.months[month] ?? {})) {
+      const hit = Object.keys(m).length ? bySig.get(sig(m)) : undefined;
+      if (hit && !alias.has(rid) && ![...alias.values()].includes(hit)) alias.set(rid, hit);
+    }
+  }
+  const LABEL: Record<string, [prefix: string, first: string, category: string]> = { specialist: ['SPECX', 'Specialist', 'specialist'], specializant: ['SPZX', 'Specializant', 'specializant'], guest: ['GOSTX', 'Gostujoči', 'rotating_specializant'] };
+  const counters: Record<string, number> = {};
+  const known = new Set(t.shiftTypes.map((s) => s.code));
+  for (const month of Object.keys(real.months).filter((m) => m < '2026-12').sort()) {
+    const versionId = `ver_EZB_${month}_1`;
+    const [y, mo] = month.split('-').map(Number);
+    const before = new Date(Date.UTC(y, mo - 2, 22, 10)).toISOString();
+    t.versions.push({ id: versionId, month, unit: 'EZB', status: 'published', number: 1, createdBy: 'SPEC01', createdAt: before, publishedAt: before });
+    t.periods.push({ id: month, month, wishDeadline: new Date(Date.UTC(y, mo - 2, 15)).toISOString().slice(0, 10), status: 'published' });
+    for (const [rid, days] of Object.entries(real.months[month])) {
+      if (!Object.keys(days).length) continue;
+      if (!alias.has(rid)) {
+        const [prefix, first, category] = LABEL[real.persons.find((p) => p.id === rid)?.category ?? 'guest'] ?? LABEL.guest;
+        const n = (counters[prefix] = (counters[prefix] ?? 0) + 1);
+        const id = `${prefix}${String(n).padStart(2, '0')}`;
+        const last = `${String(n).padStart(2, '0')} (2026)`;
+        // Somebody who worked here during 2026 and is not in the current roster: kept for history, no account.
+        t.persons.push({ id, firstName: first, lastName: last, displayName: `${first} ${last}`, email: `${id.toLowerCase()}@demo.invalid`, category, employmentPct: 100, units: ['EZB'], independent: category === 'specialist', active: false });
+        alias.set(rid, id);
+      }
+      for (const [d, code] of Object.entries(days)) {
+        if (!known.has(code)) continue;
+        t.assignments.push({ id: `as_${alias.get(rid)}_${month}_${d}`, versionId, personId: alias.get(rid), date: `${month}-${String(d).padStart(2, '0')}`, code, source: 'import' });
+      }
+    }
+  }
+  t.periods.sort((a, b) => a.month.localeCompare(b.month));
+  // Leak check against every real id and name.
+  const out = JSON.stringify(t).toLowerCase();
+  for (const p of real.persons) for (const needle of [p.id, p.displayName]) if (needle && needle.length > 5 && out.includes(needle.toLowerCase())) throw new Error('Real person leaked into the server seed.');
+  console.log('history months', Object.keys(real.months).filter((m) => m < '2026-12').length, 'matched people', alias.size, 'new pseudonyms', Object.values(counters).reduce((a, b) => a + b, 0));
+}
 const text = JSON.stringify({ tables: t, users });
 const leak = text.match(/.{60}(ukc\.invalid|golc_|stojnic|kresnik|omerovi).{40}/i); if (leak) throw new Error('Real data leaked into the server seed: ' + leak[0]);
 writeFileSync(new URL('../server/seed.generated.json', import.meta.url), text);
