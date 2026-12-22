@@ -5,6 +5,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # Hosted demo: real EzB schedules with real names, two sign-ins (decision of 22. 12. 2026). Tests use the anonymised seed.
+  UC_REAL_NAMES = "1"
+  VITE_UC_REAL = "1"
 
 [functions]
   directory = "netlify/functions"
@@ -15,6 +18,7 @@
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow"
     Referrer-Policy = "same-origin"
     X-Frame-Options = "SAMEORIGIN"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"

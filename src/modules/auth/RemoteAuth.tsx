@@ -9,12 +9,11 @@ const UNIT_NAMES: [UnitId, string][] = [['EZB', 'Enota za bolezni (EzB)'], ['EZP
 const JOBS: PersonCategory[] = ['specialist', 'specializant', 'rotating_specializant', 'sekundarij', 'pripravnik'];
 /** Test sign-ins of the demo data (server/seed.generated.json). Hidden with VITE_DEMO_LOGINS=0. */
 export const DEMO_PASSWORD = 'Urnik-demo-2027';
-export const DEMO_LOGINS: [email: string, label: string][] = [
-  ['admin@urnik-uc.test', 'Administrator'],
-  ['vodja@urnik-uc.test', 'Vodja urnika (izdelovalec)'],
-  ['specialist@urnik-uc.test', 'Specialist'],
-  ['specializant@urnik-uc.test', 'Specializant'],
-];
+/** Two roles, two sign-ins. The hosted demo (VITE_UC_REAL=1) carries the real schedules, so they are named after the people. */
+const REAL_DEMO = import.meta.env.VITE_UC_REAL === '1';
+export const DEMO_LOGINS: [email: string, label: string][] = REAL_DEMO
+  ? [['admin@urnik-uc.test', 'Dragana Stojnić (vodja)'], ['specialist@urnik-uc.test', 'Mina Golc (specialist)']]
+  : [['admin@urnik-uc.test', 'Vodja'], ['specialist@urnik-uc.test', 'Zaposleni']];
 const SHOW_DEMO = import.meta.env.VITE_DEMO_LOGINS !== '0';
 
 type View = 'login' | 'register' | 'registered' | 'forgot' | 'forgot-sent' | 'reset' | 'reset-done';
@@ -70,8 +69,8 @@ function Login({ onRegister, onForgot }: { onRegister: () => void; onForgot: () 
       </form>
       {SHOW_DEMO && (
         <div className="auth-quick" role="group" aria-label="Testni računi">
-          <h3>Testni računi (izmišljeni podatki)</h3>
-          <p className="note">Geslo za vse: <code>{DEMO_PASSWORD}</code></p>
+          <h3>{REAL_DEMO ? 'Demo dostop' : 'Testni računi (izmišljeni podatki)'}</h3>
+          <p className="note">Prijavi se kot ena od dveh vlog. Geslo: <code>{DEMO_PASSWORD}</code></p>
           {DEMO_LOGINS.map(([mail, label]) => (
             <button key={mail} type="button" className="auth-quick-btn" disabled={busy} onClick={() => { setEmail(mail); setPassword(DEMO_PASSWORD); void run(mail, DEMO_PASSWORD); }}>
               <span><b>{label}</b><span className="note">{mail}</span></span>

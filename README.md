@@ -3,19 +3,22 @@
 Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra: zbiranje želja, izdelava in objava
 urnika (EzB, EzP/MK, pripravniki), menjave in odsotnosti z odobritvami, statistika in zasebni pregled plače.
 
-## Testni računi (izmišljeni podatki)
+## Demo dostop
 
-Geslo za vse: `Urnik-demo-2027`
+Geslo za oba: `Urnik-demo-2027`
 
-| Vloga | E-pošta |
-| --- | --- |
-| Administrator | `admin@urnik-uc.test` |
-| Vodja urnika (ureja urnike vseh enot) | `vodja@urnik-uc.test` |
-| Specialist | `specialist@urnik-uc.test` |
-| Specializant | `specializant@urnik-uc.test` |
+| Vloga | E-pošta | V gostovani različici |
+| --- | --- | --- |
+| Vodja (administrator) | `admin@urnik-uc.test` | Dragana Stojnić |
+| Zaposleni | `specialist@urnik-uc.test` | Mina Golc |
 
-Računi so navedeni tudi na strani za prijavo. V gostovani različici so vsi podatki izmišljeni
-(osebe »Specialist 01« ipd.). Seznam na prijavi se skrije z `VITE_DEMO_LOGINS=0` ob gradnji.
+Oba sta navedena na strani za prijavo (skrije ju `VITE_DEMO_LOGINS=0` ob gradnji).
+
+Gostovana različica (`UC_REAL_NAMES=1` in `VITE_UC_REAL=1` v `netlify.toml`, odločitev 22. 12. 2026) kaže prave
+urnike EzB od januarja 2026 do januarja 2027 s pravimi imeni, brez e-naslovov, telefonov in plač; stran ni
+indeksirana (`noindex`, `robots.txt`). Brez teh dveh spremenljivk (lokalno in v testih) so podatki izmišljeni
+(»Specialist 01« ipd.) in obstajata še testna računa `vodja@urnik-uc.test` (urednik urnika) in
+`specializant@urnik-uc.test`.
 
 ## Zagon na svojem računalniku
 

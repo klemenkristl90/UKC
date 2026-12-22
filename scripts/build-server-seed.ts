@@ -5,9 +5,51 @@ import '../src/data/db';
 import { buildDemoSeed, USE_REAL_DATA } from '../src/data/seed';
 import { extraDemoRows } from '../src/data/seed-mvp';
 
+import { buildRealSeed, REAL_ADMIN_ID, REAL_EMPLOYEE_ID } from '../src/data/seed-real';
+
+export const DEMO_PASSWORD = 'Urnik-demo-2027';
+/** Klemen's decision of 22. 12. 2026: the hosted demo shows the real EzB schedules with real names, and has two
+ *  sign-ins (the person who prepares the schedule, one employee). Set by netlify.toml; tests use the anonymised seed. */
+const REAL = process.env.UC_REAL_NAMES === '1';
+if (REAL) {
+  const r = buildRealSeed() as unknown as Record<string, any[]>;
+  // No salary figures and no invented events about real people: only the schedules themselves.
+  r.payslips = [];
+  // Nobody has a real address or phone here; the placeholder is not shown to colleagues.
+  for (const p of r.persons) { p.email = `${p.id}@demo.invalid`; p.shareContact = false; }
+  const users = [];
+  for (const a of r.accounts) {
+    const login = a.personId === REAL_ADMIN_ID ? 'admin@urnik-uc.test' : a.personId === REAL_EMPLOYEE_ID ? 'specialist@urnik-uc.test' : null;
+    a.email = login ?? `${a.personId}@demo.invalid`;
+    if (login) { r.persons.find((p) => p.id === a.personId)!.email = login; users.push({ accountId: a.id, email: login, password: DEMO_PASSWORD }); }
+  }
+  if (users.length !== 2) throw new Error('Both demo sign-ins must exist in the real data.');
+  earlierVersions(r);
+  const text = JSON.stringify({ tables: r, users });
+  if (/@(gmail|ukc-mb|ukc)\.|ukc\.invalid/i.test(text)) throw new Error('A real e-mail address must not be in the server seed.');
+  writeFileSync(new URL('../server/seed.generated.json', import.meta.url), text);
+  console.log('REAL NAMES', 'persons', r.persons.length, 'accounts', r.accounts.length, 'assignments', r.assignments.length, 'bytes', text.length);
+  process.exit(0);
+}
+
+/** Two months get an earlier published version, so "Prejšnje različice" in Uradni urnik has something to show:
+ *  the first publication, then a correction a few days later (two colleagues swapped a shift). */
+function earlierVersions(t: Record<string, any[]>) {
+  for (const [month, corrected] of [['2026-11', '2026-11-06T09:00:00.000Z'], ['2026-12', '2026-12-04T09:00:00.000Z']]) {
+    const cur = t.versions.find((v) => v.unit === 'EZB' && v.month === month && v.status === 'published');
+    if (!cur) continue;
+    const first = { ...cur, id: `${cur.id}_first`, number: 1 };
+    const rows = t.assignments.filter((a) => a.versionId === cur.id).map((a) => ({ ...a, id: `${a.id}_first`, versionId: first.id }));
+    const shifts = rows.filter((a) => a.date > `${month}-10` && /^B[DN]/.test(a.code));
+    const one = shifts[0], other = shifts.find((a) => a.date === one?.date && a.code !== one.code);
+    if (one && other) [one.personId, other.personId] = [other.personId, one.personId];
+    cur.number = 2; cur.publishedAt = corrected;
+    t.versions.push(first); t.assignments.push(...rows);
+  }
+}
+
 if (USE_REAL_DATA) throw new Error('The server seed must be built from anonymised data.');
 const t = buildDemoSeed() as unknown as Record<string, any[]>;
-export const DEMO_PASSWORD = 'Urnik-demo-2027';
 const spz = t.persons.find((p) => p.category === 'specializant')!.id as string;
 const LOGINS: [personId: string, email: string, roles: string[], editorOf: string[]][] = [
   ['SPEC01', 'admin@urnik-uc.test', ['superadmin', 'employee'], []],
@@ -71,19 +113,7 @@ for (const [k, rows] of Object.entries(extraDemoRows(t, { admin: 'SPEC01', speci
     }
   }
   t.periods.sort((a, b) => a.month.localeCompare(b.month));
-  // Two months get an earlier published version, so "Prejšnje različice" in Uradni urnik has something to show:
-  // the first publication, then a correction a few days later (two colleagues swapped a shift).
-  for (const [month, corrected] of [['2026-11', '2026-11-06T09:00:00.000Z'], ['2026-12', '2026-12-04T09:00:00.000Z']]) {
-    const cur = t.versions.find((v) => v.unit === 'EZB' && v.month === month && v.status === 'published');
-    if (!cur) continue;
-    const first = { ...cur, id: `${cur.id}_first`, number: 1 };
-    const rows = t.assignments.filter((a) => a.versionId === cur.id).map((a) => ({ ...a, id: `${a.id}_first`, versionId: first.id }));
-    const shifts = rows.filter((a) => a.date > `${month}-10` && /^B[DN]/.test(a.code));
-    const one = shifts[0], other = shifts.find((a) => a.date === one?.date && a.code !== one.code);
-    if (one && other) [one.personId, other.personId] = [other.personId, one.personId];
-    cur.number = 2; cur.publishedAt = corrected;
-    t.versions.push(first); t.assignments.push(...rows);
-  }
+  earlierVersions(t);
   // Leak check against every real id and name.
   const out = JSON.stringify(t).toLowerCase();
   for (const p of real.persons) for (const needle of [p.id, p.displayName]) if (needle && needle.length > 5 && out.includes(needle.toLowerCase())) throw new Error('Real person leaked into the server seed.');
