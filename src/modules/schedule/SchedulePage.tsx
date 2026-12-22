@@ -50,6 +50,7 @@ export function SchedulePage() {
   const standingT = useTable('standingWishes');
   const rulesT = useTable('coverageRules');
   const holidaysT = useTable('holidays');
+  const adjustmentsT = useTable('timeAdjustments');
 
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [view, setView] = useState<View>('EZB');
@@ -282,7 +283,7 @@ export function SchedulePage() {
     const existing = [...assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code })), ...others.filter((o) => o.date.startsWith(month)).map((o) => ({ personId: o.personId, date: o.date, code: o.code }))];
     // Everybody as close to a balance of 0 as possible; who also works elsewhere keeps the usual number of shifts here.
     const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
-    const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT });
+    const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT });
     const targets = new Map(aims.map((t) => [t.personId, t.entries]));
     const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
     setProposal({ ...res, who: [...new Set(res.edits.map((e) => e.rowId))], elsewhere: aims.filter((t) => t.basis === 'history').map((t) => t.personId) });
@@ -505,7 +506,7 @@ export function SchedulePage() {
               <ul className="sch-checklist">{proposal.gaps.slice(0, 12).map((g) => <li key={`${g.date}${g.group}`} className="red">{formatDate(g.date)}: {g.group}, manjka {g.missing}</li>)}{proposal.gaps.length > 12 && <li>… in še {proposal.gaps.length - 12}</li>}</ul>
             </>
           )}
-          {proposal.elsewhere.length > 0 && <p className="note">Pri {proposal.elsewhere.length} osebah (označene z *) je cilj povprečje zadnjih treh mesecev, ne saldo 0: na tem urniku so vsak mesec daleč pod obvezo, ker delajo tudi drugje, teh ur pa v aplikaciji še ni.</p>}
+          {proposal.elsewhere.length > 0 && <p className="note">Pri {proposal.elsewhere.length} osebah (označene z *) je cilj povprečje zadnjih treh mesecev, ne saldo 0: na tem urniku so vsak mesec daleč pod obvezo, ker delajo tudi drugje, teh ur pa v aplikaciji še ni. Ko pri osebi (klik na ime) vpišeš »Ure drugje ta mesec«, predlog tudi zanjo računa na saldo 0.</p>}
           <div className="sch-scroll" style={{ maxHeight: '34vh', overflow: 'auto' }}><table className="plain"><thead><tr><th>Oseba</th><th>Vpisov</th><th>Cilj</th></tr></thead>
             <tbody>{proposal.load.filter((l) => l.entries > 0).sort((a, b) => nameOf.get(a.personId)!.localeCompare(nameOf.get(b.personId)!, 'sl')).map((l) => <tr key={l.personId}><td>{nameOf.get(l.personId)}{proposal.elsewhere.includes(l.personId) ? ' *' : ''}</td><td>{l.entries}</td><td>{l.target}</td></tr>)}</tbody></table></div>
           <div className="row">

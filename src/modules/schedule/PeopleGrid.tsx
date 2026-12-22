@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
-import { personMonthStats } from '@/domain/hours';
+import { elsewhereHours, personMonthStats } from '@/domain/hours';
 import { checkRules } from '@/domain/rules';
 import type { Board } from '@/domain/schedule';
 import { crossUnitConflicts, uniqueAssignments, type UnitAssignment } from '@/domain/scheduleConflicts';
@@ -56,6 +56,8 @@ interface RowProps {
   seeBalance: boolean;
   /** Whole-month cells for the sums (the grid may show only one week). */
   statCells: Cells;
+  /** Hours worked elsewhere this month ("ure drugje"). */
+  elsewhere: number;
   editable: boolean;
   dnd: { start: (r: number, c: number) => void; drop: (r: number, c: number, copy: boolean) => void };
   onClearRow: (id: string) => void;
@@ -63,8 +65,8 @@ interface RowProps {
 
 const Row = memo(function Row(p: RowProps) {
   const stats = useMemo(
-    () => personMonthStats(p.person, p.month, p.statCells.filter((a): a is Assignment => !!a), p.types, p.holidays),
-    [p.person, p.month, p.statCells, p.types, p.holidays],
+    () => personMonthStats(p.person, p.month, p.statCells.filter((a): a is Assignment => !!a), p.types, p.holidays, p.elsewhere),
+    [p.person, p.month, p.statCells, p.types, p.holidays, p.elsewhere],
   );
   return (
     <tr role="row">
@@ -122,7 +124,7 @@ const Row = memo(function Row(p: RowProps) {
       <td className="sum pin p3">{stats.shifts}</td>
       <td className="sum pin p2">{p.seeBalance ? stats.hours : '–'}</td>
       <td className="sum pin p1">{p.seeBalance ? stats.obligation : '–'}</td>
-      <td className={`sum pin p0 ${p.seeBalance && stats.balance < 0 ? 'neg' : p.seeBalance && stats.balance > 0 ? 'pos' : ''}`}>{p.seeBalance ? `${stats.balance > 0 ? '+' : ''}${stats.balance}` : '–'}</td>
+      <td title={p.seeBalance && stats.elsewhere ? `Vključno z ${stats.elsewhere} h drugje (kroženje)` : undefined} className={`sum pin p0 ${p.seeBalance && stats.balance < 0 ? 'neg' : p.seeBalance && stats.balance > 0 ? 'pos' : ''}`}>{p.seeBalance ? `${stats.balance > 0 ? '+' : ''}${stats.balance}${stats.elsewhere ? '*' : ''}` : '–'}</td>
     </tr>
   );
 });
@@ -156,6 +158,7 @@ export function PeopleGrid(props: PeopleGridProps) {
   const types = useTable('shiftTypes');
   const rules = useTable('coverageRules');
   const holidays = useTable('holidays');
+  const adjustments = useTable('timeAdjustments');
   const allWishes = useTable('wishes');
   const standing = useTable('standingWishes');
   const [moreCodes, setMoreCodes] = useState(false);
@@ -380,7 +383,7 @@ export function PeopleGrid(props: PeopleGridProps) {
                     holidays={holidays} wishes={wishMaps.get(p.id)} flags={flagsByPerson.get(p.id)}
                     selFrom={inSel ? b!.c0 : -1} selTo={inSel ? b!.c1 : -1} act={isAct ? sel!.c : -1}
                     buf={isAct ? buf : null} hints={isAct ? hints : null} onName={props.onPerson}
-                    seeBalance={canSeeBalance(isAdmin, me?.id, p.id)} statCells={statCellsByPerson.get(p.id)!} editable={editable} dnd={dnd} onClearRow={clearRow} />
+                    seeBalance={canSeeBalance(isAdmin, me?.id, p.id)} statCells={statCellsByPerson.get(p.id)!} elsewhere={elsewhereHours(adjustments, p.id, month)} editable={editable} dnd={dnd} onClearRow={clearRow} />
                 );
               }),
             ])}

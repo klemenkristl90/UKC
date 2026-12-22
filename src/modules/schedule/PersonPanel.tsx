@@ -4,7 +4,7 @@ import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
 import { canSeeWishNotes } from '@/domain/permissions';
 import { formatDate, formatMonth, monthDates, parseMonth, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
-import { personMonthStats, round1 } from '@/domain/hours';
+import { elsewhereHours, personMonthStats, round1 } from '@/domain/hours';
 import { publishedVersions } from '@/domain/mySchedule';
 import { uniqueAssignments } from '@/domain/scheduleConflicts';
 import { describeWish, wishesForPerson, WISH_LABELS } from '@/domain/scheduleWishes';
@@ -40,6 +40,7 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   const submissions = useTable('wishSubmissions');
   const versions = useTable('versions');
   const all = useTable('assignments');
+  const adjustments = useTable('timeAdjustments');
   const { subject } = useSession();
   // Wish and submission notes: owner and superadmin only (a unit editor sees the wishes, not the notes).
   const seeNotes = canSeeWishNotes(subject, { id: personId, units: person?.units ?? [] });
@@ -48,9 +49,26 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   // Move focus into the panel when it opens or shows another person (keyboard and screen reader users).
   useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [personId]);
   useEffect(() => { setNote(person?.scheduleNote ?? ''); }, [personId, person?.scheduleNote]);
+  // "Ure drugje": hours worked outside the boards of the app this month (rotation, another department).
+  const elseRows = useMemo(() => adjustments.filter((a) => a.personId === personId && a.month === month), [adjustments, personId, month]);
+  const elsewhere = elsewhereHours(elseRows, personId, month);
+  const elseNote = elseRows.map((a) => a.note).filter(Boolean).join('; ');
+  const [elseHours, setElseHours] = useState(String(elsewhere || ''));
+  const [elseText, setElseText] = useState(elseNote);
+  useEffect(() => { setElseHours(String(elsewhere || '')); setElseText(elseNote); }, [personId, month, elsewhere, elseNote]);
+  const elseValue = Number(elseHours.replace(',', '.') || 0);
+  const elseValid = Number.isFinite(elseValue) && elseValue >= 0 && elseValue <= 400;
+  const saveElsewhere = () => {
+    if (!elseValid) return;
+    const id = `adj_else_${personId}_${month}`;
+    const old = elseRows.map((a) => a.id).filter((x) => x !== id);
+    if (old.length) db.remove('timeAdjustments', ...old);
+    if (elseValue === 0 && !elseText.trim()) { if (elseRows.some((a) => a.id === id)) db.remove('timeAdjustments', id); return; }
+    db.upsert('timeAdjustments', { id, personId, month, hours: round1(elseValue), note: elseText.trim(), enteredBy: subject?.personId ?? '', createdAt: new Date().toISOString() });
+  };
 
   const mine = useMemo(() => assignments.filter((a) => a.personId === personId), [assignments, personId]);
-  const stats = useMemo(() => (person ? personMonthStats(person, month, mine, types, holidays) : null), [person, month, mine, types, holidays]);
+  const stats = useMemo(() => (person ? personMonthStats(person, month, mine, types, holidays, elsewhere) : null), [person, month, mine, types, holidays, elsewhere]);
 
   /** Balance carried from earlier months of the same year (latest published versions of all units). */
   const carry = useMemo(() => {
@@ -61,8 +79,8 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
     const ids = new Set(pub.map((v) => v.id));
     const list = uniqueAssignments(all.filter((a) => a.personId === personId && ids.has(a.versionId)));
     const months = [...new Set(pub.map((v) => v.month))];
-    return { months: months.length, balance: round1(months.reduce((s, m) => s + personMonthStats(person, m, list, types, holidays).balance, 0)) };
-  }, [person, month, versions, all, personId, types, holidays]);
+    return { months: months.length, balance: round1(months.reduce((s, m) => s + personMonthStats(person, m, list, types, holidays, elsewhereHours(adjustments, personId, m)).balance, 0)) };
+  }, [person, month, versions, all, personId, types, holidays, adjustments]);
 
   const dayWishes = useMemo(
     () => (showWishes ? [...wishesForPerson(personId, monthDates(month), wishes, [], { notes: seeNotes })].sort((a, b) => a[0].localeCompare(b[0])) : []),
@@ -88,10 +106,25 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
         <p className="note">{formatMonth(month)}, {versionLabel}</p>
         <div className="kv">
           <span>Razpisane ure</span><b>{stats.hours}</b>
+          {stats.elsewhere > 0 && <><span>Ure drugje (kroženje)</span><b>{stats.elsewhere}</b></>}
           <span>Obveza ({person.employmentPct} %)</span><b>{stats.obligation}</b>
           {carry && <><span>Prenos iz {carry.months === 1 ? 'prejšnjega meseca' : `prejšnjih ${carry.months} mesecev`}</span><b className={carry.balance < 0 ? 'red' : ''}>{sign(carry.balance)}</b>
             <span>Skupaj s prenosom</span><b>{sign(round1(carry.balance + stats.balance))}</b></>}
         </div>
+        {isAdmin && <div className="sch-else">
+          <label htmlFor="sch-else-h"><b>Ure drugje ta mesec</b></label>
+          <p className="note">Kroženje ali delo na drugem oddelku, ki ga ni v urnikih aplikacije. Šteje v saldo in v predlog urnika.</p>
+          <div className="row">
+            <input id="sch-else-h" inputMode="decimal" value={elseHours} onChange={(e) => setElseHours(e.target.value)} placeholder="0" aria-invalid={!elseValid} style={{ width: 80 }} />
+            <span>h</span>
+            <input aria-label="Opomba k uram drugje" value={elseText} onChange={(e) => setElseText(e.target.value)} placeholder="Npr. OIIM Ptuj" style={{ flex: 1, minWidth: 0 }} />
+          </div>
+          {elseNote && <p className="note">{elseNote}</p>}
+          <div className="row">
+            <button type="button" className="small" disabled={!elseValid || (elseValue === elsewhere && elseText.trim() === elseNote)} onClick={saveElsewhere}>Shrani ure drugje</button>
+            {!elseValid && <span className="red">Vpiši število ur od 0 do 400.</span>}
+          </div>
+        </div>}
       </div>}
 
       <div className="panel">

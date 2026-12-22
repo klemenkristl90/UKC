@@ -123,6 +123,41 @@ test.describe('C. Urnik', () => {
     expect(versions.some((v: any) => v.status === 'published')).toBe(true);
   });
 
+  test('administrator vpiše »ure drugje«: saldo osebe se popravi, oseba sama jih vidi, drugi ne', async ({ browser }) => {
+    const admin = await as(browser, USERS.admin);
+    await open(admin, 'urnik');
+    await admin.locator('#sch-month').selectOption('2027-01');
+    const row = admin.locator('tr', { has: admin.locator('button.sch-name') }).first();
+    const balance = async () => Number((await row.locator('td.sum.p0').innerText()).replace('*', '').replace('+', ''));
+    const before = await balance();
+    await row.locator('button.sch-name').click();
+    const panel = admin.locator('aside.sch-drawer');
+    await panel.locator('#sch-else-h').fill('500');
+    await expect(panel.getByRole('button', { name: 'Shrani ure drugje' })).toBeDisabled();
+    await panel.locator('#sch-else-h').fill('40');
+    await panel.getByLabel('Opomba k uram drugje').fill('Kroženje, preizkus');
+    await panel.getByRole('button', { name: 'Shrani ure drugje' }).click();
+    await saved(admin);
+    await expect(panel.locator('.kv').first()).toContainText('Ure drugje (kroženje)');
+    expect(await balance()).toBe(before + 40);
+    await expect(row.locator('td.sum.p0')).toContainText('*');
+    const rows = (await state(admin)).tables.timeAdjustments as { personId: string; hours: number; id: string }[];
+    expect(rows).toHaveLength(1);
+    // Somebody else never receives the row.
+    const other = await as(browser, USERS.specialist);
+    const theirs = ((await state(other)).tables.timeAdjustments ?? []) as { personId: string }[];
+    const me = (await state(other)).me.personId;
+    expect(theirs.filter((r) => r.personId !== me)).toHaveLength(0);
+    // Back to 0 removes the row again.
+    await panel.locator('#sch-else-h').fill('0');
+    await panel.getByLabel('Opomba k uram drugje').fill('');
+    await panel.getByRole('button', { name: 'Shrani ure drugje' }).click();
+    await saved(admin);
+    expect(await balance()).toBe(before);
+    expect((await state(admin)).tables.timeAdjustments).toHaveLength(0);
+    await admin.context().close(); await other.context().close();
+  });
+
   test('urnik na telefonu: uporabnik vidi svoj in uradni urnik @mobile', async ({ browser }) => {
     const user = await as(browser, USERS.specialist, { width: 390, height: 844 });
     await expect(user.getByRole('heading', { name: 'Moj urnik', exact: true })).toBeVisible();

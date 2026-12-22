@@ -1064,3 +1064,5 @@ table.sch-grid td.sch-over::after{content:'!';position:absolute;top:0;right:0;wi
   table.sch-grid .sum.pin.p3{right:162px;box-shadow:-1px 0 0 var(--line-strong),-6px 0 8px -6px rgb(0 0 0/.18)}
 }
 table.sch-grid .sum.pos{color:inherit}
+.sch-else{margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#e5e5e5);display:grid;gap:6px}
+.sch-else .row{gap:6px;align-items:center}

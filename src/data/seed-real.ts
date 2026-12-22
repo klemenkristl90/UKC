@@ -8,6 +8,8 @@ import { DEFAULT_SHIFT_TYPES, normalizeCode } from '@/domain/shiftTypes';
 import { DEFAULT_COVERAGE_RULES } from '@/domain/coverage';
 import { slovenianHolidays } from '@/domain/holidays';
 import { iso } from '@/domain/dates';
+import { personMonthStats } from '@/domain/hours';
+import { ezpElsewhere } from './seed-real-ezp';
 
 interface RawPerson { id: string; displayName: string; category: 'specialist' | 'specializant' | 'guest'; pct: number }
 const data = real as unknown as { persons: RawPerson[]; months: Record<string, Record<string, Record<string, string>>> };
@@ -52,6 +54,13 @@ export function buildRealSeed(): State {
   }
   const periods = REAL_MONTHS.map((month) => ({ id: month, month, wishDeadline: `${month}-15`, status: 'published' as const }));
   periods.push({ id: '2027-02', month: '2027-02', wishDeadline: '2027-01-15', status: 'collecting' as never });
+  const shiftTypes = DEFAULT_SHIFT_TYPES.map((t) => ({ ...t, id: t.code }));
+  const holidays = [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date }));
+  const timeAdjustments = ezpElsewhere(persons, data.months, holidays, (pid, month) => {
+    const p = persons.find((x) => x.id === pid)!;
+    const vid = REAL_VERSION_ID(month);
+    return personMonthStats(p, month, assignments.filter((a) => a.personId === pid && a.versionId === vid), shiftTypes, holidays).hours;
+  }, REAL_ADMIN_ID);
   return {
     units: [
       { id: 'EZB', name: 'Enota za bolezni', layout: 'people' }, { id: 'EZP', name: 'Enota za poškodbe', layout: 'people' },
@@ -59,10 +68,10 @@ export function buildRealSeed(): State {
       { id: 'PRIP', name: 'Pripravniki', layout: 'posts' },
     ],
     persons, accounts,
-    shiftTypes: DEFAULT_SHIFT_TYPES.map((t) => ({ ...t, id: t.code })),
+    shiftTypes,
     coverageRules: DEFAULT_COVERAGE_RULES,
-    holidays: [2026, 2027, 2028, 2029, 2030].flatMap(slovenianHolidays).map((h) => ({ ...h, id: h.date })),
+    holidays,
     periods, wishes: [], standingWishes: [], wishSubmissions: [], versions, assignments,
-    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: DEMO_PAYSLIPS, requests: [], timeAdjustments: [], payRates: [], monthConfirmations: [],
+    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: DEMO_PAYSLIPS, requests: [], timeAdjustments, payRates: [], monthConfirmations: [],
   };
 }

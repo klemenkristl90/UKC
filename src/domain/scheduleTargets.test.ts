@@ -27,4 +27,14 @@ describe('scheduleTargets', () => {
   it('a newcomer without history is treated as a person of this board', () => {
     expect(scheduleTargets({ month: '2027-02', people: [person('n')], history: [], existing: [], types, holidays })[0].basis).toBe('balance');
   });
+  it('hours elsewhere entered for the month make the target exact: balance 0 with those hours counted', () => {
+    const [t] = scheduleTargets({ month: '2027-02', people: [person('c')], history: [...shifts('c', '2027-01', 4), ...shifts('c', '2026-12', 6)], existing: [], types, holidays,
+      elsewhere: [{ personId: 'c', month: '2027-02', hours: 80 }] });
+    expect(t).toEqual({ personId: 'c', entries: 6, basis: 'balance' });
+  });
+  it('hours elsewhere known only for past months do not change the aim: the person is likely still away', () => {
+    const [t] = scheduleTargets({ month: '2027-02', people: [person('c')], history: shifts('c', '2027-01', 4), existing: [], types, holidays,
+      elsewhere: [{ personId: 'c', month: '2027-01', hours: 112 }] });
+    expect(t).toEqual({ personId: 'c', entries: 4, basis: 'history' });
+  });
 });
