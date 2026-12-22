@@ -115,7 +115,7 @@ function RemoteApp() {
   useEffect(() => { startRemote(); }, []);
   const session = useMemo(() => ({ personId: remote.personId, signOut: () => { void signOutRemote(); } }), [remote.personId]);
   if (remote.phase === 'loading') return <div className="app-splash" role="status"><span className="app-mark" aria-hidden="true"><Icon name="moj-urnik" size={20} /></span><p>Nalagam Urnik UC …</p></div>;
-  if (remote.phase === 'must-change') return <AuthFrame><ForcedPasswordChange name={remote.name} /></AuthFrame>;
+  if (remote.phase === 'must-change') return <AuthFrame><ForcedPasswordChange name={remote.name} askEmail={remote.askEmail} /></AuthFrame>;
   if (remote.phase === 'signed-out') return <AuthFrame>{remote.error && <p className="auth-error" role="alert">{remote.error}</p>}<RemoteAuth /></AuthFrame>;
   return (
     <SessionProvider remote={session}>

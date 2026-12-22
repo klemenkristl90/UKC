@@ -98,6 +98,55 @@ describe('registration', () => {
     expect(Object.keys(r.data.errors).sort()).toEqual(['email', 'firstName', 'password', 'passwordConfirm', 'phone', 'terms', 'units']);
     expect((await c.call('/register', { ...REG, email: 'admin@urnik-uc.test' })).data.errors.email).toMatch(/že obstaja/);
   });
+  it('confirmation e-mail, approval e-mail and forgotten password by e-mail', async () => {
+    const c = client();
+    outbox.length = 0;
+    const email = 'potrdi@example.org';
+    const r = await c.call('/register', { ...REG, email });
+    expect(r.data.mailed).toBe(true);
+    expect(outbox).toHaveLength(1);
+    const token = /verify=([\w-]+)/.exec(outbox[0].text)![1];
+    expect((await c.call('/verify', { token: 'napacen' })).status).toBe(400);
+    expect((await c.call('/verify', { token })).status).toBe(200);
+    expect((await c.call('/verify', { token })).status).toBe(400);
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    const acc = (await admin.call('/state')).data.tables.accounts.find((a: any) => a.email === email);
+    expect(acc.emailVerifiedAt).toBeTruthy();
+    outbox.length = 0;
+    await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [{ ...acc, status: 'active' }] }] });
+    expect(outbox.map((m) => m.subject)).toEqual(['Urnik UC: račun je odobren']);
+    // Forgotten password: the link goes straight to the person, the administrators are not bothered.
+    outbox.length = 0;
+    expect((await c.call('/forgot', { email })).data.mailed).toBe(true);
+    const rt = /reset=([\w-]+)/.exec(outbox[0].text)![1];
+    expect((await c.call('/reset', { token: rt, password: 'Novo12345', passwordConfirm: 'Novo12345' })).status).toBe(200);
+    expect((await c.login(email, 'Novo12345')).status).toBe(200);
+  });
+  it('temporary password with a placeholder address: the person enters their own e-mail at the first sign-in', async () => {
+    const c = client();
+    const admin = c.fork();
+    await admin.login('admin@urnik-uc.test');
+    const st = (await admin.call('/state')).data.tables;
+    const acc = st.accounts.find((a: any) => a.personId === 'SPEC02');
+    await admin.call('/mutate', { ops: [{ table: 'accounts', upsert: [{ ...acc, email: 'spec02@ukc.invalid' }] }] });
+    const tmp = (await admin.call('/temp-password', { accountId: acc.id })).data;
+    expect((await c.login(tmp.email, tmp.password)).status).toBe(200);
+    expect((await c.call('/state')).data.askEmail).toBe(true);
+    const own = (await admin.call('/temp-password', { accountId: acc.id, password: 'kratko' }));
+    expect(own.status).toBe(400);
+    const chosen = (await admin.call('/temp-password', { accountId: acc.id, password: 'Izbrano2026' })).data;
+    expect(chosen.password).toBe('Izbrano2026');
+    expect((await c.login(chosen.email, 'Izbrano2026')).status).toBe(200);
+    tmp.password = 'Izbrano2026';
+    const bad = await c.call('/password', { current: tmp.password, password: 'Novo12345', email: 'spet@x.invalid' });
+    expect(bad.status).toBe(400);
+    outbox.length = 0;
+    expect((await c.call('/password', { current: tmp.password, password: 'Novo12345', email: 'Prava@Example.org' })).status).toBe(200);
+    expect(outbox.map((m) => m.to)).toEqual(['prava@example.org']);
+    expect((await c.login('prava@example.org', 'Novo12345')).status).toBe(200);
+    expect((await c.call('/state')).data.askEmail).toBeUndefined();
+  });
   it('new account waits for the administrator, then signs in', async () => {
     const c = client();
     expect((await c.call('/register', REG)).status).toBe(201);

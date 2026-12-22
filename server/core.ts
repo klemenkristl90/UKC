@@ -230,6 +230,47 @@ async function overLimit(store: Store, key: string, max: number, windowMs: numbe
   return c.n > max;
 }
 
+/** Mail goes only to real addresses and only when the host configured delivery and the public address. */
+const canMail = (env: Env, to: string) => !!env.mail && !!env.origin && !/\.(test|invalid)$/.test(to);
+async function sendMail(env: Env, m: Mail) {
+  try { await env.mail!([m]); } catch (e) { console.error('mail failed', e instanceof Error ? e.message : e); }
+}
+const FOOT = '\n\nTo sporočilo je poslala aplikacija Urnik UC.';
+async function issueToken(store: Store, prefix: 'verify' | 'reset', accountId: string, ttl: number, env: Env): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  await store.set(`${prefix}:${sha(token)}`, { accountId, exp: (env.now?.() ?? Date.now()) + ttl });
+  return token;
+}
+async function sendVerification(store: Store, env: Env, account: Row, name: string) {
+  if (!canMail(env, account.email)) return;
+  const token = await issueToken(store, 'verify', account.id, 3 * DAY, env);
+  await sendMail(env, { to: account.email, subject: 'Urnik UC: potrdi e-naslov', text: `Pozdravljen(a) ${name},\n\nza potrditev e-naslova odpri povezavo (velja 3 dni):\n${env.origin}/?verify=${token}\n\nPo potrditvi registracijo pregleda administrator urnika; o odločitvi dobiš sporočilo.${FOOT}` });
+}
+
+/** Opens the link from the confirmation e-mail. */
+async function verify(req: Request, store: Store, env: Env): Promise<Response> {
+  const key = `verify:${sha(String((await body(req)).token ?? ''))}`;
+  const r = await store.get<{ accountId: string; exp: number }>(key);
+  if (!r || r.value.exp < (env.now?.() ?? Date.now())) return fail(400, 'Povezava ni veljavna ali je potekla. Na prijavi zahtevaj novo.');
+  const at = new Date().toISOString();
+  await update<Row[]>(store, tkey('accounts'), [], (l) => l.map((a) => (a.id === r.value.accountId ? { ...a, emailVerifiedAt: a.emailVerifiedAt ?? at } : a)));
+  await store.delete(key);
+  await bumpRev(store);
+  return json(200, { ok: true });
+}
+
+/** A new confirmation link; same answer whether the account exists or not. */
+async function resendVerify(req: Request, store: Store, env: Env): Promise<Response> {
+  const email = normEmail((await body(req)).email);
+  if (await overLimit(store, `ver|${email}`, 3, 3600_000, env.now?.() ?? Date.now())) return fail(429, 'Preveč zahtev. Poskusi znova čez eno uro.');
+  const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => normEmail(a.email) === email);
+  if (account && !account.emailVerifiedAt && account.status === 'pending_approval') {
+    const person = ((await store.get<Row[]>(tkey('persons')))?.value ?? []).find((p) => p.id === account.personId);
+    await sendVerification(store, env, account, String(person?.firstName ?? ''));
+  }
+  return json(200, { ok: true });
+}
+
 async function register(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const at = env.now?.() ?? Date.now();
@@ -271,7 +312,8 @@ async function register(req: Request, store: Store, env: Env): Promise<Response>
   await update<Row[]>(store, tkey('notifications'), [], (l) => [...l, ...admins.map((personId) => ({ id: newId('ntf'), personId, kind: 'user_registered', read: false, createdAt: now, link: 'uporabniki', text: `Nova registracija čaka na odobritev: ${person.displayName}.` }))]);
   await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: now, actorId: person.id, action: 'user.registered', detail: `${person.displayName} čaka na odobritev` }]);
   await bumpRev(store);
-  return json(201, { ok: true, status: 'pending_approval' });
+  await sendVerification(store, env, account, firstName);
+  return json(201, { ok: true, status: 'pending_approval', mailed: canMail(env, email) });
 }
 
 async function login(req: Request, store: Store, env: Env): Promise<Response> {
@@ -309,7 +351,7 @@ async function logout(req: Request, store: Store, env: Env): Promise<Response> {
 }
 
 /** Forgotten password without an e-mail service: the request lands with the administrators, who hand over a one-time link. */
-async function forgot(req: Request, store: Store): Promise<Response> {
+async function forgot(req: Request, store: Store, env: Env): Promise<Response> {
   const email = normEmail((await body(req)).email);
   const users = (await store.get<User[]>('users'))?.value ?? [];
   const user = users.find((u) => u.email === email);
@@ -317,6 +359,12 @@ async function forgot(req: Request, store: Store): Promise<Response> {
     const t = await loadTables(store, ['accounts', 'persons']);
     const account = t.accounts.find((a) => a.id === user.accountId);
     const person = t.persons.find((p) => p.id === account?.personId);
+    if (account?.status === 'active' && canMail(env, email)) {
+      if (await overLimit(store, `fgt|${email}`, 3, 3600_000, env.now?.() ?? Date.now())) return json(200, { ok: true, mailed: true });
+      const token = await issueToken(store, 'reset', account.id, 2 * 3600_000, env);
+      await sendMail(env, { to: email, subject: 'Urnik UC: novo geslo', text: `Pozdravljen(a),\n\nza nastavitev novega gesla odpri povezavo (velja 2 uri):\n${env.origin}/?reset=${token}\n\nČe gesla nisi zahteval(a), sporočila ne upoštevaj.${FOOT}` });
+      return json(200, { ok: true, mailed: true });
+    }
     const admins = t.accounts.filter((a) => a.status === 'active' && (a.roles ?? []).includes('superadmin')).map((a) => a.personId);
     const now = new Date().toISOString();
     const tag = `pwreq:${user.accountId}`;
@@ -325,7 +373,7 @@ async function forgot(req: Request, store: Store): Promise<Response> {
     await bumpRev(store);
   }
   // Same answer whether the account exists or not.
-  return json(200, { ok: true });
+  return json(200, { ok: true, mailed: canMail(env, email) });
 }
 
 async function resetLink(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
@@ -348,14 +396,19 @@ function temporaryPassword(): string {
 /** The administrator creates the sign-in: a one-time password that the person must replace at the first sign-in. */
 async function tempPassword(req: Request, store: Store, me: Me): Promise<Response> {
   if (!me.roles.includes('superadmin')) return fail(403, 'Začasno geslo nastavi administrator.');
-  const { accountId } = await body(req);
+  const b = await body(req);
+  const { accountId } = b;
   const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === accountId);
   if (!account) return fail(404, 'Računa ni.');
   if (account.id === me.accountId) return fail(400, 'Svoje geslo spremeniš v Profilu.');
   if (account.status !== 'active' && account.status !== 'invited') return fail(400, 'Račun ni aktiven. Najprej ga odobri ali znova aktiviraj.');
   const email = normEmail(account.email);
   if (!validEmail(email)) return fail(400, 'Račun nima veljavnega e-naslova. Popravi ga v podatkih osebe.');
-  const password = temporaryPassword();
+  // The administrator may choose the starting password (it still must be replaced at the first sign-in).
+  const chosen = typeof b.password === 'string' && b.password ? b.password : null;
+  const weak = chosen ? passwordProblem(chosen) : null;
+  if (weak) return fail(400, weak);
+  const password = chosen ?? temporaryPassword();
   const pass = await hashPassword(password);
   const now = new Date().toISOString();
   await update<User[]>(store, 'users', [], (list) => {
@@ -398,7 +451,9 @@ async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   return json(200, { ok: true });
 }
 
-async function changePassword(req: Request, store: Store, me: Me): Promise<Response> {
+/** Accounts made from the schedules start with a placeholder address; the person enters their own at the first sign-in. */
+const PLACEHOLDER_MAIL = /\.invalid$/;
+async function changePassword(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   const b = await body(req);
   const users = (await store.get<User[]>('users'))?.value ?? [];
   const user = users.find((u) => u.accountId === me.accountId);
@@ -406,9 +461,22 @@ async function changePassword(req: Request, store: Store, me: Me): Promise<Respo
   const pw = passwordProblem(b.password);
   if (pw) return fail(400, pw, { errors: { password: pw } });
   if (b.password === b.current) return fail(400, 'Novo geslo naj bo drugačno od trenutnega.', { errors: { password: 'Novo geslo naj bo drugačno od trenutnega.' } });
+  const account = ((await store.get<Row[]>(tkey('accounts')))?.value ?? []).find((a) => a.id === me.accountId);
+  let newEmail: string | null = null;
+  if (account && PLACEHOLDER_MAIL.test(String(account.email))) {
+    newEmail = normEmail(b.email);
+    if (!validEmail(newEmail) || PLACEHOLDER_MAIL.test(newEmail) || /\.test$/.test(newEmail)) return fail(400, 'Vpiši svoj veljaven e-naslov.', { errors: { email: 'Vpiši svoj veljaven e-naslov.' } });
+    if (users.some((u) => u.email === newEmail && u.accountId !== me.accountId)) return fail(400, 'Ta e-naslov že uporablja drug račun.', { errors: { email: 'Ta e-naslov že uporablja drug račun.' } });
+  }
   const pass = await hashPassword(b.password);
   const epoch = (user.epoch ?? 0) + 1;
-  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass, epoch, mustChange: false } : u)));
+  await update<User[]>(store, 'users', [], (l) => l.map((u) => (u.accountId === me.accountId ? { ...u, pass, epoch, mustChange: false, ...(newEmail ? { email: newEmail } : {}) } : u)));
+  if (newEmail && account) {
+    await update<Row[]>(store, tkey('accounts'), [], (l) => l.map((a) => (a.id === account.id ? { ...a, email: newEmail } : a)));
+    await update<Row[]>(store, tkey('persons'), [], (l) => l.map((p) => (p.id === account.personId ? { ...p, email: newEmail } : p)));
+    await bumpRev(store);
+    await sendVerification(store, env, { ...account, email: newEmail }, '');
+  }
   // This device stays signed in; every other session of the account ends.
   const token = cookieOf(req);
   if (token) await update<Session | null>(store, `sess:${sha(token)}`, null, (x) => (x ? { ...x, epoch } : x));
@@ -421,6 +489,18 @@ class Conflict extends Error {}
 /** `base` = the rows as the sender last saw them (JSON, null = did not exist); `versionStatus` = the state of the schedule
  *  versions the sender believes it is writing into. Both let the server refuse a change made on a stale screen. */
 interface Op { table: string; upsert?: Row[]; remove?: string[]; base?: Record<string, string | null>; versionStatus?: Record<string, string> }
+
+/** The person learns by e-mail when the administrator approves or rejects the registration. */
+async function mailDecisions(put: Map<string, Row> | undefined, before: Row[], env: Env) {
+  if (!put?.size) return;
+  const was = new Map(before.map((a) => [a.id as string, a]));
+  for (const a of put.values()) {
+    const prev = was.get(a.id);
+    if (prev?.status !== 'pending_approval' || a.status === 'pending_approval' || !canMail(env, String(a.email))) continue;
+    const ok = a.status === 'active';
+    await sendMail(env, { to: String(a.email), subject: ok ? 'Urnik UC: račun je odobren' : 'Urnik UC: registracija ni odobrena', text: ok ? `Tvoj račun je odobren. Prijavi se z e-naslovom in geslom, ki si ju izbral(a):\n${env.origin}/${FOOT}` : `Registracije administrator urnika ni odobril. Za več informacij se obrni nanj.${FOOT}` });
+  }
+}
 
 /** New notifications also go out by e-mail when the host configured delivery. Failures never block the change. */
 async function mailNotifications(put: Map<string, Row> | undefined, before: Record<string, Row[]>, env: Env) {
@@ -516,6 +596,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
         return [...kept, ...fresh.values()];
       });
     }
+    await mailDecisions(acc?.put, before.accounts, env);
     await Promise.all([mailNotifications(plan.get('notifications')?.put, before, env), pushNotifications(store, plan.get('notifications')?.put, before, env)]);
   } catch (e) {
     if (e instanceof Conflict) return fail(409, e.message || 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
@@ -538,15 +619,17 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
       if (path === '/register') return await register(req, store, env);
       if (path === '/login') return await login(req, store, env);
       if (path === '/logout') return await logout(req, store, env);
-      if (path === '/forgot') return await forgot(req, store);
+      if (path === '/forgot') return await forgot(req, store, env);
+      if (path === '/verify') return await verify(req, store, env);
+      if (path === '/resend-verify') return await resendVerify(req, store, env);
       if (path === '/reset') return await reset(req, store, env);
     }
     const cur = await currentUser(req, store, env);
     if (!cur) return fail(401, 'Prijava je potrebna.');
     if (cur.mustChange) {
       // Nothing opens until the password the administrator set is replaced.
-      if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
-      if (req.method === 'GET' && path === '/state') return json(200, { mustChangePassword: true, rev: '', me: { personId: cur.me.personId, accountId: cur.me.accountId, name: cur.person.displayName }, tables: {} });
+      if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me, env);
+      if (req.method === 'GET' && path === '/state') return json(200, { mustChangePassword: true, rev: '', me: { personId: cur.me.personId, accountId: cur.me.accountId, name: cur.person.displayName }, askEmail: PLACEHOLDER_MAIL.test(String(cur.account.email)), tables: {} });
       return fail(403, 'Najprej zamenjaj začasno geslo.', { status: 'must_change_password' });
     }
     if (req.method === 'GET' && path === '/state') {
@@ -559,7 +642,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/temp-password') return await tempPassword(req, store, cur.me);
-    if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me);
+    if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me, env);
     return fail(404, 'Ni take poti.');
   } catch (e) {
     if (e instanceof Forbidden) return fail(400, e.message);
