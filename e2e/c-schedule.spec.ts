@@ -34,6 +34,14 @@ test.describe('C. Urnik', () => {
     await saved(admin);
     const rows = (await state(admin)).tables.assignments as { wishOverride?: { by: string } }[];
     expect(rows.filter((a) => a.wishOverride).length).toBe(1);
+    // Absences from submitted wishes in one click, and the proposal explains its three steps.
+    await admin.getByRole('button', { name: 'Vpiši želje' }).click();
+    await expect(dialog(admin)).toContainText('odsotnosti iz oddanih želja');
+    await dialog(admin).getByRole('button', { name: 'Prekliči' }).click();
+    await admin.getByRole('button', { name: /Predlog po željah/ }).click();
+    await expect(dialog(admin)).toContainText('Obvezna zasedenost');
+    await expect(dialog(admin)).toContainText('Saldo');
+    await dialog(admin).getByRole('button', { name: 'Prekliči' }).click();
     // Leave the month as it was for the tests that follow.
     await admin.getByRole('button', { name: 'Izbriši osnutek' }).click();
     await dialog(admin).getByRole('button', { name: 'Izbriši osnutek' }).click();

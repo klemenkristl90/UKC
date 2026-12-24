@@ -211,7 +211,7 @@ function Coverage({ actor }: { actor: string }) {
   return (
     <div>
       <div className="row ot-between">
-        <p className="note ot-grow">Koliko oseb mora biti na skupini izmen na dan. Pravilo za delovnik ali vikend/praznik ima prednost pred pravilom "vsak dan". Potrjeno je samo: BN točno 2.</p>
+        <p className="note ot-grow">Koliko oseb mora biti na skupini izmen na dan in kako strogo: obvezno ali priporočeno. Izmene same (ure, skupina) urejaš pri kodah izmen. Pravilo za delovnik ali vikend/praznik ima prednost pred pravilom "vsak dan". Potrjeno je samo: BN točno 2.</p>
         <button className="pri" onClick={() => edit(null)}>Dodaj pravilo</button>
       </div>
       <Feedback result={result} />
@@ -230,16 +230,21 @@ function Coverage({ actor }: { actor: string }) {
           </Field>
           <Field label="Minimum"><input type="number" min={0} step={1} value={Number.isFinite(draft.min) ? draft.min : ''} onChange={(e) => setDraft({ ...draft, min: e.target.value === '' ? NaN : Number(e.target.value) })} /></Field>
           <Field label="Maksimum" hint="Prazno = brez omejitve."><input type="number" min={0} step={1} value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value })} /></Field>
+          <Field label="Stopnja" hint="Obvezno: vrzel je napaka, predlog jo zapolni najprej. Priporočeno: zapolni se, če so ljudje še prosti; vrzel je samo opozorilo.">
+            <select value={draft.level ?? 'required'} onChange={(e) => setDraft({ ...draft, level: e.target.value as CoverageRule['level'] })}>
+              <option value="required">Obvezno</option><option value="recommended">Priporočeno</option>
+            </select>
+          </Field>
           <label className="ot-check"><input type="checkbox" checked={!!draft.assumption} onChange={(e) => setDraft({ ...draft, assumption: e.target.checked })} /> Predpostavka (ni potrjeno)</label>
         </EditCard>
       )}
       <div className="ot-scroll">
         <table className="plain ot-table">
-          <thead><tr><th>Enota</th><th>Skupina</th><th>Vrsta dneva</th><th>Min</th><th>Max</th><th /><th /></tr></thead>
+          <thead><tr><th>Enota</th><th>Skupina</th><th>Vrsta dneva</th><th>Min</th><th>Max</th><th>Stopnja</th><th /><th /></tr></thead>
           <tbody>
             {[...rules].sort((a, b) => a.unit.localeCompare(b.unit) || a.group.localeCompare(b.group)).map((r) => (
               <tr key={r.id}>
-                <td>{r.unit}</td><td><b>{r.group}</b></td><td>{DAY_TYPE[r.dayType]}</td><td>{r.min}</td><td>{r.max ?? 'brez omejitve'}</td>
+                <td>{r.unit}</td><td><b>{r.group}</b></td><td>{DAY_TYPE[r.dayType]}</td><td>{r.min}</td><td>{r.max ?? 'brez omejitve'}</td><td>{r.level === 'recommended' ? 'priporočeno' : <b>obvezno</b>}</td>
                 <td>{r.assumption ? <Assumed /> : 'potrjeno'}</td>
                 <td className="ot-nowrap">
                   <button className="small" onClick={() => edit(r)} aria-label={`Uredi pravilo ${r.group}`}>Uredi</button>{' '}

@@ -18,6 +18,8 @@ export interface CoverageCell {
   min: number | null;
   max: number | null;
   ok: boolean;
+  /** Level of the rule that applies; a gap of a 'recommended' rule is a warning, not an error. */
+  level: 'required' | 'recommended';
 }
 
 export function ruleFor(rules: CoverageRule[], group: string, date: ISODate, holidays: Holiday[]): CoverageRule | undefined {
@@ -49,7 +51,7 @@ export function coverage(
       const count = counts.get(`${group}|${date}`) ?? 0;
       const rule = ruleFor(rules, group, date, holidays);
       const ok = !rule || (count >= rule.min && (rule.max === null || count <= rule.max));
-      return { group, date, count, min: rule?.min ?? null, max: rule?.max ?? null, ok };
+      return { group, date, count, min: rule?.min ?? null, max: rule?.max ?? null, ok, level: rule?.level ?? 'required' };
     });
   }
   return out;

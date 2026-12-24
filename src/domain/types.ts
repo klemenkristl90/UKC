@@ -128,6 +128,8 @@ export interface CoverageRule {
   dayType: 'all' | 'weekday' | 'weekend_holiday';
   min: number;
   max: number | null;
+  /** 'required' (default): a gap is an error and is filled first. 'recommended': filled when people are left, a gap is only a warning. */
+  level?: 'required' | 'recommended';
   assumption?: boolean;
 }
 
@@ -152,6 +154,7 @@ export type WishType =
   | 'LD' // dopust
   | 'SI' // izobraževanje
   | 'BS' // bolniška
+  | 'KU' // koriščenje ur
   | 'EXT' // zunanja obveznost
   | 'MENTOR'; // mentorski dan
 

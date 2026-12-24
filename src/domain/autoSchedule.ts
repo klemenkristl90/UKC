@@ -32,13 +32,13 @@ export interface ProposalInput {
 }
 export interface Proposal {
   edits: { rowId: string; colId: ISODate; value: string }[];
-  /** Days and groups where the rule could not be met. */
-  gaps: { date: ISODate; group: string; missing: number }[];
+  /** Days and groups where the rule could not be met, with the level of the rule and why nobody was left. */
+  gaps: { date: ISODate; group: string; missing: number; level: 'required' | 'recommended'; why: string }[];
   /** How many entries each person gets (existing + proposed) against the target. */
   load: { personId: string; entries: number; target: number }[];
 }
 
-const AWAY = new Set(['X', 'LD', 'SI', 'BS', 'EXT', 'F']);
+const AWAY = new Set(['X', 'LD', 'SI', 'BS', 'KU', 'EXT', 'F']);
 const entryHours = 12;
 
 export function proposeSchedule(inp: ProposalInput): Proposal {
@@ -58,7 +58,10 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
 
   const run = (pid: string, date: ISODate): number => {
     let n = 0;
-    for (let d = addDays(date, -1); taken.has(`${pid}|${d}`) && map.get(taken.get(`${pid}|${d}`)!)?.kind === 'shift' && n < 10; d = addDays(d, -1)) n++;
+    const works = (d: ISODate) => map.get(taken.get(`${pid}|${d}`) ?? '')?.kind === 'shift';
+    for (let d = addDays(date, -1); works(d) && n < 10; d = addDays(d, -1)) n++;
+    // Days after count too: places are filled in passes, so a later day may already be taken.
+    for (let d = addDays(date, 1); works(d) && n < 10; d = addDays(d, 1)) n++;
     return n;
   };
   const allowed = (p: Person, date: ISODate, night: boolean): boolean => {
@@ -97,29 +100,42 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
   const edits: Proposal['edits'] = [];
   const gaps: Proposal['gaps'] = [];
   const groups = [...inp.groups].sort((a, b) => Number(isGroupNight(b, inp.types)) - Number(isGroupNight(a, inp.types)));
-  for (const date of inp.dates) {
-    for (const group of groups) {
-      const rule = ruleFor(inp.rules, group, date, inp.holidays);
-      if (!rule) continue;
-      const codes = codesOf(group);
-      if (!codes.length) continue;
-      const have = [...taken.entries()].filter(([k, c]) => k.endsWith(`|${date}`) && map.get(c)?.group === group).length;
-      const night = isGroupNight(group, inp.types);
-      let need = rule.min - have;
-      const used = new Set([...taken.entries()].filter(([k]) => k.endsWith(`|${date}`)).map(([, c]) => c));
-      while (need > 0) {
-        const pool = inp.people.filter((p) => allowed(p, date, night)).sort((a, b) => score(b, date, night) - score(a, date, night) || a.id.localeCompare(b.id));
-        const pick = pool[0];
-        const code = codes.find((c) => !used.has(c)) ?? codes[0];
-        if (!pick) break;
-        taken.set(`${pick.id}|${date}`, code);
-        used.add(code);
-        entries.set(pick.id, (entries.get(pick.id) ?? 0) + 1);
-        if (night) nights.set(pick.id, (nights.get(pick.id) ?? 0) + 1);
-        edits.push({ rowId: pick.id, colId: date, value: code });
-        need--;
+  /** Why nobody could take the place: counted over the people who are still free that day. */
+  const whyNot = (date: ISODate, night: boolean): string => {
+    let busy = 0, wish = 0, rest = 0;
+    for (const p of inp.people) {
+      if (taken.has(`${p.id}|${date}`)) { busy++; continue; }
+      const blocked = wishAt(p.id, date).some((w) => w.priority === 'must' && (AWAY.has(w.type) || (w.type === 'XD' && !night) || (w.type === 'XN' && night)));
+      if (blocked) wish++; else rest++;
+    }
+    return [busy ? `${busy} že vpisanih ali odsotnih` : '', wish ? `${wish} z obvezno željo` : '', rest ? `${rest} zaradi počitka ali izmen zapored` : ''].filter(Boolean).join(', ');
+  };
+  // Required rules first, over the whole month: a recommended place never takes a person a required place needs later.
+  for (const level of ['required', 'recommended'] as const) {
+    for (const date of inp.dates) {
+      for (const group of groups) {
+        const rule = ruleFor(inp.rules, group, date, inp.holidays);
+        if (!rule || (rule.level ?? 'required') !== level) continue;
+        const codes = codesOf(group);
+        if (!codes.length) continue;
+        const have = [...taken.entries()].filter(([k, c]) => k.endsWith(`|${date}`) && map.get(c)?.group === group).length;
+        const night = isGroupNight(group, inp.types);
+        let need = rule.min - have;
+        const used = new Set([...taken.entries()].filter(([k]) => k.endsWith(`|${date}`)).map(([, c]) => c));
+        while (need > 0) {
+          const pool = inp.people.filter((p) => allowed(p, date, night)).sort((a, b) => score(b, date, night) - score(a, date, night) || a.id.localeCompare(b.id));
+          const pick = pool[0];
+          const code = codes.find((c) => !used.has(c)) ?? codes[0];
+          if (!pick) break;
+          taken.set(`${pick.id}|${date}`, code);
+          used.add(code);
+          entries.set(pick.id, (entries.get(pick.id) ?? 0) + 1);
+          if (night) nights.set(pick.id, (nights.get(pick.id) ?? 0) + 1);
+          edits.push({ rowId: pick.id, colId: date, value: code });
+          need--;
+        }
+        if (need > 0) gaps.push({ date, group, missing: need, level, why: whyNot(date, night) });
       }
-      if (need > 0) gaps.push({ date, group, missing: need });
     }
   }
   if (inp.topUp) {

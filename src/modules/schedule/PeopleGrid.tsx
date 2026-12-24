@@ -274,7 +274,7 @@ export function PeopleGrid(props: PeopleGridProps) {
       for (const cell of cov[g]) {
         if (cell.ok) continue;
         const need = cell.max === cell.min ? `${cell.min}` : cell.max === null ? `najmanj ${cell.min}` : `${cell.min}–${cell.max}`;
-        out.push({ key: `c${g}${cell.date}`, group: 'cover', text: `${g}, ${formatDate(cell.date)}: ima ${cell.count}, zahteva ${need}`, r: -1, c: colOf.get(cell.date) ?? -1 });
+        out.push({ key: `c${g}${cell.date}`, group: 'cover', text: `${g}, ${formatDate(cell.date)}: ima ${cell.count}, ${cell.level === 'recommended' ? 'priporočeno' : 'zahteva'} ${need}`, r: -1, c: colOf.get(cell.date) ?? -1 });
       }
     }
     if (props.showWishes) {
@@ -395,10 +395,10 @@ export function PeopleGrid(props: PeopleGridProps) {
               const rule = info ? undefined : cov[g].find((c) => c.min !== null);
               return (
                 <tr key={g} style={{ ['--sch-foot' as string]: list.length - 1 - i }}>
-                  <th className="name" scope="row" title={info ? 'Ureja druga enota: samo štetje, brez preverjanja' : undefined}>Št. {g}{rule && <span className="note"> zahteva {rule.max === rule.min ? rule.min : `${rule.min}+`}</span>}{info && <span className="note"> druga enota</span>}</th>
+                  <th className="name" scope="row" title={info ? 'Ureja druga enota: samo štetje, brez preverjanja' : undefined}>Št. {g}{rule && <span className="note"> {rule.level === 'recommended' ? 'priporočeno' : 'zahteva'} {rule.max === rule.min ? rule.min : `${rule.min}+`}</span>}{info && <span className="note"> druga enota</span>}</th>
                   {cov[g].map((c) => (
-                    <td key={c.date} className={c.ok || info ? '' : 'bad'}
-                      title={info || c.min === null ? `${g}, ${formatDate(c.date)}: ${c.count}` : `${g}, ${formatDate(c.date)}: ima ${c.count}, zahteva ${c.max === c.min ? c.min : c.max === null ? `najmanj ${c.min}` : `${c.min}–${c.max}`}`}>
+                    <td key={c.date} className={c.ok || info ? '' : c.level === 'recommended' ? 'soft' : 'bad'}
+                      title={info || c.min === null ? `${g}, ${formatDate(c.date)}: ${c.count}` : `${g}, ${formatDate(c.date)}: ima ${c.count}, ${c.level === 'recommended' ? 'priporočeno' : 'zahteva'} ${c.max === c.min ? c.min : c.max === null ? `najmanj ${c.min}` : `${c.min}–${c.max}`}`}>
                       {c.count}
                     </td>
                   ))}
