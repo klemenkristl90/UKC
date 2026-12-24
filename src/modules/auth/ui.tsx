@@ -15,6 +15,15 @@ export function Field({ label, error, hint, children }: { label: string; error?:
   );
 }
 
+/** Show/hide a password: `type` goes on the input, `toggle` is the button placed under it. */
+export function usePasswordToggle() {
+  const [shown, setShown] = useState(false);
+  const toggle = (
+    <button type="button" className="auth-ghost auth-showpw" aria-pressed={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Skrij geslo' : 'Pokaži geslo'}</button>
+  );
+  return { type: shown ? 'text' : 'password', toggle };
+}
+
 export function Checks<T extends string>({ legend, options, value, onChange, error, disabled }: {
   legend: string; options: { id: T; label: string; disabled?: boolean; hint?: string }[]; value: T[]; onChange: (next: T[]) => void; error?: string; disabled?: boolean;
 }) {

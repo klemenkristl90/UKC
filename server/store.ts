@@ -97,12 +97,16 @@ export class BlobsStore implements Store {
   async delete(key: string) { await this.blobs.delete(key); }
 }
 
-/** Read-modify-write with retries on a concurrent change. */
+/** Thrown when a key stayed contended through every retry: callers answer 503 + Retry-After. */
+export class Busy extends Error {}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Read-modify-write with retries on a concurrent change (random back-off so parallel writers do not collide in lockstep). */
 export async function update<T>(store: Store, key: string, fallback: T, fn: (cur: T) => T): Promise<T> {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 40; i++) {
     const cur = await store.get<T>(key);
     const next = fn(cur ? cur.value : fallback);
     if (await store.set(key, next, cur ? cur.etag : null)) return next;
+    await sleep(Math.random() * Math.min(5 * 2 ** Math.min(i, 5), 120));
   }
-  throw new Error(`Zapis ${key} ni uspel zaradi sočasnih sprememb.`);
+  throw new Busy(`Zapis ${key} ni uspel zaradi sočasnih sprememb.`);
 }

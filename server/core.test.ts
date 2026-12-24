@@ -372,7 +372,9 @@ describe('findings of the independent review stay fixed', () => {
     const v = { id: 'v-new', month: '2027-03', unit: 'EZB', number: 1, status: 'draft', createdAt: '2027-01-01T08:00:00Z', createdBy: 'SPEC03' };
     expect((await ops(ed, [{ table: 'versions', upsert: [v] }, { table: 'assignments', upsert: [{ id: 'a-new', versionId: 'v-new', personId: 'SPEC02', date: '2027-03-02', code: 'BD1' }] }])).status).toBe(200);
     const period = st.periods.find((p: any) => p.month === '2027-02');
-    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(200);
+    // Closing wish collection needs a published version of the editor's own unit for that month (S3-02).
+    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(403);
+    expect((await ops(ed, [{ table: 'versions', upsert: [{ ...v, month: '2027-02', status: 'published' }] }, { table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(200);
     expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'collecting', deadline: '2030-01-01' }] }])).status).toBe(403);
   });
   it('wishes of a closed month are refused; private notes and reasons of open shifts stay private', async () => {

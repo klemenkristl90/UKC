@@ -236,7 +236,9 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
     }
     case 'periods': {
       // The schedule maker publishes: the month then counts as published. Opening and locking months stays with the administrator.
-      if (editor(me) && row && prev && row.status === 'published' && same({ ...prev, status: 'published' }, row)) return row;
+      // Only for a month where a version of a unit they edit is published (the request may carry that version too).
+      const ownPublished = [...(t.versions ?? []), ...(planned?.values() ?? [])].some((v) => v.month === row?.month && v.status === 'published' && me.editorOf.includes(v.unit));
+      if (editor(me) && row && prev && ownPublished && row.status === 'published' && same({ ...prev, status: 'published' }, row)) return row;
       return no('Obdobja ureja administrator.');
     }
     default:

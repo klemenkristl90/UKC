@@ -625,8 +625,8 @@ details>summary{cursor:pointer}
 @media(max-width:720px){
   .panel{padding:10px 12px 12px}
   .auth-card{padding:14px 14px 18px}
-  .ot-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}
-  .ot-seg button{font-size:14px;line-height:1.2;padding:6px 8px;margin:0}.ot-seg button+button{border-left:0}
+  .ot-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));width:100%}
+  .ot-seg button{font-size:14px;line-height:1.2;padding:6px 8px;margin:0;min-width:0}.ot-seg button+button{border-left:0}
 }
 .ot-dot{border-radius:50%}.ot-unread .ot-dot{background:var(--brand-bg)}
 .auth-pending{border:1px solid var(--line);border-left:6px solid var(--warn);background:var(--bg)}

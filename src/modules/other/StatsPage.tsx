@@ -7,7 +7,7 @@ import { formatDate, formatMonth } from '@/domain/dates';
 import { defaultStatsMonth, personFacts } from '@/domain/stats';
 import { elsewhereHours } from '@/domain/hours';
 import { MonthView } from './StatsMonth';
-import { StatusPanel } from './StatusPanel';
+import { StatusPanel, useBalanceVisible } from './StatusPanel';
 import {
   DEFAULT_OUTLIER_FACTOR, fairness, FAIRNESS_METRICS, leaveBalance, OUTLIER_MIN_COUNT, personPeriodStats,
   type FairnessMetric, type FairnessRow,
@@ -57,6 +57,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
   const [year, setYear] = useState(years.includes(thisYear) ? thisYear : years[years.length - 1] ?? thisYear);
   const [personId, setPersonId] = useState(me.id);
   const person = (canPick && persons.find((p) => p.id === personId)) || me;
+  const seeBalance = useBalanceVisible(person);
   const months = useMemo(() => publishedMonths(versions, year), [versions, year]);
   const mine = useMemo(() => assignments.filter((a) => a.personId === person.id), [assignments, person.id]);
   const [mode, setMode] = useState<'month' | 'year'>('month');
@@ -116,7 +117,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
 
       <div className="ot-tiles">
         <Tile label="Ure" value={num(t.hours)} sub={`obveza ${num(t.obligation)} h`} />
-        <Tile label="Saldo ur" value={`${signed(t.balance)}`} sub={t.elsewhere ? `ure + ${t.elsewhere} h drugje − obveza` : 'ure − obveza'} bad={t.balance < 0} />
+        {seeBalance && <Tile label="Saldo ur" value={`${signed(t.balance)}`} sub={t.elsewhere ? `ure + ${t.elsewhere} h drugje − obveza` : 'ure − obveza'} bad={t.balance < 0} />}
         <Tile label="Nočne" value={String(t.nights)} sub={`od ${t.shifts} izmen`} />
         <Tile label="Vikendi" value={String(t.weekendShifts)} sub="izmene v soboto ali nedeljo" />
         <Tile label="Prazniki" value={String(t.holidayShifts)} sub="izmene na praznik" />
@@ -167,7 +168,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
         <p className="mix-legend"><span><i className="mix-day" /> dnevne</span><span><i className="mix-night" /> nočne</span><span className="note">Klik na mesec odpre vse izmene tega meseca.</span></p>
       </div>
 
-      <div className="panel">
+      {seeBalance && <div className="panel">
         <h3>Saldo ur po mesecih</h3>
         <div className="trend" role="img" aria-label={`Saldo po mesecih: ${stats.months.map((m) => `${formatMonth(m.month)} ${signed(m.balance)} h`).join('; ')}`}>
           {stats.months.map((m) => (
@@ -178,7 +179,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       <div className="two">
         <div>

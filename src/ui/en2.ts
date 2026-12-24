@@ -1,5 +1,7 @@
 // More English texts, collected from every page of both roles on 22. 12. 2026 (see i18n.ts). Generated list, edit freely.
 export const EN_MORE: Record<string, string> = {
+  "Urejevalec enote (stara vloga)": "Unit editor (legacy role)",
+  "Zaposleni (krožeči)": "Staff (rotating)",
   "Začasno geslo": "Temporary password",
   "Shrani stanje": "Save balance",
   "Pošlji": "Send",

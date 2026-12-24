@@ -4,7 +4,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Forbidden, guard, readable, type Me, type Tables } from './policy';
-import { update, type Store } from './store';
+import { update, Busy, type Store } from './store';
 import type { SheetsGateway } from './googleDrive';
 import { BOARDS, boardPersons, diffAssignments, diffPersons, latestPublished } from '../src/domain/schedule';
 import { dueVersions, publishNotificationText } from '../src/domain/publishShare';
@@ -124,6 +124,8 @@ const UNITS = ['EZB', 'EZP', 'MK', 'POD', 'PRIP'];
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+/** Storage stayed contended through every retry: the client is told to try again shortly (not a fault). */
+const busy = () => new Response(JSON.stringify({ error: 'Strežnik je trenutno zaseden. Poskusi znova čez trenutek.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '2' } });
 const fail = (status: number, error: string, extra: Row = {}) => json(status, { error, ...extra });
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const newId = (p: string) => `${p}_${Date.now().toString(36)}${randomBytes(4).toString('hex')}`;
@@ -555,7 +557,7 @@ const stamp = (r: Row) => Date.parse(String(r.createdAt ?? r.at ?? '')) || 0;
 
 async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   const { ops } = (await body(req)) as { ops: Op[] };
-  if (!Array.isArray(ops) || ops.length > 200) return fail(400, 'Neveljavna zahteva.');
+  if (!Array.isArray(ops) || ops.length > 200 || ops.some((op) => !op || typeof op !== 'object' || Array.isArray(op))) return fail(400, 'Neveljavna zahteva.');
   const isAdmin = me.roles.includes('superadmin') || me.roles.includes('unit_editor');
   const rows = ops.reduce((n, op) => n + (op.upsert?.length ?? 0) + (op.remove?.length ?? 0), 0);
   // Schedule work writes whole months at once; everybody else changes a handful of rows.
@@ -660,6 +662,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
   } catch (e) {
     if (e instanceof Conflict) return fail(409, e.message || 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
     if (e instanceof Forbidden) return fail(403, e.message);
+    if (e instanceof Busy) return busy();
     throw e;
   }
   await bumpRev(store);
@@ -725,6 +728,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     return fail(404, 'Ni take poti.');
   } catch (e) {
     if (e instanceof Forbidden) return fail(400, e.message);
+    if (e instanceof Busy) return busy();
     if (e instanceof TooBig) return fail(413, 'Zahteva je prevelika.');
     if (e instanceof SyntaxError || e instanceof RangeError) return fail(400, 'Neveljaven JSON.');
     console.error(e);

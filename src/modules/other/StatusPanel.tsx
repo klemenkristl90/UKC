@@ -4,13 +4,22 @@ import { elsewhereHours } from '@/domain/hours';
 import { useMemo } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
+import { canSeeBalance } from '@/domain/permissions';
+import { isRostered } from '@/domain/persons';
 import { currentStatus } from '@/domain/status';
 import type { Person } from '@/domain/types';
 import { num, signed, usePublished } from './ui';
 import { today } from './published';
 
+/** Hours balance is shown to the owner and the superadmin (canSeeBalance), and only for a person who is on the roster: Vodja UC has no hours obligation. */
+export function useBalanceVisible(person: Person): boolean {
+  const { isAdmin, person: me } = useSession();
+  return canSeeBalance(isAdmin, me?.id, person.id) && (isAdmin || isRostered(person));
+}
+
 export function StatusPanel({ person, compact = false }: { person: Person; compact?: boolean }) {
   const mine = useSession().person?.id === person.id;
+  const seeBalance = useBalanceVisible(person);
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const { assignments } = usePublished();
@@ -35,11 +44,11 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
           </div>
           <div className="note">porabljeno {st.leave.used}{st.leave.planned > 0 ? `, načrtovano še ${st.leave.planned} (po načrtu ostane ${st.leave.afterPlanned})` : ''}</div>
         </div>
-        <div className="status-card">
+        {seeBalance && <div className="status-card">
           <div className="ot-label">Ure</div>
           <div className={`big ${st.hoursBalance < 0 ? 'red' : ''}`}>{signed(st.hoursBalance)} <small>h</small></div>
           <div className="note">{st.hoursBalance < 0 ? 'primanjkljaj do danes' : 'presežek do danes'}: {num(st.hours)} h opravljenih, obveza {num(st.obligation)} h</div>
-        </div>
+        </div>}
       </div>
       {st.openingAssumed && <p className="note">Začetno stanje še ni vneseno: štetje od 1. 1. z {person.annualLeaveDays ?? 25} dnevi dopusta in 0 h. Admin ga vnese pri uporabniku.</p>}
     </div>
@@ -48,6 +57,7 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
 
 /** Always visible in the header: days of leave left and hours balance. Link to the statistics. */
 export function StatusChips({ person }: { person: Person }) {
+  const seeBalance = useBalanceVisible(person);
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const { assignments } = usePublished();
@@ -59,10 +69,10 @@ export function StatusChips({ person }: { person: Person }) {
   );
   const hours = `${st.hoursBalance > 0 ? '+' : ''}${num(st.hoursBalance)}`;
   return (
-    <a className="status-chips" href="#statistika" title={`Dopust: ostane ${st.leave.remaining} dni (porabljeno ${st.leave.used}). Ure: ${hours} h do danes.`}
-      aria-label={`Ostane ${st.leave.remaining} dni dopusta, saldo ur ${hours}`}>
+    <a className="status-chips" href="#statistika" title={`Dopust: ostane ${st.leave.remaining} dni (porabljeno ${st.leave.used}).${seeBalance ? ` Ure: ${hours} h do danes.` : ''}`}
+      aria-label={`Ostane ${st.leave.remaining} dni dopusta${seeBalance ? `, saldo ur ${hours}` : ''}`}>
       <span className="chip" aria-hidden="true">🌴 {st.leave.remaining}</span>
-      <span className={`chip ${st.hoursBalance < 0 ? 'neg' : ''}`} aria-hidden="true">⏱ {hours}</span>
+      {seeBalance && <span className={`chip ${st.hoursBalance < 0 ? 'neg' : ''}`} aria-hidden="true">⏱ {hours}</span>}
     </a>
   );
 }

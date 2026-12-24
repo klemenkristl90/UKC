@@ -13,16 +13,14 @@ test.describe('J. Lupine, plača, berljivost', () => {
   test('Plača: neveljavni zneski ne podrejo strani, brisanje meseca gre prek dialoga, dohodnina je v bazi', async ({ browser }) => {
     const p = await as(browser, USERS.specialist);
     await open(p, 'placa');
-    // A broken row written straight to the server (the server does not reject it yet) must not crash the page.
-    const status = await p.evaluate(async () => {
-      const st = await (await fetch('/api/state', { credentials: 'same-origin' })).json();
-      return st.me.personId as string;
-    });
-    expect(status).toBeTruthy();
-    await p.evaluate(async (pid) => {
-      await fetch('/api/mutate', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-uc': '1' },
-        body: JSON.stringify({ ops: [{ table: 'payslips', upsert: [{ id: 'bad1', personId: pid, month: '2026-10', gross: null, net: 'abc', contributions: -5, incomeTax: 1e300, allowances: 0, travel: 0, meal: 0, oneOff: 0, source: 'manual', createdAt: '' }] }] }) });
-    }, status);
+    // A broken row written straight to the server is refused; a valid one is accepted (needed for the month deletion below).
+    const pid = await p.evaluate(async () => (await (await fetch('/api/state', { credentials: 'same-origin' })).json()).me.personId as string);
+    expect(pid).toBeTruthy();
+    const write = (row: Record<string, unknown>) => p.evaluate(async (r) => (await fetch('/api/mutate', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-uc': '1' },
+      body: JSON.stringify({ ops: [{ table: 'payslips', upsert: [r] }] }) })).status, row);
+    const base = { personId: pid, month: '2026-10', allowances: 0, travel: 0, meal: 0, oneOff: 0, source: 'manual', createdAt: '' };
+    expect(await write({ ...base, id: 'bad1', gross: null, net: 'abc', contributions: -5, incomeTax: 1e300 })).toBeGreaterThanOrEqual(400);
+    expect(await write({ ...base, id: 'ok1', gross: 3000, net: 2000, contributions: 600, incomeTax: 400 })).toBe(200);
     await reload(p);
     await open(p, 'placa');
     await expect(p.getByText('Te strani ni bilo mogoče prikazati')).toHaveCount(0);
@@ -53,7 +51,7 @@ test.describe('J. Lupine, plača, berljivost', () => {
   test('Profil: namig gesla ustreza strežniku; navigacija pravi Imenik', async ({ browser }) => {
     const p = await as(browser, USERS.specialist);
     await open(p, 'profil');
-    await expect(p.getByText('Vsaj 8 znakov, s črko in številko.')).toBeVisible();
+    await expect(p.getByText('Vsaj 8 znakov, vsaj ena črka in ena številka.')).toBeVisible();
     await expect(p.getByText('Vsaj 10 znakov')).toHaveCount(0);
     await open(p, 'imenik');
     await expect(p.getByRole('heading', { name: 'Imenik' })).toBeVisible();

@@ -5,7 +5,7 @@ import { MemoryStore } from './store';
 import seed from './seed.generated.json';
 
 const PW = 'Urnik-demo-2027';
-const ADMIN = 'admin@urnik-uc.test', EMP = 'specialist@urnik-uc.test', EDITOR = 'urej01@demo.invalid', HEAD = 'pred01@demo.invalid';
+const ADMIN = 'admin@urnik-uc.test', EMP = 'specialist@urnik-uc.test';
 function world(nowMs?: number) {
   const store = new MemoryStore();
   const env = (ip: string) => ({ seed: () => structuredClone(seed) as unknown as SeedData, ...(nowMs ? { now: () => nowMs } : {}), clientIp: () => ip });
@@ -89,8 +89,7 @@ describe('wrong role straight against the API', () => {
     expect((await c.call('/password', { current: PW, password: 'Novo-geslo-456', passwordConfirm: 'Novo-geslo-456' })).status).toBe(200);
     expect((await d.call('/state')).status, 'other device after password change').toBe(401);
   });
-  // OPEN (stres-val3 S3-01): ops:[null] -> 500 (TypeError in mutate). Remove `.fails` once fixed.
-  it.fails('S3-01 ops with a null element is a 4xx, not 500', async () => {
+  it('S3-01 ops with a null element is a 4xx, not 500', async () => {
     const w = world(); const e = await w.as(EMP);
     expect((await e.call('/mutate', undefined, '{"ops":[null]}')).status).toBeLessThan(500);
   });
@@ -148,6 +147,13 @@ describe('edge input on rows', () => {
     }
     expect((await e.mut('persons', { ...me, displayName: 'Ime 😀' })).status).toBe(200);
   });
+  it('income-tax template row (kind tax, month yyyy-00) is saved; a bad one is refused', async () => {
+    const w = world(); const e = await w.as(EMP);
+    const row = { id: 'tax-SPEC02-2027', personId: 'SPEC02', month: '2027-00', gross: 0, net: 0, contributions: 0, incomeTax: 0, allowances: 0, travel: 0, meal: 0, oneOff: 0, kind: 'tax', source: 'manual', createdAt: '', taxFields: { raw: '4200,00' } };
+    expect((await e.mut('payslips', row)).status).toBe(200);
+    expect((await e.mut('payslips', { ...row, taxFields: { raw: 5 } })).status).toBeGreaterThanOrEqual(400);
+    expect((await e.mut('payslips', { ...row, id: 'tax-x', kind: undefined })).status, 'month 00 without kind tax').toBeGreaterThanOrEqual(400);
+  });
   it('money: NaN-like values rejected for payslips / timeAdjustments / payRates', async () => {
     const w = world(); const e = await w.as(EMP); const a = await w.as(ADMIN);
     for (const v of [null, 'abc', -5, 1e300, Infinity]) expect((await e.mut('payslips', { id: 'ps', personId: 'SPEC02', month: '2027-01', gross: v, net: 1, contributions: 1, incomeTax: 1, allowances: 0, travel: 0, meal: 0, oneOff: 0, source: 'manual', createdAt: '' })).status, String(v)).toBeGreaterThanOrEqual(400);
@@ -188,8 +194,7 @@ describe('abuse and volume', () => {
     const r = await e.mut('notifications', ...rows);
     expect(r.status).toBeGreaterThanOrEqual(400);
   });
-  // OPEN (S3-02, residual V-07): a unit editor can still switch a collecting month to published.
-  it.fails('V-07 unit editor cannot close wish collection of a month without a draft of their unit', async () => {
+  it('V-07 unit editor cannot close wish collection of a month without a draft of their unit', async () => {
     const w = world(); const u = await w.asPerson('UREJ01'); const e = await w.as(EMP);
     const cur = (await u.call('/state')).data.tables.periods.find((p: any) => p.id === '2027-02');
     expect(cur).toBeTruthy();
@@ -236,8 +241,7 @@ describe('abuse and volume', () => {
     const st = (await adm[0].call('/state')); expect(st.status).toBe(200);
     expect(st.data.tables.wishes.filter((x: any) => x.id.startsWith('par_')).length).toBe(all.filter((r, i) => r.status === 200 && i % 5 < 3).length);
   });
-  // OPEN (S3-03): 20 parallel writes per table exhaust the 8 optimistic retries -> bare 500 (25 of 100 saved). Remove `.fails` once 409/503 + Retry-After.
-  it.fails('burst of 100 simultaneous writes answers 200/409/429/503, never a bare 500', async () => {
+  it('burst of 100 simultaneous writes answers 200/409/429/503, never a bare 500', async () => {
     const { emps, adm } = await parallelWorld();
     const res = await Promise.all(Array.from({ length: 20 }, (_, i) => jobsOf(emps, adm, i)).flat());
     expect(new Set(res.map((r) => r.status)).size).toBeGreaterThan(0);

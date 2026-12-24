@@ -24,8 +24,7 @@ test.describe('K. Stres: ponovitev najdb iz poročil', () => {
     expect(wide).toEqual([]);
   });
 
-  // OPEN (S3-06, residual U-02): #nastavitve at 360 px is still 4 px wider than the screen.
-  test.fail('U-02b: #nastavitve pri 360 px brez vodoravnega preliva', async ({ browser }) => {
+  test('U-02b: #nastavitve pri 360 px brez vodoravnega preliva', async ({ browser }) => {
     const p = await as(browser, USERS.admin, { width: 360, height: 780 });
     await open(p, 'nastavitve'); await p.waitForTimeout(400);
     expect(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
@@ -60,8 +59,7 @@ test.describe('K. Stres: ponovitev najdb iz poročil', () => {
     await email.fill(USERS.specialist);
   });
 
-  // OPEN (A6): double click on Forgot password sends two requests (no busy state).
-  test.fail('A6: dvojni klik na »Pozabljeno geslo« pošlje eno prošnjo', async ({ page }) => {
+  test('A6: dvojni klik na »Pozabljeno geslo« pošlje eno prošnjo', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Pozabljeno geslo' }).click();
     await page.locator('input[name=email]').fill(USERS.specialist);
@@ -71,16 +69,14 @@ test.describe('K. Stres: ponovitev najdb iz poročil', () => {
     expect(n, 'zahtevkov /api/forgot').toBe(1);
   });
 
-  // OPEN (A7): the e-mail from the login form is not carried to Forgot password.
-  test.fail('A7: e-naslov se prenese iz prijave v »Pozabljeno geslo«', async ({ page }) => {
+  test('A7: e-naslov se prenese iz prijave v »Pozabljeno geslo«', async ({ page }) => {
     await page.goto('/');
     await page.locator('input[name=email]').fill(USERS.specialist);
     await page.getByRole('button', { name: 'Pozabljeno geslo' }).click();
     expect(await page.locator('input[name=email]').inputValue()).toBe(USERS.specialist);
   });
 
-  // OPEN (A5): there is no show-password toggle on login, reset, forced change. Remove test.fail() once added.
-  test.fail('A5: prijava ima gumb »pokaži geslo«', async ({ page }) => {
+  test('A5: prijava ima gumb »pokaži geslo«', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: /pokaži geslo|show password/i })).toBeVisible({ timeout: 1500 });
   });
@@ -101,8 +97,7 @@ test.describe('K. Stres: ponovitev najdb iz poročil', () => {
     await expect(p.locator('section.pay')).toBeVisible();
   });
 
-  // OPEN (V-14): remember-me is on by default without a hint about shared computers.
-  test.fail('V-14: »Zapomni si me« na prijavi je privzeto izklopljeno ali pojasnjeno', async ({ page }) => {
+  test('V-14: »Zapomni si me« na prijavi je privzeto izklopljeno ali pojasnjeno', async ({ page }) => {
     await page.goto('/');
     const cb = page.locator('input[type=checkbox]').first();
     const on = (await cb.count()) ? await cb.isChecked() : false;

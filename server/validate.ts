@@ -53,7 +53,12 @@ export function checkRowShape(table: string, row: Row, no: No) {
       if (days(row.from, row.to) > 60) no('Bolniška je lahko dolga največ 60 dni.');
       return;
     case 'payslips': {
-      if (!validMonth(row.month)) no('Mesec plačilne liste ni veljaven.');
+      // The income-tax template of a year is kept as a payslip row of kind 'tax' with month "yyyy-00" and string fields.
+      if (row.kind === 'tax') {
+        if (typeof row.month !== 'string' || !/^20\d\d-00$/.test(row.month)) no('Mesec plačilne liste ni veljaven.');
+        const tf = row.taxFields;
+        if (tf !== undefined && (!tf || typeof tf !== 'object' || Array.isArray(tf) || Object.values(tf).some((v) => typeof v !== 'string' || v.length > 2000))) no('Podatki dohodnine niso veljavni.');
+      } else if (!validMonth(row.month)) no('Mesec plačilne liste ni veljaven.');
       for (const f of ['gross', 'net', 'contributions', 'incomeTax', 'allowances', 'travel', 'meal', 'oneOff', 'otherNet']) {
         if (f === 'otherNet' && row[f] === undefined) continue;
         if (!num(row[f], 0, 1_000_000)) no('Znesek na plačilni listi ni veljaven.');

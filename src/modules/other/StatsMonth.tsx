@@ -8,11 +8,13 @@ import { shiftTypeMap } from '@/domain/shiftTypes';
 import type { Person } from '@/domain/types';
 import { cellClass } from '@/modules/schedule/shared';
 import { CATEGORY_LABEL, Empty, num, signed, usePublished } from './ui';
+import { useBalanceVisible } from './StatusPanel';
 import { CompareChart, Tile, UNIT_LABEL } from './StatsPage';
 
 const WEEKDAY_FULL = ['ponedeljek', 'torek', 'sreda', 'četrtek', 'petek', 'sobota', 'nedelja'];
 
 export function MonthView({ person, month, isMe }: { person: Person; month: string; isMe: boolean }) {
+  const seeBalance = useBalanceVisible(person);
   const persons = useTable('persons');
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
@@ -33,7 +35,7 @@ export function MonthView({ person, month, isMe }: { person: Person; month: stri
       <div className="ot-tiles">
         <Tile label="Izmene" value={String(r.shifts)} sub={`${num(r.hours)} h skupaj`} />
         <Tile label="Ure" value={num(r.hours)} sub={`obveza ${num(r.obligation)} h`} />
-        <Tile label="Saldo ur" value={signed(r.balance)} sub="ure − obveza" bad={r.balance < 0} />
+        {seeBalance && <Tile label="Saldo ur" value={signed(r.balance)} sub="ure − obveza" bad={r.balance < 0} />}
         <Tile label="Nočne" value={String(r.nights)} sub={`od ${r.shifts} izmen`} />
         <Tile label="Vikendi" value={String(r.weekendShifts)} sub="izmene v soboto ali nedeljo" />
         <Tile label="Prazniki" value={String(r.holidayShifts)} sub="izmene na praznik" />

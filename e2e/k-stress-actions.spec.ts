@@ -198,8 +198,7 @@ test.describe('K. Stres: dejanja', () => {
     expect([...bad1, ...bad2]).toEqual([]);
   });
 
-  // OPEN (S3-04, rest of U-06): Vodja UC still sees the personal negative balance (a person outside the roster). Remove test.fail() once fixed.
-  test.fail('Vodja UC: skrite skrbniške poti in gumbi, ni urejanja', async ({ browser }) => {
+  test('Vodja UC: skrite skrbniške poti in gumbi, ni urejanja', async ({ browser }) => {
     const { headCredentials, openAs } = await import('./k-stress-helpers');
     const head = await headCredentials(browser);
     const h = await openAs(browser, 'head', { width: 1440, height: 900, head });
