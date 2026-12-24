@@ -118,10 +118,34 @@ function AuthAside() {
   );
 }
 
+const RAIN_ICONS = [
+  <><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></>,
+  <><path d="M3 12h4l2-5 4 10 2-5h6" /></>,
+  <><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></>,
+  <><rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-35 12 12)" /><path d="M9.5 6.5l5 5" /></>,
+  <><path d="M5 3v6a4 4 0 0 0 8 0V3M9 13v3a4 4 0 0 0 8 0v-1" /><circle cx="17" cy="13" r="2" /></>,
+  <><path d="M4 20l6-6M14 4l6 6M12 6l6 6-6 6-6-6zM17 3l4 4" /></>,
+];
+/** Deterministic spread so every visit looks the same and nothing is random at render time. */
+const RAIN = Array.from({ length: 22 }, (_, i) => ({
+  icon: RAIN_ICONS[i % RAIN_ICONS.length], left: (i * 37 + 11) % 97, size: 24 + ((i * 13) % 5) * 9,
+  dur: 14 + ((i * 7) % 9), delay: -((i * 5) % 17), op: 0.16 + ((i * 3) % 4) * 0.07, rot: ((i % 2) ? 1 : -1) * (90 + (i * 29) % 200),
+}));
+function AuthRain() {
+  return (
+    <div className="auth-rain" aria-hidden="true">
+      {RAIN.map((r, i) => (
+        <svg key={i} viewBox="0 0 24 24" style={{ left: `${r.left}%`, '--s': `${r.size}px`, '--d': `${r.dur}s`, '--w': `${r.delay}s`, '--o': r.op, '--r': `${r.rot}deg` } as React.CSSProperties}>{r.icon}</svg>
+      ))}
+    </div>
+  );
+}
+
 /** Sign-in frame: on a wide screen a brand panel on the left and the form on the right, on a phone only the form. */
 function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-screen auth-split">
+      <AuthRain />
       <AuthAside />
       <div className="auth-main">
         <div className="auth-screen-in">

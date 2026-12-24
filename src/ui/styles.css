@@ -1072,7 +1072,9 @@ button.prefs-btn{width:36px;height:36px;padding:0;border-radius:50%}
 .auth-quick-text{flex:1;min-width:0}
 .auth-quick-go{margin-left:auto}
 .auth-aside{display:none}
-.auth-main{display:grid;place-items:center;min-height:100dvh;padding:20px 14px}
+.auth-main{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-height:100dvh;padding:20px 14px}
+.auth-split .auth-screen-in{width:min(100%,480px)}
+.auth-split .auth-screen-in>.auth-card{margin:0;width:100%}
 div.auth-screen.auth-split{background:radial-gradient(90% 70% at 12% 8%,color-mix(in oklab,var(--brand-bg) 95%,white 8%),transparent 62%),radial-gradient(80% 70% at 100% 100%,color-mix(in oklab,var(--brand-bg) 70%,black),transparent 65%),color-mix(in oklab,var(--brand-bg) 55%,black);background-size:140% 140%;animation:auth-bg 18s ease-in-out infinite alternate}
 @keyframes auth-bg{from{background-position:0% 0%}to{background-position:100% 100%}}
 @keyframes auth-rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
@@ -1134,3 +1136,10 @@ button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
 @keyframes ai-pop{0%{transform:translateY(4px) scale(.98)}100%{transform:none}}
 @keyframes ai-pulse{0%{box-shadow:0 0 0 0 var(--brand)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.ai-spark,.ai-run.ai-busy::after,.ai-dots::after,.ai-step.ai-ok,.wi-day.wi-pulse{animation:none}}
+
+/* Falling medical icons behind the sign-in (decoration only; still for people who asked for less motion). */
+.auth-rain{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.auth-rain svg{position:absolute;top:-60px;width:var(--s);height:var(--s);color:#fff;opacity:0;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;animation:auth-fall var(--d) linear var(--w) infinite}
+@keyframes auth-fall{0%{transform:translateY(0) rotate(0);opacity:0}8%{opacity:var(--o)}90%{opacity:var(--o)}100%{transform:translateY(calc(100dvh + 120px)) rotate(var(--r));opacity:0}}
+.auth-split>.auth-aside,.auth-split>.auth-main{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.auth-rain{display:none}}
