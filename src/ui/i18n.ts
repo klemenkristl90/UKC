@@ -9,6 +9,10 @@ const DAYS: [string, string][] = [['ponedeljek', 'Monday'], ['torek', 'Tuesday']
 const SHORT: [string, string][] = [['Pon', 'Mon'], ['Tor', 'Tue'], ['Sre', 'Wed'], ['Čet', 'Thu'], ['Pet', 'Fri'], ['Sob', 'Sat'], ['Ned', 'Sun']];
 
 const RULES: [RegExp, (...m: string[]) => string][] = [
+  [/^(Bolniška|Menjave za potrditev|Vse menjave|Obvestila) \((\d+)\)$/, (_, w, n) => `${translate(w)} (${n})`],
+  [/^Naslednja izmena: (.+)$/, (_, r) => `Next shift: ${translate(r)}`],
+  [/^Koledar želja, (.+)$/, (_, r) => `Wish calendar, ${translate(r)}`],
+  [/^Plačilna lista za (.+) \(vključno z morebitnim PDF\) bo izbrisana\. Tega ni mogoče razveljaviti\.$/, (_, m) => `The payslip for ${translate(m)} (including any PDF) will be deleted. This cannot be undone.`],
   [/^še (\d+) dni?$/, (_, n) => `${n} days left`],
   [/^še (\d+) dan$/, () => '1 day left'],
   [/^čez (\d+) dni$/, (_, n) => `in ${n} days`],

@@ -15,6 +15,8 @@ export interface CurrentStatus {
   hoursBalance: number;
   /** Hours (incl. absence credit) and obligation since `since`, for the explanation. */
   hours: number;
+  /** Hours worked elsewhere since `since` (included in the balance). */
+  elsewhere: number;
   obligation: number;
   leave: { start: number; used: number; remaining: number; planned: number; afterPlanned: number };
 }
@@ -26,16 +28,19 @@ export function currentStatus(
   types: ShiftType[],
   holidays: Holiday[],
   today: string,
+  /** Hours worked elsewhere ('ure drugje') of a month; the same figure the statistics use, so every balance agrees. */
+  elsewhere?: (month: YearMonth) => number,
 ): CurrentStatus {
   const map = shiftTypeMap(types);
   const open = person.openingBalance;
   const since: YearMonth = open?.month ?? `${today.slice(0, 4)}-01`;
   const last = today.slice(0, 7);
-  let hours = 0, obligation = 0;
+  let hours = 0, obligation = 0, away = 0;
   // A month without a single entry for this person is a month they were not rostered here (another unit, a rotation):
   // it carries no obligation, otherwise the balance would sink by a whole month of hours.
   const rostered = new Set(assignments.map((a) => a.date.slice(0, 7)));
   for (let m = since; m <= last; m = addMonths(m, 1)) {
+    if (elsewhere) away += elsewhere(m);
     if (!rostered.has(m)) continue;
     const days = monthDates(m).filter((d) => d <= today);
     obligation += days.filter((d) => !isWeekend(d) && !isHoliday(d, holidays)).length * HOURS_PER_WORKDAY * (person.employmentPct / 100);
@@ -51,8 +56,8 @@ export function currentStatus(
   const used = ld.filter((a) => a.date >= `${since}-01` && a.date <= today).length;
   const planned = ld.filter((a) => a.date > today && a.date.slice(0, 4) === today.slice(0, 4)).length;
   return {
-    since, openingAssumed: !open, hours: round1(hours), obligation: round1(obligation),
-    hoursBalance: round1((open?.hours ?? 0) + hours - obligation),
+    since, openingAssumed: !open, hours: round1(hours), elsewhere: round1(away), obligation: round1(obligation),
+    hoursBalance: round1((open?.hours ?? 0) + hours + away - obligation),
     leave: { start, used, remaining: start - used, planned, afterPlanned: start - used - planned },
   };
 }

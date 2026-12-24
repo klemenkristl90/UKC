@@ -105,7 +105,7 @@ async function flush() {
   if (failed instanceof ApiError && failed.status === 0) {
     // No connection: keep the changes and try again, nothing is thrown away.
     queue = [...ops, ...queue];
-    set({ error: 'Ni povezave s strežnikom. Spremembe so shranjene na tej napravi in se pošljejo, ko bo povezava.' });
+    set({ error: 'Ni povezave s strežnikom. Spremembe se pošljejo, ko bo povezava. Strani ne zapiraj in je ne osveži.' });
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { timer = null; void flush(); }, 5000);
     return;

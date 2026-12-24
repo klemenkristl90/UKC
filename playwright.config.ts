@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 
 // End-to-end tests run against the real local server (API + built app) with a fresh in-memory store.
 // Before running: npm run build:server
-const PORT = 8799;
+const PORT = Number(process.env.E2E_PORT ?? 8799);
 const chrome = [process.env.CHROME_PATH, '/opt/pw-browsers/chromium', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
 export default defineConfig({
   testDir: 'e2e',

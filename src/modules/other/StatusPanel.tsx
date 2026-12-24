@@ -1,5 +1,6 @@
 // "Moje stanje": leave days and hours balance today. Shown in Moj urnik and at the top of Moja statistika.
 // Only the person's own numbers (or the admin's view of someone else), see canSeeBalance in domain/permissions.ts.
+import { elsewhereHours } from '@/domain/hours';
 import { useMemo } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
@@ -13,10 +14,11 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const { assignments } = usePublished();
+  const adjustments = useTable('timeAdjustments');
   const t = today();
   const st = useMemo(
-    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t),
-    [person, assignments, types, holidays, t],
+    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t, (m) => elsewhereHours(adjustments, person.id, m)),
+    [person, assignments, types, holidays, t, adjustments],
   );
   const total = Math.max(st.leave.start, 1);
   const usedPct = Math.min(100, (st.leave.used / total) * 100);
@@ -49,10 +51,11 @@ export function StatusChips({ person }: { person: Person }) {
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
   const { assignments } = usePublished();
+  const adjustments = useTable('timeAdjustments');
   const t = today();
   const st = useMemo(
-    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t),
-    [person, assignments, types, holidays, t],
+    () => currentStatus(person, assignments.filter((a) => a.personId === person.id), types, holidays, t, (m) => elsewhereHours(adjustments, person.id, m)),
+    [person, assignments, types, holidays, t, adjustments],
   );
   const hours = `${st.hoursBalance > 0 ? '+' : ''}${num(st.hoursBalance)}`;
   return (

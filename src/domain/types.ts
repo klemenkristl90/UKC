@@ -482,6 +482,9 @@ export interface Payslip {
   /** Hours and days as printed on the payslip; used by the check against the published schedule. All optional. */
   details?: PayslipDetails;
   note?: string;
+  /** 'tax': not a payslip but the owner's income tax template of one year (`month` = `<year>-00`, amounts 0, values in `taxFields`). */
+  kind?: 'tax';
+  taxFields?: Record<string, string>;
   source: 'manual' | 'upload' | 'import';
   fileName?: string;
   /** PDF as data URL (kept small: 2.5 MB at most). */

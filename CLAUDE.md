@@ -19,7 +19,7 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 - Usmerjanje: `src/ui/router.ts`, samo gola imena v hash (`#urnik`), brez poševnic in parametrov. Ostalo stanje pogleda je v React stanju.
 - Brez `alert/confirm/prompt`, brez `window.print`, brez prenosov z `<a download>` kot edine poti: v predogledu so blokirani. Dialoge gradi v strani; pri izvozih ponudi tudi predogled in gumb Kopiraj.
 - Brez zunanjih zahtevkov (fetch na druge gostitelje) in brez novih težkih odvisnosti brez razloga.
-- Videz: razredi in žetoni (`--brand*` ipd.) iz `src/ui/styles.css`, zadržana modra zdravstvena paleta po vzoru UKC Maribor (barve niso uradno potrjene), svetla in temna tema. Rdeča je samo za kršitve, napake in praznike. Mobilno najprej za zaposlene, velik zaslon za admina.
+- Videz: razredi in žetoni (`--brand*` ipd.) iz `src/ui/styles.css`, signalno rdeča na beli/skoraj črni podlagi (potrjen oblikovalski paket, 21. 12. 2026; prvotna modra paleta je opuščena), svetla in temna tema. Rdeča besedila za kršitve, napake in praznike so posebej označena (`--red-text`). Mobilno najprej za zaposlene, velik zaslon za admina.
 - Datumi: `d. m. yyyy`, teden se začne s ponedeljkom, pomočniki v `src/domain/dates.ts`.
 
 ## Zgradba

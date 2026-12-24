@@ -26,6 +26,26 @@ export interface SlipAnalysis {
   unexplained: number;
 }
 
+/** Euro text that never throws: a missing or non-finite amount (bad data) shows as a dash. */
+export function eurText(n: unknown): string {
+  return typeof n === 'number' && Number.isFinite(n) ? `${n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '–';
+}
+
+/** Real payslips of a person: drops the tax-template rows and rows with an invalid month or non-finite amounts. */
+export function personalSlips(rows: Payslip[], personId: string): Payslip[] {
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  return rows
+    .filter((s) => s.personId === personId && s.kind !== 'tax' && typeof s.month === 'string' && /^\d{4}-\d{2}$/.test(s.month))
+    .map((s) => {
+      const fix = (v: unknown) => (num(v) ? (v as number) : 0);
+      return { ...s, gross: fix(s.gross), net: fix(s.net), contributions: fix(s.contributions), incomeTax: fix(s.incomeTax), allowances: fix(s.allowances), travel: fix(s.travel), meal: fix(s.meal), oneOff: fix(s.oneOff), otherNet: s.otherNet === undefined ? undefined : fix(s.otherNet) };
+    })
+    .sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** Id of the income tax template row of one person and year. */
+export const taxRowId = (personId: string, year: number) => `tax-${personId}-${year}`;
+
 const pct = (a: number, b: number) => (b > 0 ? round2((a / b) * 100) : 0);
 
 export function analyseSlip(s: Payslip, prev?: Payslip): SlipAnalysis {

@@ -11,7 +11,7 @@
   /* lines */
   --line:light-dark(oklch(0.9 0 0),oklch(0.3 0 0));--line-strong:light-dark(oklch(0.8 0 0),oklch(0.42 0 0));
   /* brand: one signal red on white / near-black (approved design package, 21. 12. 2026) */
-  --brand:light-dark(oklch(0.55 0.235 22),oklch(0.74 0.17 20));--brand-bg:light-dark(oklch(0.58 0.235 22),oklch(0.6 0.23 22));--brand-hover:light-dark(oklch(0.5 0.22 22),oklch(0.66 0.22 22));
+  --brand:light-dark(oklch(0.55 0.235 22),oklch(0.74 0.17 20));--brand-bg:light-dark(oklch(0.55 0.235 22),oklch(0.55 0.23 22));--brand-hover:light-dark(oklch(0.5 0.22 22),oklch(0.5 0.22 22));
   --on-brand:#fff;--brand-soft:light-dark(oklch(0.955 0.03 12),oklch(0.28 0.07 15));--brand-deep:light-dark(oklch(0.18 0 0),oklch(0.13 0 0));
   /* status */
   --red:oklch(0.58 0.235 22);--red-text:light-dark(oklch(0.5 0.22 22),oklch(0.78 0.15 18));--red-soft:light-dark(oklch(0.955 0.03 12),oklch(0.28 0.07 15));
@@ -581,7 +581,7 @@ table.grid th.ot-today{box-shadow:inset 0 -3px 0 var(--brand)}
 .ot-shiftpick{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:8px 0}
 .ot-cal{width:100%;table-layout:fixed}
 .ot-cal td{height:54px;vertical-align:top;text-align:left;padding:3px 5px;min-width:0}
-.ot-cal .ot-cal-day{display:block;font-size:11px;opacity:.75}
+.ot-cal .ot-cal-day{display:block;font-size:11px;opacity:1;color:var(--mute)}
 .ot-cal .ot-cal-code{display:block;font-weight:700;font-size:14px}
 .ot-cal td.hol .ot-cal-day{color:var(--red-text);opacity:1;font-weight:700}
 .ot-cal td.ot-cal-off{background:transparent}
@@ -815,8 +815,8 @@ td[draggable=true]:active{cursor:grabbing}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-N{background:light-dark(#27407f,#4a68b5);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PA1D{background:light-dark(#8ec1ff,#1f4f8f);color:light-dark(#0b1f38,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PA2D{background:light-dark(#b3d5ff,#2a5f9f);color:light-dark(#0b1f38,#fff);font-weight:700;font-style:normal}
-:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PAN{background:light-dark(#5b4bb5,#7c6bd6);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
-:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PON{background:light-dark(#1f7a5a,#39a37e);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PAN{background:light-dark(#5b4bb5,#5f4fb8);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
+:is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-PON{background:light-dark(#1f7a5a,#1c7655);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-POD{background:light-dark(#79dba8,#1d6b4a);color:light-dark(#06281a,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-MK{background:light-dark(#a874e8,#7a4bb8);color:light-dark(#fff,#fff);font-weight:700;font-style:normal}
 :is(table.grid td,table.grid th,button.sch-code,.sch-chip).sg-MOP{background:light-dark(#ff9bb5,#a8405e);color:light-dark(#3a0a1a,#fff);font-weight:700;font-style:normal}
@@ -1188,3 +1188,20 @@ table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
 .chat-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;resize:vertical}
 .chat-send{display:flex;justify-content:space-between;align-items:center}
 .chat .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Schedule tool rows: folded on a phone (the grid comes first), always open and without a summary on wide screens. */
+.sch-more>summary{cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center;list-style:none;color:var(--brand)}
+.sch-more>summary::-webkit-details-marker{display:none}
+.sch-more>summary::before{content:'▸';margin-right:6px}
+.sch-more[open]>summary::before{content:'▾'}
+@media(min-width:721px){.sch-more>summary{display:none}}
+/* Touch targets of at least 44 px (WCAG 2.5.5) on touch screens. */
+@media(pointer:coarse){
+  button.small,select.small,.chip,.off-org,.sch-rowclear,.sch-tool{min-height:44px;min-width:44px}
+  .sch-rowclear{padding:0 12px;font-size:14px}
+  table.grid tbody th.name,table.sch-grid tbody th.name{min-height:44px}
+}
+@media(max-width:480px){
+  .app-header .status-chips{flex-wrap:wrap;gap:6px}
+  .app-header .status-chips .chip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

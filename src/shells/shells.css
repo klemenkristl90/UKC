@@ -104,7 +104,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 
 .status-chips{display:inline-flex;gap:4px;align-items:center;text-decoration:none;color:var(--ink)}
 .status-chips .chip{display:inline-flex;align-items:center;gap:3px;padding:4px 8px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);font-size:.8rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.status-chips .chip.neg{color:#b80f2f;border-color:#e2a495}
+.status-chips .chip.neg{color:var(--red-text);border-color:var(--red-text)}
 @media(max-width:480px){.emp-brand-text .emp-sub{display:none}.emp-top-actions{gap:5px}.emp-dir,.emp-top-actions .bell,.emp-top-actions button{width:38px;height:38px}.status-chips .chip{padding:3px 6px;font-size:.74rem}}
 
 /* ---------- redesign pass (employee): calmer header, clearer cards, theme and language controls ---------- */
@@ -186,7 +186,8 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 }
 @media(min-width:640px){.emp-brand-unit{display:inline}}
 @media(min-width:720px){
-  .emp-bar,.emp-sheet{display:revert!important}
+  .emp-bar{display:grid!important}
+  .emp-sheet{display:revert!important}
   .emp-sheet[popover]:not(:popover-open){display:none!important}
   .emp-tabs{display:none}
   .emp-main{padding-bottom:calc(96px + env(safe-area-inset-bottom));--wi-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
