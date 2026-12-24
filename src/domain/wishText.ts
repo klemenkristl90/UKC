@@ -1,9 +1,9 @@
 // Free-text wishes ("AI vnos"): turns a sentence like "dopust od 10. do 14., ob sobotah ne morem" into concrete
 // wish items for one month. Deterministic rules, no external service: the text never leaves the browser.
 // assumption: true. The vocabulary is a first guess and is meant to grow from real examples.
+import { splitLeaveDays, type LeaveBlock } from './leaveDays';
 import type { Holiday, ISODate, Wish, WishType, YearMonth } from './types';
-import { monthDates, weekday } from './dates';
-import { isHoliday } from './holidays';
+import { formatDate, monthDates, weekday } from './dates';
 import { wishInfo } from './wishes';
 
 export interface ParsedWishItem {
@@ -23,6 +23,8 @@ export interface ParsedWishText {
   unknown: string[];
   /** Days mentioned for another month (not entered). */
   otherMonth: string[];
+  /** Leave days left out (weekend, holiday): shown in the preview with the reason. */
+  skipped: SkippedLeaveDay[];
 }
 
 /** Lower case, no diacritics, so "ČETRTEK" and "cetrtek" read the same. */
@@ -149,7 +151,8 @@ export interface ClauseItem<T> {
   /** More than one day, or a weekday rule: not a single explicit date. */
   expanded: boolean;
 }
-export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; }
+export interface SkippedLeaveDay { date: ISODate; reason: LeaveBlock; source: string }
+export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[]; }
 
 /** Split free text into clauses: new line, ";" or a sentence end (a period before a capital letter). */
 export function splitClauses(input: string): string[] {
@@ -161,7 +164,7 @@ export function parseClauses<T>(
   clauses: string[], month: YearMonth, holidays: Holiday[], defs: KeywordDef<T>[],
   defaultPriority: (t: T) => 'must' | 'nice', skipHolidays: (t: T) => boolean,
 ): ClauseResult<T> {
-  const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [] };
+  const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [], skipped: [] };
   const monthNo = Number(month.slice(5, 7));
   const all = monthDates(month);
   const addUnknown = (u: string) => { if (!result.unknown.includes(u)) result.unknown.push(u); };
@@ -221,7 +224,13 @@ export function parseClauses<T>(
       }
       if (!dates.size) { if (!r.length) addUnknown(clause); return; }
       let list = [...dates].sort();
-      if (skipHolidays(h.type) && list.length > 1) list = list.filter((d) => !isHoliday(d, holidays) || r.some((x) => x.from === x.to));
+      // Leave never lands on a Saturday, Sunday or holiday (decision 24. 12. 2026): those days are skipped and reported.
+      if (skipHolidays(h.type)) {
+        const split = splitLeaveDays(list, holidays);
+        split.skipped.forEach((s) => result.skipped.push({ ...s, source: clause }));
+        list = split.allowed;
+        if (!list.length) return;
+      }
       result.items.push({ dates: list, type: h.type, priority, source: clause, index, daysLabel: labels.join(', ') || `${list.length} dni`, expanded });
     });
   });
@@ -231,7 +240,7 @@ export function parseClauses<T>(
 /** Parse the whole text for a month. Never throws; what is not understood goes to `unknown`. */
 export function parseWishText(input: string, month: YearMonth, holidays: Holiday[] = []): ParsedWishText {
   const r = parseClauses<WishType>(splitClauses(input), month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD');
-  return { items: r.items.map(({ dates, type, priority, source, daysLabel }) => ({ dates, type, priority, source, daysLabel })), unknown: r.unknown, otherMonth: r.otherMonth };
+  return { items: r.items.map(({ dates, type, priority, source, daysLabel }) => ({ dates, type, priority, source, daysLabel })), unknown: r.unknown, otherMonth: r.otherMonth, skipped: r.skipped };
 }
 
 /** Merge items so that a day appears only once; later items win (the text is read from left to right). */
@@ -241,4 +250,14 @@ export function planWishItems(items: ParsedWishItem[]): ParsedWishItem[] {
   return items
     .map((it, i) => ({ ...it, dates: it.dates.filter((d) => last.get(d) === i) }))
     .filter((it) => it.dates.length);
+}
+
+/** Plain Slovenian line for the preview: which leave days were skipped and why. */
+export function skippedLeaveText(skipped: SkippedLeaveDay[]): string {
+  const day = (d: ISODate) => formatDate(d).replace(/\s?\d{4}$/, '');
+  const of = (r: LeaveBlock) => skipped.filter((s) => s.reason === r).map((s) => day(s.date));
+  const parts = [];
+  if (of('weekend').length) parts.push(`${of('weekend').join(', ')} (sobota ali nedelja)`);
+  if (of('holiday').length) parts.push(`${of('holiday').join(', ')} (praznik)`);
+  return parts.length ? `Dopust ni vpisan za: ${parts.join('; ')}. Dopusta ni mogoče vpisati na soboto, nedeljo ali praznik.` : '';
 }

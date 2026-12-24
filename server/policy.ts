@@ -1,7 +1,7 @@
 // Who may read and write what. Enforced on the server for every request; the screens only mirror it.
 // Roles: superadmin (Vodja urnika: everything), head (Vodja UC: read-only insight into wishes, schedules, statistics), employee.
 // Legacy: unit_editor keeps working for accounts that already have it; rotating counts as employee.
-import { checkProfile, checkRowShape } from './validate';
+import { checkLeaveDay, checkProfile, checkRowShape } from './validate';
 type Row = Record<string, any>;
 export interface Me { personId: string; accountId: string; roles: string[]; editorOf: string[] }
 export type Tables = Record<string, Row[]>;
@@ -16,7 +16,7 @@ const head = (me: Me) => me.roles.includes('head');
 const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'payRates', 'monthConfirmations', 'scheduleChat']);
 /** Tables where a row belongs to `personId` and only the owner (and the admin) reads it. */
 const OWNED = new Set(['wishes', 'standingWishes', 'wishSubmissions', 'absences', 'sickReports', 'notifications', 'requests', 'timeAdjustments']);
-const PRIVATE_PERSON_FIELDS = ['openingBalance', 'openingProposal', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays'];
+const PRIVATE_PERSON_FIELDS = ['openingBalance', 'openingProposal', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays', 'leaveAllocated2027', 'leaveCarryOver2026'];
 /** What a person may change in their own profile. */
 const OWN_PROFILE_FIELDS = ['firstName', 'lastName', 'displayName', 'phone', 'avatar', 'shareContact', 'title', 'preferredContact', 'notificationPrefs', 'openingProposal'];
 
@@ -92,7 +92,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
   const mine = (r: Row | undefined) => !r || r.personId === me.personId;
 
   if (row && prev && row.id !== prev.id) return no('Oznake zapisa ni mogoče spremeniti.');
-  if (row) { checkSize(table, row, no); checkRowShape(table, row, no); }
+  if (row) { checkSize(table, row, no); checkRowShape(table, row, no); checkLeaveDay(table, prev, row, no, table === 'assignments' ? (t.assignments ?? []) : undefined); }
   if (table === 'payslips') return mine(prev) && mine(row) ? row : no('Plačilne liste ureja samo lastnik.');
 
   if (table === 'accounts' && row) {

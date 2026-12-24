@@ -5,6 +5,7 @@ import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
 import { formatDate, formatMonth, weekday } from '@/domain/dates';
 import type { ISODate, Person, Wish, WishType, YearMonth } from '@/domain/types';
+import { LEAVE_BLOCK_SHORT, leaveBlock } from '@/domain/leaveDays';
 import { collectState, deadlineText, describeStanding, WISH_TYPES, wishEditRules, wishInfo } from '@/domain/wishes';
 import {
   adminSaved, findSubmission, patchSubmission, patchWish, removeAllWishes, removeWishes,
@@ -89,8 +90,9 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
   const addType = (type: WishType, extra?: { from?: string; to?: string; label?: string }) => {
     if (!editable || away || !dates.length) return;
     edited();
-    setWishes(person.id, dates, { type, priority: wishInfo(type).defaultPriority, ...(type === 'EXT' ? extra : {}) });
-    setFlash(`Dodano: ${type === 'EXT' && extra?.label ? extra.label : wishInfo(type).label}, ${dates.length === 1 ? '1 dan' : `${dates.length} dni`}.`);
+    const skipped = setWishes(person.id, dates, { type, priority: wishInfo(type).defaultPriority, ...(type === 'EXT' ? extra : {}) });
+    const n = dates.length - skipped.length;
+    setFlash(n === 0 ? LEAVE_BLOCK_SHORT : `Dodano: ${type === 'EXT' && extra?.label ? extra.label : wishInfo(type).label}, ${n === 1 ? '1 dan' : `${n} dni`}.${skipped.length ? ` Preskočeno ${skipped.length} (sobota, nedelja ali praznik): ${LEAVE_BLOCK_SHORT}` : ''}`);
     clearSel();
   };
   const clearDays = () => {
@@ -200,6 +202,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
                   <div className="wi-pick-grid" role="group" aria-label="Vrsta želje">
                     {WISH_TYPES.map((t) => (
                       <button key={t.type} type="button" className={`wi-tool wi-tb-${t.tone}`}
+                        disabled={t.type === 'LD' && dates.every((d) => !!leaveBlock(d, holidays))}
+                        title={t.type === 'LD' && dates.every((d) => !!leaveBlock(d, holidays)) ? LEAVE_BLOCK_SHORT : undefined}
                         onClick={() => (t.type === 'EXT' ? setExtOpen(true) : addType(t.type))}>
                         <span className="wi-tcode" aria-hidden="true">{t.code}</span>{t.label}
                       </button>

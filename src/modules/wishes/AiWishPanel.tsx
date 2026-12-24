@@ -5,7 +5,7 @@ import { db } from '@/data/db';
 import { formatMonth } from '@/domain/dates';
 import type { ISODate, Wish, YearMonth } from '@/domain/types';
 import { wishInfo } from '@/domain/wishes';
-import { parseWishText, planWishItems, type ParsedWishItem } from '@/domain/wishText';
+import { parseWishText, planWishItems, skippedLeaveText, type ParsedWishItem, type SkippedLeaveDay } from '@/domain/wishText';
 import { removeWishes, restoreWishes, setWishes, wishId } from './actions';
 
 type Phase = 'idle' | 'reading' | 'applying' | 'done';
@@ -24,7 +24,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
   const [text, setText] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [steps, setSteps] = useState<Step[]>([]);
-  const [notes, setNotes] = useState<{ unknown: string[]; otherMonth: string[] }>({ unknown: [], otherMonth: [] });
+  const [notes, setNotes] = useState<{ unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[] }>({ unknown: [], otherMonth: [], skipped: [] });
   const [undo, setUndo] = useState<{ added: string[]; before: Wish[] } | null>(null);
   const timers = useRef<number[]>([]);
   const clearTimers = () => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; };
@@ -40,7 +40,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
     onTouched(new Set());
     const parsed = parseWishText(text, month, holidays);
     const plan = planWishItems(parsed.items);
-    setNotes({ unknown: parsed.unknown, otherMonth: parsed.otherMonth });
+    setNotes({ unknown: parsed.unknown, otherMonth: parsed.otherMonth, skipped: parsed.skipped });
     setSteps(plan.map((item) => ({ item, state: 'wait' })));
     setPhase('reading');
     const gap = reduced() ? 80 : STEP_MS;
@@ -116,6 +116,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
         {phase === 'done' && steps.length > 0 && <p className="wi-flash">Vpisano: {total === 1 ? '1 dan' : `${total} dni`}. Preveri koledar in na koncu pritisni Oddaj želje.</p>}
         {phase === 'done' && steps.length === 0 && <p className="wi-banner">Nisem našel nobene želje, ki bi jo lahko vpisal. Poskusi z datumom ali dnevom v tednu, npr. »prosto 8.« ali »ob sobotah ne morem«.</p>}
         {notes.otherMonth.length > 0 && phase === 'done' && <p className="wi-banner">Ni vpisano (drug mesec): {notes.otherMonth.join(', ')}.</p>}
+        {notes.skipped.length > 0 && phase !== 'idle' && phase !== 'reading' && <p className="wi-banner">{skippedLeaveText(notes.skipped)}</p>}
         {notes.unknown.length > 0 && phase === 'done' && <p className="wi-banner">Teh delov nisem razumel: {notes.unknown.map((u) => `»${u}«`).join(', ')}. Vpiši jih ročno v koledar ali v opombo za admina.</p>}
       </div>
     </div>

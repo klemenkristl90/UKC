@@ -1,4 +1,5 @@
 // Requests of employees (absences and late wishes): labels and checks. Pure.
+import { leaveRangeProblem } from './leaveDays';
 import type { RequestStatus, RequestType, StaffRequest } from './types';
 
 export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
@@ -39,6 +40,7 @@ export function validateRequest(d: RequestDraft): Record<string, string> {
   if (d.type === 'hours' && (!Number.isFinite(d.hours) || !d.hours || Math.abs(d.hours!) > 100)) e.hours = 'Vpiši število ur, npr. 2 ali -1,5.';
   if ((d.type === 'other' || d.type === 'hours') && d.description.trim().length < 5) e.description = 'Opiši zahtevo (vsaj nekaj besed).';
   if (d.description.length > 2000) e.description = 'Opis je predolg.';
+  if (d.type === 'leave' && !e.from && !e.to) { const p = leaveRangeProblem(d.from, d.to); if (p) e.from = p; }
   if (d.type === 'swap') e.type = 'Zamenjavo predlagaš na strani Menjave.';
   return e;
 }

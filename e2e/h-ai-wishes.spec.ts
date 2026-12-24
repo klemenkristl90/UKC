@@ -26,4 +26,9 @@ test('AI vnos želja: besedilo vpiše želje v koledar in jih je mogoče razvelj
   await page.screenshot({ path: 'test-results/ai-wishes.png' });
   await panel.getByRole('button', { name: 'Razveljavi vse' }).click();
   await expect(panel.locator('.ai-step')).toHaveCount(0);
+  // Leave never lands on a Saturday, Sunday or holiday: every weekend day is skipped with an explanation.
+  await panel.locator('textarea').fill('Dopust ob vikendih');
+  await panel.getByRole('button', { name: /Zaženi/ }).click();
+  await expect(panel.getByText('Dopusta ni mogoče vpisati na soboto, nedeljo ali praznik.')).toBeVisible({ timeout: 8000 });
+  await expect(panel.locator('.ai-step.ai-ok')).toHaveCount(0);
 });

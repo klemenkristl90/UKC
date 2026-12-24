@@ -1,3 +1,4 @@
+import { splitLeaveDays } from '@/domain/leaveDays';
 // All writes of the wishes module go through these functions (db + audit).
 import { audit, db, newId } from '@/data/db';
 import { addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
@@ -24,8 +25,15 @@ export function patchSubmission(personId: string, month: YearMonth, patch: Parti
 export type WishTemplate = Pick<Wish, 'type' | 'priority' | 'altGroup' | 'from' | 'to' | 'label'>;
 
 
-export function setWishes(personId: string, dates: ISODate[], t: WishTemplate) {
-  if (!dates.length) return;
+/** Leave (LD) is never entered on a weekend or holiday (decision 24. 12. 2026): those days are dropped; returns what was left out. */
+export function setWishes(personId: string, allDates: ISODate[], t: WishTemplate): ISODate[] {
+  let dates = allDates;
+  let skipped: ISODate[] = [];
+  if (t.type === 'LD') {
+    const split = splitLeaveDays(allDates, db.list('holidays'));
+    dates = split.allowed; skipped = split.skipped.map((s) => s.date);
+  }
+  if (!dates.length) return skipped;
   db.upsert('wishes', ...dates.map((date): Wish => {
     const w: Wish = { id: wishId(personId, date), personId, date, type: t.type, priority: t.priority };
     if (t.altGroup) w.altGroup = t.altGroup;
@@ -37,6 +45,7 @@ export function setWishes(personId: string, dates: ISODate[], t: WishTemplate) {
     return w;
   }));
   if (!findSubmission(db.list('wishSubmissions'), personId, dates[0].slice(0, 7))) patchSubmission(personId, dates[0].slice(0, 7), {});
+  return skipped;
 }
 
 export function patchWish(id: string, patch: Partial<Wish>) {

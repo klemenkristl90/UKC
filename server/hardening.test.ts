@@ -113,6 +113,27 @@ describe('W-02 / P1 / P2 / V-03 the server refuses invalid rows', () => {
       expect((await e.mut('wishes', { id: 'w-bad', ...w, ...bad })).status, JSON.stringify(bad)).toBe(403);
     }
   });
+  it('leave never lands on a weekend or holiday (decision 24. 12. 2026)', async () => {
+    const e = await client().as(EMP);
+    const w = { personId: 'SPEC02', priority: 'must' };
+    // 2027-02-13 Saturday, 2027-02-08 holiday (Prešeren day), 2027-02-10 Wednesday
+    for (const date of ['2027-02-13', '2027-02-14', '2027-02-08']) {
+      const r = await e.mut('wishes', { id: `lw-${date}`, ...w, type: 'LD', date });
+      expect(r.status, date).toBe(403);
+      expect(JSON.stringify(r.data)).toContain('Dopusta ni mogoče');
+    }
+    const ok = await e.mut('wishes', { id: 'lw-ok', ...w, type: 'LD', date: '2027-03-10' });
+    expect(ok.status).toBe(200);
+    // other wishes on a weekend stay fine
+    expect((await e.mut('wishes', { id: 'lw-x', ...w, type: 'X', date: '2027-03-13' })).status).toBe(200);
+    const q = { personId: 'SPEC02', type: 'leave', description: 'x', status: 'submitted', createdAt: 'x', updatedAt: 'x' };
+    expect((await e.mut('requests', { id: 'lr1', ...q, from: '2027-02-13', to: '2027-02-14' })).status).toBe(403);
+    expect((await e.mut('requests', { id: 'lr2', ...q, from: '2027-02-08', to: '2027-02-08' })).status).toBe(403);
+    // a range with working days inside is fine: the weekend in it is skipped, not refused
+    expect((await e.mut('requests', { id: 'lr3', ...q, from: '2027-02-12', to: '2027-02-15' })).status).toBe(200);
+    // sick leave on a weekend is not affected
+    expect((await e.mut('requests', { id: 'lr4', ...q, type: 'sick', from: '2027-02-13', to: '2027-02-14' })).status).toBe(200);
+  });
   it('requests and sick reports', async () => {
     const e = await client().as(EMP);
     const r = { id: 'r1', personId: 'SPEC02', type: 'leave', from: '2027-03-01', to: '2027-03-02', description: 'x', status: 'submitted', createdAt: 'x', updatedAt: 'x' };

@@ -2,6 +2,7 @@
 // (and asks when a name is not unique), then writes it as one undoable edit.
 import { useMemo, useState } from 'react';
 import { formatMonth } from '@/domain/dates';
+import { skippedLeaveText } from '@/domain/wishText';
 import { entryEdits, parseAdminText, type AdminParse } from '@/domain/adminText';
 import type { Assignment, Holiday, Person, ShiftType, YearMonth } from '@/domain/types';
 import type { CellEdit } from './editor';
@@ -70,6 +71,7 @@ export function AdminTextDialog({ month, persons, assignments, types, holidays, 
             </ul>
           )}
           {parsed.otherMonth.length > 0 && <p className="wi-banner">Ni vpisano (drug mesec): {parsed.otherMonth.join(', ')}.</p>}
+          {parsed.skipped.length > 0 && <p className="wi-banner">{skippedLeaveText(parsed.skipped)}</p>}
           {parsed.unknown.length > 0 && <p className="wi-banner">Teh delov nisem razumel ali osebe ne najdem: {parsed.unknown.map((u) => `»${u}«`).join(', ')}.</p>}
           {plan.length === 0 && <p className="wi-banner">Nisem našel ničesar za vpis. Napiši ime osebe, kaj (dopust, bolniška, koda izmene) in kdaj (datum ali obdobje).</p>}
           {open > 0 && <p className="wi-banner">Pri {open === 1 ? 'eni vrstici' : `${open} vrsticah`} izberi osebo, da jo lahko vpišem.</p>}

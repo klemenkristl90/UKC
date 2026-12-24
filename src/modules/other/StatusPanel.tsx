@@ -43,6 +43,7 @@ export function StatusPanel({ person, compact = false }: { person: Person; compa
             <span className="used" style={{ width: `${usedPct}%` }} /><span className="planned" style={{ width: `${plannedPct}%` }} />
           </div>
           <div className="note">porabljeno {st.leave.used}{st.leave.planned > 0 ? `, načrtovano še ${st.leave.planned} (po načrtu ostane ${st.leave.afterPlanned})` : ''}</div>
+          {st.leave.split && <div className="note">Dodeljeno {st.leave.allocated} + ostalo iz 2026 {st.leave.carryOver} = {st.leave.start} dni. Najprej se porabi ostanek iz 2026: ostane {st.leave.remainingCarry} (2026) + {st.leave.remainingAllocated} (2027).</div>}
         </div>
         {seeBalance && <div className="status-card">
           <div className="ot-label">Ure</div>

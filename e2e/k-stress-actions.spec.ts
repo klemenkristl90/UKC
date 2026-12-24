@@ -43,8 +43,8 @@ test.describe('K. Stres: dejanja', () => {
     const cases = [
       { from: '2028-02-29', to: '2028-02-29', text: 'prestopni 😀👩‍⚕️' },
       { from: '2027-12-31', to: '2028-01-01', text: 'silvester <img src=x onerror="window.__xss=1">' },
-      { from: '2027-03-27', to: '2027-03-29', text: 'poletni čas' },
-      { from: '2027-10-30', to: '2027-11-01', text: 'zimski čas' },
+      { from: '2027-03-27', to: '2027-03-30', text: 'poletni čas' },
+      { from: '2027-10-30', to: '2027-11-02', text: 'zimski čas' },
       { from: '2027-05-03', to: '2027-05-03', text: 'D'.repeat(10_000) },
     ];
     const results: string[] = [];

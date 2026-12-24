@@ -3,6 +3,7 @@
 import type { Absence, Assignment, CoverageRule, Holiday, ISODate, ShiftType } from './types';
 import { addDays, isWeekend } from './dates';
 import { isHoliday } from './holidays';
+import { leaveBlock } from './leaveDays';
 import { coverage } from './coverage';
 import { shiftTypeMap } from './shiftTypes';
 
@@ -48,6 +49,8 @@ export function absenceImpact(
   const added: Assignment[] = [];
   const unpublishedDays: ISODate[] = [];
   for (const date of dates) {
+    // Leave never lands on a weekend or holiday, even where the person had a shift (decision 24. 12. 2026).
+    if (absence.type === 'LD' && leaveBlock(date, holidays)) continue;
     const rows = assignments.filter((a) => a.personId === absence.personId && a.date === date);
     if (rows.some((a) => map.get(a.code)?.kind === 'absence')) continue;
     const shifts = rows.filter((a) => map.get(a.code)?.kind !== 'absence');

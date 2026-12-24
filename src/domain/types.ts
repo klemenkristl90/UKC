@@ -56,6 +56,10 @@ export interface Person {
   scheduleNote?: string;
   /** Annual leave quota in days. Missing = DEFAULT_ANNUAL_LEAVE_DAYS (assumption, see domain/stats.ts). */
   annualLeaveDays?: number;
+  /** Leave days allocated for 2027. With `leaveCarryOver2026` it replaces `annualLeaveDays` for 2027 (domain/leaveAllowance). Missing = old behaviour. */
+  leaveAllocated2027?: number;
+  /** Leave days left over from 2026; used first. Missing = 0. */
+  leaveCarryOver2026?: number;
   /**
    * Opening status entered by the admin (from HR): at the START of `month` the person had `leaveDays` days of leave left and
    * an hours balance of `hours`. The app adds the published schedule from that month on (domain/status.ts).

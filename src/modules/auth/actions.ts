@@ -168,10 +168,14 @@ export function proposeOpening(person: Person, leaveDays: number, hours: number)
 }
 
 /** The administrator sets their own opening balance directly: nobody else could confirm it. Audited. */
-export function setOwnOpening(person: Person, leaveDays: number, hours: number, annualLeaveDays?: number) {
+export function setOwnOpening(person: Person, leaveDays: number, hours: number, annualLeaveDays?: number, split?: { allocated?: number; carryOver?: number }) {
   const next: Person = { ...person, openingBalance: { month: OPENING_MONTH, leaveDays, hours } };
   delete next.openingProposal;
   if (annualLeaveDays !== undefined) next.annualLeaveDays = annualLeaveDays;
+  if (split) {
+    if (split.allocated === undefined) delete next.leaveAllocated2027; else next.leaveAllocated2027 = split.allocated;
+    if (split.carryOver === undefined) delete next.leaveCarryOver2026; else next.leaveCarryOver2026 = split.carryOver;
+  }
   db.upsert('persons', next);
   audit(person.id, 'user.opening_set_by_admin', `${person.displayName}: dopust ${leaveDays} dni, ure ${hours}${annualLeaveDays !== undefined ? `, kvota ${annualLeaveDays}` : ''} (admin sam sebi)`);
 }
