@@ -90,7 +90,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .adm-side::backdrop{background:rgb(0 0 0/.4)}
   .adm-menu-btn{display:inline-flex}
   .adm-top{padding:6px 12px;gap:8px}
-  .adm-search-btn{min-width:0;width:44px;padding:0;justify-content:center}
+  .adm-search-btn{min-width:44px;min-height:44px;width:44px;flex:0 0 44px;padding:0;justify-content:center}
   .adm-search-btn span,.adm-search-btn kbd,.adm-user-name{display:none}
   .adm-asbar{padding:8px 14px}
   .adm-main{padding:16px 14px 48px}
