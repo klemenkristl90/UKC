@@ -259,3 +259,34 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .adm-bar a{position:relative}
   .adm-bar-count{position:absolute;top:4px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:999px;background:var(--brand-bg);color:var(--on-brand);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
 }
+
+/* ---------- private messages ---------- */
+.msg-inbox{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--r);color:var(--ink);text-decoration:none;border:1px solid var(--line-strong);background:var(--bg)}
+.msg-inbox:hover{background:var(--hover)}
+@media(max-width:480px){.msg-inbox{width:38px;height:38px}}
+.msg-grid{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:14px;align-items:start}
+.msg-list{display:grid;gap:10px}
+.msg-quick{display:grid;gap:6px}
+.msg-search{display:grid;gap:4px}
+.msg-found,.msg-convs{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.msg-found button,.msg-convs button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);border-color:var(--line);font-weight:500}
+.msg-convs button.on{background:var(--brand-soft);border-color:var(--brand)}
+.msg-conv-text{display:grid;min-width:0;flex:1}
+.msg-snippet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-count{position:static;flex:none}
+.msg-thread{display:flex;flex-direction:column;gap:10px;min-height:320px}
+.msg-head{border-bottom:1px solid var(--line);padding-bottom:8px}
+.msg-back{display:none}
+.msg-bubbles{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto}
+.msg-bubbles li{max-width:82%;display:grid;gap:2px;padding:8px 12px;border-radius:14px;background:var(--soft)}
+.msg-bubbles li.mine{align-self:flex-end;background:var(--brand-soft)}
+.msg-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-compose{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.msg-compose textarea{resize:vertical;min-height:44px}
+@media(max-width:720px){
+  .msg-grid{grid-template-columns:1fr}
+  .msg-open .msg-list{display:none}
+  .msg:not(.msg-open) .msg-thread{display:none}
+  .msg-back{display:inline-flex}
+  .msg-bubbles{max-height:none}
+}

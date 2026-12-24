@@ -7,7 +7,8 @@ import * as exportsModule from './exports';
 import * as auth from './auth';
 import * as payroll from './payroll';
 import * as requests from './requests';
+import * as messages from './messages';
 
-const modules = [wishes, schedule, other, requests, exportsModule, auth, payroll];
+const modules = [wishes, schedule, other, requests, exportsModule, auth, payroll, messages];
 export const ROUTES: AppRoute[] = modules.flatMap((m) => m.routes);
 export const moduleSeeds = (): ModuleSeed[] => modules.map((m) => m.seed());

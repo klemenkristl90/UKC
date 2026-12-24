@@ -394,6 +394,7 @@ export interface Tables {
   payRates: PayRates;
   monthConfirmations: MonthConfirmation;
   scheduleChat: ChatItem;
+  messages: DirectMessage;
 }
 
 export type RequestType = 'leave' | 'sick' | 'childcare' | 'education' | 'shift_wish' | 'unavailable' | 'swap' | 'hours' | 'other';
@@ -494,6 +495,17 @@ export interface Payslip {
   /** PDF as data URL (kept small: 2.5 MB at most). */
   fileData?: string;
   createdAt: string;
+}
+
+/** A private message between two people. Only the sender and the recipient ever read it (not even the administrator). */
+export interface DirectMessage {
+  id: Id;
+  fromId: Id;
+  toId: Id;
+  text: string;
+  createdAt: string;
+  /** Set by the recipient when they open the conversation. */
+  readAt?: string;
 }
 
 export type TableName = keyof Tables;
