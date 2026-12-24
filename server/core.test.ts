@@ -502,3 +502,52 @@ describe('chat under the schedule', () => {
     expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', remove: [ok.id] }] })).status).toBe(200);
   });
 });
+
+describe('private messages', () => {
+  const msg = (id: string, fromId: string, toId: string, text = 'Pozdravljeni') => ({ id, fromId, toId, text, createdAt: '2027-01-02T08:00:00Z' });
+  it('only the two people read it, nobody writes in another name, only the recipient marks it read, nobody deletes', async () => {
+    const a = client();
+    await a.login('specialist@urnik-uc.test');
+    const me = (await a.call('/state')).data.me.personId as string;
+    const adm = a.fork();
+    await adm.login('admin@urnik-uc.test');
+    const adminId = (await adm.call('/state')).data.me.personId as string;
+    const third = a.fork();
+    await third.login('specializant@urnik-uc.test');
+    const thirdId = (await third.call('/state')).data.me.personId as string;
+    // employee -> administrator
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m1', me, adminId)] }] })).status).toBe(200);
+    // not in somebody else's name, not to oneself, not empty, not too long, not to an unknown person
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m2', adminId, me)] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m3', me, me)] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m4', me, adminId, '  ')] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m5', me, adminId, 'a'.repeat(1001))] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m6', me, 'NIKDO')] }] })).status).toBe(403);
+    // the recipient reads it; a third person (and the sender of someone else's message) does not
+    const ids = async (c: typeof a) => ((await c.call('/state')).data.tables.messages as { id: string }[]).map((m) => m.id);
+    expect(await ids(adm)).toEqual(['m1']);
+    expect(await ids(third)).toEqual([]);
+    // a message between two employees is invisible to the administrator too
+    expect((await third.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m7', thirdId, me, 'Zasebno')] }] })).status).toBe(200);
+    expect(await ids(adm)).toEqual(['m1']);
+    expect((await ids(a)).sort()).toEqual(['m1', 'm7']);
+    // only the recipient marks it read, and nothing else changes
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId, 'drugo besedilo'), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(200);
+    const m1 = ((await a.call('/state')).data.tables.messages as any[]).find((m) => m.id === 'm1');
+    expect(m1.readAt).toBe('2027-01-02T09:00:00Z');
+    // reactions: both participants set only their own, a third person cannot, only known emoji
+    const base = { ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' };
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍' } }] }] })).status).toBe(200);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '❤️' } }] }] })).status).toBe(200);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '😂' } }] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '🤡', [adminId]: '❤️' } }] }] })).status).toBe(403);
+    expect((await third.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [thirdId]: '👍' } }] }] })).status).toBe(403);
+    expect(((await a.call('/state')).data.tables.messages as any[]).find((x) => x.id === 'm1').reactions).toEqual({ [me]: '👍', [adminId]: '❤️' });
+    // nobody deletes, the administrator included
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m7'] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m1'] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', remove: ['m1'] }] })).status).toBe(403);
+  });
+});

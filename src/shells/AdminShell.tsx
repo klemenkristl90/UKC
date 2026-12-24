@@ -11,6 +11,7 @@ import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { Bell } from '@/modules/other/Notifications';
+import { InboxButton, useUnreadMessages } from '@/modules/messages/InboxButton';
 import { PrefsButtons } from '@/ui/PrefsControls';
 import { navigate, useRoute } from '@/ui/router';
 import type { AppRoute } from '@/ui/routes';
@@ -28,11 +29,11 @@ const ADMIN_NAV: [path: string, label: string][] = [
   ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in odsotnosti'],
   ['statistika', 'Statistika'], ['izvozi', 'Izvozi'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
   // The administrator also works shifts: their own pages, named as in the employee app.
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['uradni-urnik', 'Uradni urnik'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['sporocila', 'Sporočila'], ['uradni-urnik', 'Uradni urnik'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in odsotnosti'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in odsotnosti'], ['sporocila', 'Sporočila'],
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 
@@ -44,6 +45,7 @@ const EDITOR_NAV: [path: string, label: string][] = [['urnik', 'Urnik (urejanje)
 const HEAD_NAV: [path: string, label: string][] = [['urnik', 'Urnik (vpogled)'], ...PERSON_NAV];
 
 function useCounters(): Record<string, number> {
+  const unreadMsgs = useUnreadMessages();
   const swaps = useTable('swaps');
   const sick = useTable('sickReports');
   const accounts = useTable('accounts');
@@ -51,6 +53,7 @@ function useCounters(): Record<string, number> {
   return {
     menjave: swaps.filter((s) => s.status === 'waiting_admin').length + sick.filter((a) => a.status === 'reported').length
       + requests.filter((r) => r.status === 'submitted' || r.status === 'in_review').length,
+    sporocila: unreadMsgs,
     uporabniki: accounts.filter((a) => a.status === 'pending_approval').length,
   };
 }
@@ -121,7 +124,7 @@ export function AdminShell() {
               <a key={r.path} href={`#${r.path}`} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}>
                 <Icon name={r.path} size={20} />
                 <span className="adm-nav-label">{label}</span>
-                {!asPerson && n > 0 && <span className="adm-count" aria-label={`${n} odprtih`}>{n}</span>}
+                {(!asPerson || r.path === 'sporocila') && n > 0 && <span className="adm-count" aria-label={`${n} odprtih`}>{n}</span>}
               </a>
             );
           })}
@@ -148,6 +151,7 @@ export function AdminShell() {
           </button>
           {person && <NextShiftChip personId={person.id} />}
           {person && <StatusChips person={person} />}
+          <InboxButton />
           <Bell />
           {person && <a className="adm-user" href="#profil" title="Moj profil"><Avatar person={person} size={36} /><span className="adm-user-name">{person.displayName}</span></a>}
         </header>

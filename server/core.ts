@@ -118,7 +118,7 @@ async function pushNotifications(store: Store, put: Map<string, Row> | undefined
 
 const COOKIE = 'uc_session';
 const DAY = 86400_000;
-const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations', 'scheduleChat'];
+const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations', 'scheduleChat', 'messages'];
 const CATEGORIES = ['specialist', 'specializant', 'rotating_specializant', 'sekundarij', 'pripravnik', 'guest'];
 const UNITS = ['EZB', 'EZP', 'MK', 'POD', 'PRIP'];
 
@@ -550,7 +550,7 @@ async function mailNotifications(put: Map<string, Row> | undefined, before: Reco
 }
 
 /** Most rows one person may own per table: nobody can grow the data (and the state every device downloads) without bound. */
-const OWN_ROW_CAPS: Record<string, number> = { wishes: 800, standingWishes: 60, wishSubmissions: 60, absences: 400, sickReports: 200, requests: 300, swaps: 300, scheduleChat: 3000 };
+const OWN_ROW_CAPS: Record<string, number> = { wishes: 800, standingWishes: 60, wishSubmissions: 60, absences: 400, sickReports: 200, requests: 300, swaps: 300, scheduleChat: 3000, messages: 3000 };
 /** The same notice to the same person within this time is one notice (double click, second tab, retry). */
 const DUPLICATE_WINDOW_MS = 60_000;
 const stamp = (r: Row) => Date.parse(String(r.createdAt ?? r.at ?? '')) || 0;
@@ -614,9 +614,10 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
         const cap = OWN_ROW_CAPS[table];
         const fresh = [...p.put.values()].filter((r) => !before[table].some((b) => b.id === r.id));
         if (cap && fresh.length) {
-          const owned = before[table].filter((r) => r.personId === me.personId && !p.del.has(r.id as string)).length;
+          const owned = before[table].filter((r) => (r.personId ?? r.fromId) === me.personId && !p.del.has(r.id as string)).length;
           if (owned + fresh.length > cap) return fail(413, 'Preveč zapisov. Izbriši stare ali se obrni na administratorja.');
         }
+        if (table === 'messages' && fresh.length > 20) return fail(413, 'Preveč sporočil naenkrat.');
         if (table === 'notifications' && fresh.length > 40) return fail(413, 'Preveč obvestil naenkrat.');
       }
       const newNotes = [...(plan.get('notifications')?.put.values() ?? [])].filter((r) => !before.notifications.some((b) => b.id === r.id)).length;

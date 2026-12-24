@@ -51,6 +51,7 @@ export function readable(t: Tables, me: Me): Tables {
         .filter((o) => (o.offeredTo ?? []).includes(me.personId) || o.filledBy === me.personId || o.fromPersonId === me.personId)
         .map((o) => (o.fromPersonId === me.personId ? o : { ...o, reason: undefined, absenceId: undefined, sickReportId: undefined }));
     }
+    else if (name === 'messages') out[name] = rows.filter((m) => m.fromId === me.personId || m.toId === me.personId); // private: the administrator reads only their own
     else if (name === 'versions') out[name] = rows.filter((v) => vis.has(v.id));
     else if (name === 'assignments') out[name] = rows.filter((a) => vis.has(a.versionId));
     else if (name === 'payslips') out[name] = rows.filter((p) => p.personId === me.personId); // owner only, not even the admin
@@ -103,6 +104,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
   }
 
   if (table === 'scheduleChat') return guardChat(prev, row, me);
+  if (table === 'messages') return guardMessage(prev, row, me, t);
 
   if (admin(me)) {
     // A person with a sign-in is never deleted from the people list: the account would be left without a person and nobody could sign in.
@@ -269,4 +271,43 @@ function guardChat(prev: Row | undefined, row: Row | undefined, me: Me): Row | u
     return { id: row.id, kind: 'reaction', scope: row.scope, personId: me.personId, createdAt: row.createdAt, targetId: row.targetId, emoji: row.emoji };
   }
   return no('Neveljaven vnos.');
+}
+
+/** Private messages: nobody writes in another's name, nobody edits or deletes (the administrator included); the recipient only marks as read. */
+function guardMessage(prev: Row | undefined, row: Row | undefined, me: Me, t: Tables): Row | undefined {
+  const no = (why: string): never => { throw new Forbidden(why); };
+  if (!row) return no('Sporočil ni mogoče brisati.');
+  if (prev) {
+    // Only the two people take part: the recipient marks it read, both set their own reaction, nothing else changes.
+    if (prev.toId !== me.personId && prev.fromId !== me.personId) return no('Sporočilo ni tvoje.');
+    const { readAt: pr, reactions: px, ...a } = prev; const { readAt, reactions: rx, ...b } = row;
+    if (!same(a, b)) return no('Sporočila ni mogoče spreminjati.');
+    let next: Row = { ...prev };
+    if (!same(pr, readAt)) {
+      if (prev.toId !== me.personId || pr !== undefined) return no('Sporočilo lahko označi kot prebrano samo prejemnik.');
+      if (typeof readAt !== 'string' || readAt.length > 40 || Number.isNaN(Date.parse(readAt))) return no('Neveljaven čas branja.');
+      next.readAt = readAt;
+    }
+    if (!same(px, rx)) {
+      const old: Record<string, string> = px && typeof px === 'object' ? px : {};
+      const nw: Record<string, string> = rx && typeof rx === 'object' && !Array.isArray(rx) ? rx : {};
+      for (const k of new Set([...Object.keys(old), ...Object.keys(nw)])) {
+        if (k !== me.personId && old[k] !== nw[k]) return no('Reakcijo lahko spremeniš samo svojo.');
+      }
+      const mine = nw[me.personId];
+      if (mine !== undefined && !CHAT_EMOJI.includes(mine)) return no('Neveljavna reakcija.');
+      const out: Record<string, string> = { ...old };
+      if (mine === undefined) delete out[me.personId]; else out[me.personId] = mine;
+      if (Object.keys(out).length) next.reactions = out; else delete next.reactions;
+    }
+    return next;
+  }
+  if (row.fromId !== me.personId) return no('Pišeš lahko samo v svojem imenu.');
+  if (row.readAt !== undefined || row.reactions !== undefined) return no('Novo sporočilo je brez branja in reakcij.');
+  if (typeof row.toId !== 'string' || row.toId === me.personId) return no('Sporočila ne moreš poslati sebi.');
+  if (!(t.persons ?? []).some((p) => p.id === row.toId && p.active !== false)) return no('Prejemnik ne obstaja.');
+  const text = typeof row.text === 'string' ? row.text.trim() : '';
+  if (!text || text.length > 1000) return no('Sporočilo naj ima od 1 do 1000 znakov.');
+  if (typeof row.createdAt !== 'string' || Number.isNaN(Date.parse(row.createdAt))) return no('Neveljaven čas.');
+  return { id: row.id, fromId: me.personId, toId: row.toId, text, createdAt: row.createdAt };
 }

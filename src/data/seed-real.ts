@@ -72,6 +72,6 @@ export function buildRealSeed(): State {
     coverageRules: DEFAULT_COVERAGE_RULES,
     holidays,
     periods, wishes: [], standingWishes: [], wishSubmissions: [], versions, assignments,
-    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: DEMO_PAYSLIPS, requests: [], timeAdjustments, payRates: [], monthConfirmations: [], scheduleChat: [],
+    absences: [], swaps: [], notifications: [], audit: [], posts: [], openShifts: [], sickReports: [], payslips: DEMO_PAYSLIPS, requests: [], timeAdjustments, payRates: [], monthConfirmations: [], scheduleChat: [], messages: [],
   };
 }
