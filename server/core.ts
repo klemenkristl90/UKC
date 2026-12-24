@@ -4,11 +4,12 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Forbidden, guard, readable, type Me, type Tables } from './policy';
-import { update, type Store } from './store';
+import { update, Busy, type Store } from './store';
 import type { SheetsGateway } from './googleDrive';
 import { BOARDS, boardPersons, diffAssignments, diffPersons, latestPublished } from '../src/domain/schedule';
 import { dueVersions, publishNotificationText } from '../src/domain/publishShare';
 import { formatMonth } from '../src/domain/dates';
+import { today as clockToday } from '../src/domain/clock';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Row = Record<string, any>;
@@ -117,12 +118,14 @@ async function pushNotifications(store: Store, put: Map<string, Row> | undefined
 
 const COOKIE = 'uc_session';
 const DAY = 86400_000;
-const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations', 'scheduleChat'];
+const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations', 'scheduleChat', 'messages'];
 const CATEGORIES = ['specialist', 'specializant', 'rotating_specializant', 'sekundarij', 'pripravnik', 'guest'];
 const UNITS = ['EZB', 'EZP', 'MK', 'POD', 'PRIP'];
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+/** Storage stayed contended through every retry: the client is told to try again shortly (not a fault). */
+const busy = () => new Response(JSON.stringify({ error: 'Strežnik je trenutno zaseden. Poskusi znova čez trenutek.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': '2' } });
 const fail = (status: number, error: string, extra: Row = {}) => json(status, { error, ...extra });
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const newId = (p: string) => `${p}_${Date.now().toString(36)}${randomBytes(4).toString('hex')}`;
@@ -206,10 +209,12 @@ async function currentUser(req: Request, store: Store, env: Env): Promise<{ me: 
   return { me: { personId: person.id, accountId: account.id, roles: account.roles ?? [], editorOf: account.editorOf ?? [] }, account, person, mustChange: !!user?.mustChange };
 }
 
+class TooBig extends Error {}
 async function body(req: Request): Promise<Row> {
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) throw new Forbidden('Pričakovan je JSON.');
+  if (Number(req.headers.get('content-length') ?? 0) > 6_000_000) throw new TooBig();
   const text = await req.text();
-  if (text.length > 6_000_000) throw new Forbidden('Zahteva je prevelika.');
+  if (text.length > 6_000_000) throw new TooBig();
   const v = JSON.parse(text || '{}');
   if (!v || typeof v !== 'object') throw new Forbidden('Neveljavna zahteva.');
   return v as Row;
@@ -220,15 +225,23 @@ async function body(req: Request): Promise<Row> {
  * a colleague out; a much higher count per e-mail alone still stops guessing from many addresses.
  */
 const failKeys = (email: string, ip: string | null): [string, number][] => [[`fail:${sha(`${email}|${ip ?? '-'}`)}`, 8], [`fail:${sha(email)}`, 60]];
-async function throttled(store: Store, email: string, ip: string | null, now: number): Promise<boolean> {
+const LOCK_MS = 10 * 60_000;
+/** Failures counted before this moment are forgiven: the owner proved who they are (password reset) or the administrator set a new password. */
+const forgiven = async (store: Store, email: string) => (await store.get<number>(`unlock:${sha(email)}`))?.value ?? 0;
+/** Minutes until the lock of this sign-in ends, or 0 when it is not locked. */
+async function lockedFor(store: Store, email: string, ip: string | null, now: number): Promise<number> {
+  const since = await forgiven(store, email);
+  let until = 0;
   for (const [key, max] of failKeys(email, ip)) {
     const f = await store.get<{ n: number; until: number }>(key);
-    if (f && f.value.n >= max && f.value.until > now) return true;
+    if (f && f.value.n >= max && f.value.until > now && f.value.until - LOCK_MS >= since) until = Math.max(until, f.value.until);
   }
-  return false;
+  return until ? Math.max(1, Math.ceil((until - now) / 60_000)) : 0;
 }
+async function unlockLogin(store: Store, email: string, now: number) { await store.set(`unlock:${sha(email)}`, now); }
 async function noteFailure(store: Store, email: string, ip: string | null, now: number) {
-  for (const [key] of failKeys(email, ip)) await update(store, key, { n: 0, until: 0 }, (c) => (c.until < now ? { n: 1, until: now + 10 * 60_000 } : { n: c.n + 1, until: c.until }));
+  const since = await forgiven(store, email);
+  for (const [key] of failKeys(email, ip)) await update(store, key, { n: 0, until: 0 }, (c) => (c.until < now || c.until - LOCK_MS < since ? { n: 1, until: now + LOCK_MS } : { n: c.n + 1, until: c.until }));
 }
 /** Counts an action per key in a time window; true when the limit is passed. */
 async function overLimit(store: Store, key: string, max: number, windowMs: number, now: number): Promise<boolean> {
@@ -280,26 +293,29 @@ async function resendVerify(req: Request, store: Store, env: Env): Promise<Respo
 async function register(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const at = env.now?.() ?? Date.now();
-  if (await overLimit(store, `reg|${env.clientIp?.(req) ?? '-'}`, 5, 3600_000, at)) return fail(429, 'Preveč registracij s te naprave. Poskusi znova čez eno uro.');
   const errors: Record<string, string> = {};
-  const firstName = String(b.firstName ?? '').trim(), lastName = String(b.lastName ?? '').trim();
-  const email = normEmail(b.email), phone = String(b.phone ?? '').trim();
-  const units = Array.isArray(b.units) ? b.units.filter((u: unknown) => UNITS.includes(u as string)) : [];
-  if (firstName.length < 2 || firstName.length > 60) errors.firstName = 'Vpiši ime.';
-  if (lastName.length < 2 || lastName.length > 60) errors.lastName = 'Vpiši priimek.';
+  // Only plain strings count as a name, an address or a phone number (a list or object is not turned into text).
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const firstName = str(b.firstName), lastName = str(b.lastName);
+  const email = typeof b.email === 'string' ? normEmail(b.email) : '', phone = str(b.phone);
+  const units = Array.isArray(b.units) ? [...new Set(b.units.filter((u: unknown) => typeof u === 'string' && UNITS.includes(u)))] as string[] : [];
+  if (firstName.length < 2 || firstName.length > 60 || /[<>]/.test(firstName)) errors.firstName = 'Vpiši ime.';
+  if (lastName.length < 2 || lastName.length > 60 || /[<>]/.test(lastName)) errors.lastName = 'Vpiši priimek.';
   if (!validEmail(email)) errors.email = 'Vpiši veljaven e-naslov.';
   const pw = passwordProblem(b.password);
   if (pw) errors.password = pw;
   if (b.password !== b.passwordConfirm) errors.passwordConfirm = 'Gesli se ne ujemata.';
   if (!/^\+?[\d\s/()-]{6,20}$/.test(phone)) errors.phone = 'Vpiši telefonsko številko, npr. 040 123 456.';
-  if (!CATEGORIES.includes(b.category)) errors.category = 'Izberi delovno mesto.';
+  if (typeof b.category !== 'string' || !CATEGORIES.includes(b.category)) errors.category = 'Izberi delovno mesto.';
   if (!units.length) errors.units = 'Izberi vsaj en oddelek.';
   if (b.terms !== true) errors.terms = 'Za registracijo se moraš strinjati s pogoji uporabe.';
   const users = (await store.get<User[]>('users'))?.value ?? [];
   const known = (await store.get<Row[]>(tkey('accounts')))?.value ?? [];
   if (!errors.email && (users.some((u) => u.email === email) || known.some((a) => normEmail(a.email) === email))) errors.email = 'Račun s tem e-naslovom že obstaja.';
-  if (known.filter((a) => a.status === 'pending_approval').length >= 40) return fail(429, 'Trenutno čaka preveč registracij. Obrni se na administratorja urnika.');
   if (Object.keys(errors).length) return fail(400, 'Popravi označena polja.', { errors });
+  // Only attempts that pass validation count against the limit, so five typing mistakes do not lock a whole ward behind one address.
+  if (await overLimit(store, `reg|${env.clientIp?.(req) ?? '-'}`, 5, 3600_000, at)) return fail(429, 'Preveč registracij s te naprave. Poskusi znova čez eno uro.');
+  if (known.filter((a) => a.status === 'pending_approval').length >= 40) return fail(429, 'Trenutno čaka preveč registracij. Obrni se na administratorja urnika.');
 
   const now = new Date().toISOString();
   const person = {
@@ -327,7 +343,8 @@ async function login(req: Request, store: Store, env: Env): Promise<Response> {
   const email = normEmail(b.email);
   const now = env.now?.() ?? Date.now();
   const ip = env.clientIp?.(req) ?? null;
-  if (await throttled(store, email, ip, now)) return fail(429, 'Preveč napačnih poskusov. Poskusi znova čez 10 minut.');
+  const wait = await lockedFor(store, email, ip, now);
+  if (wait) return fail(429, `Preveč napačnih poskusov. Poskusi znova čez ${wait} min ali prosi za novo geslo (Pozabljeno geslo).`, { retryMinutes: wait });
   const users = (await store.get<User[]>('users'))?.value ?? [];
   const user = users.find((u) => u.email === email);
   // Always hash, so the answer takes the same time whether the account exists or not.
@@ -401,7 +418,7 @@ function temporaryPassword(): string {
   return `${pick(PW_ALPHABET.slice(0, 23), 4)}-${pick(PW_ALPHABET.slice(23, 47), 4)}-${pick('23456789', 4)}`;
 }
 /** The administrator creates the sign-in: a one-time password that the person must replace at the first sign-in. */
-async function tempPassword(req: Request, store: Store, me: Me): Promise<Response> {
+async function tempPassword(req: Request, store: Store, me: Me, env: Env = {}): Promise<Response> {
   if (!me.roles.includes('superadmin')) return fail(403, 'Začasno geslo nastavi administrator.');
   const b = await body(req);
   const { accountId } = b;
@@ -427,6 +444,7 @@ async function tempPassword(req: Request, store: Store, me: Me): Promise<Respons
     await update<Row[]>(store, tkey('accounts'), [], (l) => l.map((a) => (a.id === account.id ? { ...a, status: 'active' } : a)));
     await update<Row[]>(store, tkey('persons'), [], (l) => l.map((p) => (p.id === account.personId ? { ...p, active: true } : p)));
   }
+  await unlockLogin(store, email, env.now?.() ?? Date.now());
   await update<Row[]>(store, tkey('audit'), [], (l) => [...l, { id: newId('aud'), at: now, actorId: me.personId, action: 'user.temp_password', detail: `Začasno geslo: ${account.email}` }]);
   await bumpRev(store);
   return json(200, { email, password });
@@ -435,7 +453,8 @@ async function tempPassword(req: Request, store: Store, me: Me): Promise<Respons
 async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   const b = await body(req);
   const key = `reset:${sha(String(b.token ?? ''))}`;
-  const r = await store.get<{ accountId: string; exp: number; mustChange?: boolean }>(key);
+  const entry = await store.get<{ accountId: string; exp: number; mustChange?: boolean; used?: boolean }>(key);
+  const r = entry && !entry.value.used ? entry : null;
   if (!r || r.value.exp < (env.now?.() ?? Date.now())) return fail(400, 'Povezava ni veljavna ali je potekla. Prosi administratorja za novo.');
   const pw = passwordProblem(b.password);
   if (pw) return fail(400, pw, { errors: { password: pw } });
@@ -444,6 +463,9 @@ async function reset(req: Request, store: Store, env: Env): Promise<Response> {
   const account = accounts.find((a) => a.id === r.value.accountId);
   if (!account) return fail(400, 'Računa ni več.');
   const pass = await hashPassword(b.password);
+  // The link works exactly once: it is claimed with a compare-and-set before anything is written, so parallel requests cannot all succeed.
+  if (!(await store.set(key, { ...r.value, used: true }, r.etag))) return fail(400, 'Povezava ni veljavna ali je potekla. Prosi administratorja za novo.');
+  await unlockLogin(store, normEmail(account.email), env.now?.() ?? Date.now());
   await update<User[]>(store, 'users', [], (list) => {
     const old = list.find((u) => u.accountId === account.id);
     return [...list.filter((u) => u.accountId !== account.id), { accountId: account.id, email: normEmail(account.email), pass, createdAt: old?.createdAt ?? new Date().toISOString(), epoch: (old?.epoch ?? 0) + 1, ...(r.value.mustChange ? { mustChange: true } : {}) }];
@@ -497,6 +519,8 @@ class Conflict extends Error {}
  *  versions the sender believes it is writing into. Both let the server refuse a change made on a stale screen. */
 interface Op { table: string; upsert?: Row[]; remove?: string[]; base?: Record<string, string | null>; versionStatus?: Record<string, string> }
 
+const overlay = (rows: Row[], p: { put: Map<string, Row>; del: Set<string> }) => [...rows.filter((r) => !p.put.has(r.id as string) && !p.del.has(r.id as string)), ...p.put.values()];
+
 /** The person learns by e-mail when the administrator approves or rejects the registration. */
 async function mailDecisions(put: Map<string, Row> | undefined, before: Row[], env: Env) {
   if (!put?.size) return;
@@ -525,15 +549,23 @@ async function mailNotifications(put: Map<string, Row> | undefined, before: Reco
   try { await env.mail(batch.slice(0, 100)); } catch (e) { console.error('mail failed', e instanceof Error ? e.message : e); }
 }
 
+/** Most rows one person may own per table: nobody can grow the data (and the state every device downloads) without bound. */
+const OWN_ROW_CAPS: Record<string, number> = { wishes: 800, standingWishes: 60, wishSubmissions: 60, absences: 400, sickReports: 200, requests: 300, swaps: 300, scheduleChat: 3000, messages: 3000 };
+/** The same notice to the same person within this time is one notice (double click, second tab, retry). */
+const DUPLICATE_WINDOW_MS = 60_000;
+const stamp = (r: Row) => Date.parse(String(r.createdAt ?? r.at ?? '')) || 0;
+
 async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Response> {
   const { ops } = (await body(req)) as { ops: Op[] };
-  if (!Array.isArray(ops) || ops.length > 200) return fail(400, 'Neveljavna zahteva.');
+  if (!Array.isArray(ops) || ops.length > 200 || ops.some((op) => !op || typeof op !== 'object' || Array.isArray(op))) return fail(400, 'Neveljavna zahteva.');
   const isAdmin = me.roles.includes('superadmin') || me.roles.includes('unit_editor');
   const rows = ops.reduce((n, op) => n + (op.upsert?.length ?? 0) + (op.remove?.length ?? 0), 0);
   // Schedule work writes whole months at once; everybody else changes a handful of rows.
   if (rows > (isAdmin ? 6000 : 400)) return fail(413, 'Preveč sprememb naenkrat.');
   if (!isAdmin && await overLimit(store, `mut|${me.accountId}`, 240, 600_000, Date.now())) return fail(429, 'Preveč sprememb v kratkem času. Počakaj nekaj minut.');
-  for (const op of ops) if (!TABLE_NAMES.includes(op.table)) return fail(400, `Neznana tabela ${op.table}.`);
+  for (const op of ops) if (!op || typeof op !== 'object' || !TABLE_NAMES.includes(op.table)) return fail(400, `Neznana tabela ${op?.table}.`);
+  const nowMs = env.now?.() ?? Date.now();
+  const day = env.now ? new Date(nowMs).toISOString().slice(0, 10) : clockToday();
   // Check every row against the state before the batch, then write table by table.
   const before = await loadTables(store);
   const plan = new Map<string, { put: Map<string, Row>; del: Set<string>; seen: Map<string, string> }>();
@@ -559,15 +591,39 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
       for (const row of op.upsert ?? []) {
         if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 200) return fail(400, 'Vrstica brez veljavnega id.');
         if (!p.put.has(row.id) && !p.del.has(row.id)) p.seen.set(row.id, JSON.stringify(byId.get(row.id) ?? null));
-        const kept = guard(op.table, p.put.get(row.id) ?? byId.get(row.id), row, me, before, plan.get('versions')?.put);
+        const prevRow = p.put.get(row.id) ?? byId.get(row.id);
+        // Sending the same notice again (a double click on "Opomni vse", a second admin) adds nothing.
+        if (!prevRow && (op.table === 'notifications' || op.table === 'audit') && [...before[op.table], ...p.put.values()].some((r) => nowMs - stamp(r) < DUPLICATE_WINDOW_MS && (op.table === 'audit' ? r.action === row.action && r.detail === row.detail && r.actorId === row.actorId : r.personId === row.personId && r.kind === row.kind && r.text === row.text))) continue;
+        // Wishes are judged together with the submission state this same request sets (unlock, then edit).
+        const view = op.table === 'wishes' && plan.has('wishSubmissions') ? { ...before, wishSubmissions: overlay(before.wishSubmissions, plan.get('wishSubmissions')!) }
+          : op.table === 'persons' && plan.has('persons') ? { ...before, persons: overlay(before.persons, plan.get('persons')!) } : before; // org moves in one request are judged together (no cycle by two moves)
+        const kept = guard(op.table, prevRow, row, me, view, plan.get('versions')?.put, day);
         if (kept) { p.put.set(row.id, kept); p.del.delete(row.id); }
       }
       for (const id of op.remove ?? []) {
         const prev = p.put.get(id) ?? byId.get(id);
         if (!prev) continue;
         if (!p.put.has(id) && !p.del.has(id)) p.seen.set(id, JSON.stringify(byId.get(id) ?? null));
-        guard(op.table, prev, undefined, me, before, plan.get('versions')?.put);
+        guard(op.table, prev, undefined, me, before, plan.get('versions')?.put, day);
         p.put.delete(id); p.del.add(id);
+      }
+    }
+    if (!isAdmin) {
+      // Quotas: rows a person owns, and notices they may create in one go.
+      for (const [table, p] of plan) {
+        const cap = OWN_ROW_CAPS[table];
+        const fresh = [...p.put.values()].filter((r) => !before[table].some((b) => b.id === r.id));
+        if (cap && fresh.length) {
+          const owned = before[table].filter((r) => (r.personId ?? r.fromId) === me.personId && !p.del.has(r.id as string)).length;
+          if (owned + fresh.length > cap) return fail(413, 'Preveč zapisov. Izbriši stare ali se obrni na administratorja.');
+        }
+        if (table === 'messages' && fresh.length > 20) return fail(413, 'Preveč sporočil naenkrat.');
+        if (table === 'notifications' && fresh.length > 40) return fail(413, 'Preveč obvestil naenkrat.');
+      }
+      const newNotes = [...(plan.get('notifications')?.put.values() ?? [])].filter((r) => !before.notifications.some((b) => b.id === r.id)).length;
+      if (newNotes) {
+        const c = await update(store, `rate:${sha(`ntf|${me.accountId}`)}`, { n: 0, until: 0 }, (x) => (x.until < nowMs ? { n: newNotes, until: nowMs + 3600_000 } : { n: x.n + newNotes, until: x.until }));
+        if (c.n > 150) return fail(429, 'Preveč obvestil v kratkem času. Poskusi znova čez eno uro.');
       }
     }
     // Two people typed into the same empty cell: the second one is told, instead of the person getting two shifts that day.
@@ -608,6 +664,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
   } catch (e) {
     if (e instanceof Conflict) return fail(409, e.message || 'Podatke je medtem spremenil nekdo drug. Prikazano je novo stanje; po potrebi ponovi spremembo.');
     if (e instanceof Forbidden) return fail(403, e.message);
+    if (e instanceof Busy) return busy();
     throw e;
   }
   await bumpRev(store);
@@ -668,12 +725,14 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (pushed) return pushed;
     if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/reset-link') return await resetLink(req, store, cur.me, env);
-    if (req.method === 'POST' && path === '/temp-password') return await tempPassword(req, store, cur.me);
+    if (req.method === 'POST' && path === '/temp-password') return await tempPassword(req, store, cur.me, env);
     if (req.method === 'POST' && path === '/password') return await changePassword(req, store, cur.me, env);
     return fail(404, 'Ni take poti.');
   } catch (e) {
     if (e instanceof Forbidden) return fail(400, e.message);
-    if (e instanceof SyntaxError) return fail(400, 'Neveljaven JSON.');
+    if (e instanceof Busy) return busy();
+    if (e instanceof TooBig) return fail(413, 'Zahteva je prevelika.');
+    if (e instanceof SyntaxError || e instanceof RangeError) return fail(400, 'Neveljaven JSON.');
     console.error(e);
     // Only the kind of failure goes out (no message text, no addresses): enough to tell a storage fault from a code fault.
     const err = e as { name?: string; status?: number; code?: string | number };

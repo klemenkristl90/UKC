@@ -1,4 +1,5 @@
 // Side panel of one person: wishes for the month, balance, month statistics, notes.
+import { useWishRows } from '@/modules/wishes/validWishes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { db, useTable } from '@/data/db';
@@ -35,7 +36,7 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
   const person = useTable('persons').find((p) => p.id === personId);
   const types = useTable('shiftTypes');
   const holidays = useTable('holidays');
-  const wishes = useTable('wishes');
+  const wishes = useWishRows();
   const standing = useTable('standingWishes');
   const submissions = useTable('wishSubmissions');
   const versions = useTable('versions');

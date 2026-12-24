@@ -37,3 +37,25 @@ describe('Vodja UC (head)', () => {
     expect(readable(tables, me(['employee'])).wishes).toEqual([]);
   });
 });
+
+describe('organigram placement', () => {
+  const t: Tables = { ...tables, persons: [{ id: 'H', active: true }, { id: 'P1', active: true, orgParentId: 'H' }, { id: 'P2', active: true, orgParentId: 'P1' }, { id: 'P3', active: false }] };
+  const admin = me(['superadmin']);
+  const row = (id: string, extra: object) => ({ ...t.persons.find((p) => p.id === id)!, ...extra });
+  it('the schedule head moves people; cycles, unknown and inactive parents are refused', () => {
+    expect(guard('persons', t.persons[2], row('P2', { orgParentId: 'H', orgOrder: 0 }), admin, t)).toBeTruthy();
+    expect(() => guard('persons', t.persons[1], row('P1', { orgParentId: 'P2' }), admin, t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[0], row('H', { orgParentId: 'H' }), admin, t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[2], row('P2', { orgParentId: 'nope' }), admin, t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[2], row('P2', { orgParentId: 'P3' }), admin, t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[2], row('P2', { orgOrder: -1 }), admin, t)).toThrow(Forbidden);
+  });
+  it('nobody else writes it: own-profile saves keep the stored placement, others are refused', () => {
+    const emp = { personId: 'P2', accountId: 'a', roles: ['employee'], editorOf: [] } as Me;
+    const kept = guard('persons', t.persons[2], row('P2', { orgParentId: 'H', phone: '1' }), emp, t)!;
+    expect(kept.orgParentId).toBe('P1');
+    expect(() => guard('persons', t.persons[1], row('P1', { orgParentId: 'P3' }), emp, t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[1], row('P1', { orgParentId: 'H' }), me(['head']), t)).toThrow(Forbidden);
+    expect(() => guard('persons', t.persons[1], row('P1', { orgParentId: 'H' }), { ...emp, roles: ['unit_editor'], editorOf: ['EZB'] }, t)).toThrow(Forbidden);
+  });
+});

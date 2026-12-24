@@ -91,7 +91,7 @@ export function OfficialSchedule() {
           {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
         </select>
         <button type="button" className="small" onClick={() => step(1)} disabled={idx < 0 || idx >= months.length - 1} aria-label="Naslednji objavljeni mesec">›</button>
-        <a className="off-org" href="#imenik">👥 Organigram</a>
+        <a className="off-org" href="#imenik">👥 Imenik</a>
       </div>
 
       {!version ? (

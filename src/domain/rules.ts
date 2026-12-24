@@ -40,3 +40,34 @@ export function checkRules(assignments: A[], types: ShiftType[]): RuleViolation[
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** assumption: true. The longest run of shifts on consecutive days that is still fine (the proposal uses the same number). */
+export const MAX_CONSECUTIVE_SHIFTS = 4;
+
+export interface RunWarning { personId: string; date: string; run: number; message: string; }
+
+/**
+ * Advisory only (not a hard rule, does not block publishing): a person with more than `max` shifts on consecutive days.
+ * One warning per run, at the first day over the limit.
+ */
+export function checkConsecutive(assignments: A[], types: ShiftType[], max = MAX_CONSECUTIVE_SHIFTS): RunWarning[] {
+  const map = shiftTypeMap(types);
+  const days = new Map<string, Set<string>>();
+  for (const a of assignments) {
+    if (map.get(a.code)?.kind !== 'shift') continue;
+    const set = days.get(a.personId) ?? new Set<string>();
+    set.add(a.date);
+    days.set(a.personId, set);
+  }
+  const out: RunWarning[] = [];
+  for (const [personId, set] of days) {
+    for (const date of [...set].sort()) {
+      if (set.has(addDays(date, -1))) continue; // not the start of a run
+      let n = 0;
+      let d = date;
+      while (set.has(d)) { n++; if (n === max + 1) out.push({ personId, date: d, run: 0, message: '' }); d = addDays(d, 1); }
+      if (n > max) { const w = out[out.length - 1]; w.run = n; w.message = `${n} izmen zapored (priporočeno največ ${max})`; }
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}

@@ -94,3 +94,27 @@ describe('edge cases at month and year boundaries', () => {
     expect(weekday('2027-01-01')).toBe(4); // Friday
   });
 });
+
+describe('earliestSickDate (W-15)', () => {
+  const types = [{ code: 'BN1', isNight: true }, { code: 'BD1', isNight: false }];
+  it('allows yesterday after a night shift that started yesterday', async () => {
+    const { earliestSickDate } = await import('./sick');
+    const a = (code: string, date: string) => ({ personId: 'p1', date, code });
+    expect(earliestSickDate('p1', '2027-02-10', [a('BN1', '2027-02-09')], types)).toBe('2027-02-09');
+    expect(earliestSickDate('p1', '2027-02-10', [a('BD1', '2027-02-09')], types)).toBe('2027-02-10');
+    expect(earliestSickDate('p2', '2027-02-10', [a('BN1', '2027-02-09')], types)).toBe('2027-02-10');
+  });
+});
+
+describe('checkConsecutive (S-03)', () => {
+  it('warns once per run of more than 4 shifts in a row', async () => {
+    const { checkConsecutive } = await import('./rules');
+    const types = DEFAULT_SHIFT_TYPES;
+    const run = (n: number, start = 1) => Array.from({ length: n }, (_, i) => ({ personId: 'p', date: `2027-02-${String(start + i).padStart(2, '0')}`, code: 'BD1' }));
+    expect(checkConsecutive(run(4), types)).toHaveLength(0);
+    const w = checkConsecutive(run(7), types);
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ date: '2027-02-05', run: 7 });
+    expect(checkConsecutive([...run(4), ...run(4, 6)], types)).toHaveLength(0);
+  });
+});

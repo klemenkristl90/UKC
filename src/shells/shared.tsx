@@ -32,6 +32,7 @@ const PATHS: Record<string, string> = {
   plosca: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
   uporabniki: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
   nastavitve: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6',
+  sporocila: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 2h6l1-2h5',
   vec: 'M5 12h.01M12 12h.01M19 12h.01',
   obvestila: 'M6 17V10a6 6 0 0 1 12 0v7M4 17h16M10 20.5h4',
   iskanje: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',

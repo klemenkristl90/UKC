@@ -1,13 +1,15 @@
 // Schedule editor page: month / unit / version pickers, version workflow and the grid of the chosen unit.
+import { useWishRows } from '@/modules/wishes/validWishes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable, audit } from '@/data/db';
 import { coverage } from '@/domain/coverage';
-import { proposeSchedule, type Proposal } from '@/domain/autoSchedule';
+import { proposalDates, proposeSchedule, type Proposal } from '@/domain/autoSchedule';
 import { describeWish, wishConflict, wishesForPerson } from '@/domain/scheduleWishes';
 import { wishEntries, type WishEntriesResult } from '@/domain/wishEntries';
 import { scheduleTargets } from '@/domain/scheduleTargets';
 import { shiftTypeMap } from '@/domain/shiftTypes';
+import { LEAVE_BLOCK_SHORT, leaveBlock } from '@/domain/leaveDays';
 import { addDays, addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import { checkRules } from '@/domain/rules';
 import {
@@ -50,7 +52,7 @@ export function SchedulePage() {
   const posts = useTable('posts');
   const types = useTable('shiftTypes');
   const periods = useTable('periods');
-  const wishesT = useTable('wishes');
+  const wishesT = useWishRows();
   const standingT = useTable('standingWishes');
   const submissionsT = useTable('wishSubmissions');
   const rulesT = useTable('coverageRules');
@@ -63,6 +65,8 @@ export function SchedulePage() {
   const [stacks, setStacks] = useState<Record<string, UndoStack<Batch>>>({});
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<DialogKind>(null);
+  // On a phone the grid comes first: the tool rows are folded away until asked for (always open on wide screens).
+  const [toolsOpen, setToolsOpen] = useState(() => typeof matchMedia !== 'function' || matchMedia('(min-width: 721px)').matches);
   const [wishAsk, setWishAsk] = useState<{ edits: CellEdit[]; hits: WishHit[] } | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -86,6 +90,7 @@ export function SchedulePage() {
   const canEdit = !!board && canEditBoard(account, board);
   const canEditFn = useCallback((b: Board) => canEditBoard(account, b), [account]);
   const dates = useMemo(() => monthDates(month), [month]);
+
   const key = `${view}|${month}`;
   // Weeks (Monday to Sunday) of the month, for the week view.
   const weeks = useMemo(() => {
@@ -122,6 +127,7 @@ export function SchedulePage() {
   const editable = canEdit && isLatest;
 
   const assignments = useMemo(() => (version ? all.filter((a) => a.versionId === version.id) : []), [all, version]);
+  const oddLeave = useMemo(() => assignments.filter((a) => a.code === 'LD' && !!leaveBlock(a.date, holidaysT)), [assignments, holidaysT]);
   /**
    * Latest published entries of the other boards in this month, plus the last day of the previous month
    * from every board (also this one), so a night on the 31st is checked against a day shift on the 1st.
@@ -213,6 +219,13 @@ export function SchedulePage() {
     return out;
   };
   const onEdit = (input: CellEdit[]) => guarded(() => {
+    // Leave is never entered on a weekend or holiday (decision 24. 12. 2026); removing an old one is always allowed.
+    const blocked = board?.layout === 'people' ? input.filter((e) => e.value === 'LD' && leaveBlock(e.colId, holidaysT)) : [];
+    if (blocked.length) {
+      notify(`${LEAVE_BLOCK_SHORT} Preskočeno: ${blocked.length === 1 ? '1 celica' : `${blocked.length} celic`}.`, 'err');
+      input = input.filter((e) => !blocked.includes(e));
+      if (!input.length) return;
+    }
     const edits = [...input];
     const hits = againstWishes(edits);
     if (!hits.length) { doEdit(edits); return; }
@@ -310,7 +323,7 @@ export function SchedulePage() {
     const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
     const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT });
     const targets = new Map(aims.map((t) => [t.personId, t.entries]));
-    const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
+    const res = proposeSchedule({ month, dates: proposalDates(dates, today()), people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
     const edits = [...fromWishes.entries.map((e) => ({ rowId: e.personId, colId: e.date, value: e.code })), ...res.edits];
     setProposal({ ...res, edits, fromWishes: fromWishes.entries.length, occupied: fromWishes.occupied, who: [...new Set(edits.map((e) => e.rowId))], elsewhere: aims.filter((t) => t.basis === 'history').map((t) => t.personId) });
     setDialog('auto');
@@ -382,6 +395,8 @@ export function SchedulePage() {
             {canEdit && version && !isLatest && <span className="note">Starejša različica, samo za branje.</span>}
           </div>
           {canEdit && (
+            <details className="sch-more" open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
+            <summary>Orodja urnika</summary>
             <div className="row">
               {version && version.status === 'draft' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'review', me); notify('Osnutek je poslan v pregled.'); }}>Pošlji v pregled</button>}
               {version && version.status === 'review' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'draft', me); notify('Vrnjeno v osnutek.'); }}>Vrni v osnutek</button>}
@@ -400,6 +415,7 @@ export function SchedulePage() {
                 </>
               )}
             </div>
+            </details>
           )}
         </div>
       )}
@@ -413,6 +429,8 @@ export function SchedulePage() {
       {board && version && (
         <div className="sch-tools">
           {isPast && <p className="sch-past" role="note"><b>Mesec je zaključen.</b> Urnik lahko popraviš (npr. menjava), vendar to spremeni statistiko in saldo ur za pretekli mesec; pred prvo spremembo te vprašam za potrditev.</p>}
+          <details className="sch-more" open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
+          <summary>Orodja pogleda in vnosa</summary>
           <div className="row sch-toolrow">
             {board.layout === 'people' && (
               <div className="seg" role="group" aria-label="Obseg prikaza">
@@ -441,6 +459,7 @@ export function SchedulePage() {
             {editable && assignments.length > 0 && <button type="button" className="small" onClick={() => setDialog('clear')}>Izprazni urnik</button>}
             {canEdit && <button type="button" className="small" onClick={() => setDialog('names')} title="Preveri, ali se imena v urniku ujemajo z osebami v bazi">Preveri imena</button>}
           </div>
+          </details>
         </div>
       )}
       {view === 'ALL' && <JointView month={month} dates={dates} canEdit={canEditFn} onPerson={setPanel} />}
@@ -449,6 +468,12 @@ export function SchedulePage() {
           <p><b>{canEdit ? 'Za ta mesec še ni urnika.' : 'Urnik za ta mesec še ni objavljen.'}</b></p>
           {canEdit && <button type="button" className="pri" onClick={() => setDialog('new')}>Nov osnutek</button>}
         </div>
+      )}
+      {gridProps && board!.layout === 'people' && editable && oddLeave.length > 0 && (
+        <p className="wi-banner" role="status">
+          Pozor: dopust je vpisan na soboto, nedeljo ali praznik ({oddLeave.slice(0, 6).map((a) => `${nameOf.get(a.personId) ?? a.personId} ${formatDate(a.date)}`).join('; ')}{oddLeave.length > 6 ? ' …' : ''}). Ostane, kot je, in se všteje; odstranite ga lahko ročno.{' '}
+          <button type="button" className="small" onClick={() => onEdit(oddLeave.map((a) => ({ rowId: a.personId, colId: a.date, value: null })))}>Odstrani te vpise</button>
+        </p>
       )}
       {gridProps && board!.layout === 'people' && <><GroupFilter value={group} onChange={setGroupPick} counts={groupCounts} /><PeopleGrid {...gridProps} monthDates={dates} persons={shownPersons} showWishes={showWishes} /></>}
       {gridProps && board!.layout === 'posts' && <PostsGrid {...gridProps} persons={postPersons} />}

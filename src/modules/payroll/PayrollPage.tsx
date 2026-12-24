@@ -4,13 +4,15 @@ import { useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { db, newId, useTable } from '@/data/db';
 import { addMonths, formatMonth } from '@/domain/dates';
-import { analyseSlip, IMPORT_FIELDS, parseImport, PDF_MAX_CHARS, taxTemplate, yearSummary } from '@/domain/payroll';
+import { analyseSlip, eurText, personalSlips, IMPORT_FIELDS, parseImport, PDF_MAX_CHARS, taxTemplate, yearSummary } from '@/domain/payroll';
 import type { Payslip, Person, YearMonth } from '@/domain/types';
 import { today } from '@/domain/clock';
 import { CheckView, EstimatePanel } from './CheckView';
+import { useTaxPrefs } from './taxPrefs';
+import { Dialog } from '@/modules/auth/ui';
 
 type View = 'month' | 'year' | 'check' | 'tax' | 'import';
-const eur = (n: number) => `${n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const eur = eurText;
 const FIELDS: { key: keyof Pick<Payslip, 'gross' | 'net' | 'contributions' | 'incomeTax' | 'allowances' | 'travel' | 'meal' | 'oneOff'>; label: string; hint?: string }[] = [
   { key: 'gross', label: 'Bruto plača' }, { key: 'net', label: 'Neto izplačilo', hint: 'znesek na račun' },
   { key: 'contributions', label: 'Prispevki delavca' }, { key: 'incomeTax', label: 'Akontacija dohodnine' },
@@ -28,7 +30,7 @@ export function PayrollPage() {
 
 function Inner({ person, personId, view, setView }: { person: Person; personId: string; view: View; setView: (v: View) => void }) {
   const all = useTable('payslips');
-  const slips = useMemo(() => all.filter((s) => s.personId === personId).sort((a, b) => a.month.localeCompare(b.month)), [all, personId]);
+  const slips = useMemo(() => personalSlips(all, personId), [all, personId]);
   const [month, setMonth] = useState<YearMonth>(() => slips[slips.length - 1]?.month ?? addMonths(today().slice(0, 7), -1));
   const [year, setYear] = useState(Number((slips[slips.length - 1]?.month ?? today()).slice(0, 4)));
   const [manual, setManual] = useState(false);
@@ -86,6 +88,7 @@ function MonthView({ personId, slips, month, setMonth }: { personId: string; sli
   const prev = slips.find((s) => s.month === addMonths(month, -1));
   const a = slip ? analyseSlip(slip, prev) : null;
   const [err, setErr] = useState('');
+  const [askDelete, setAskDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const months = useMemo(() => [...new Set([...slips.map((s) => s.month), month])].sort().reverse(), [slips, month]);
   const save = (patch: Partial<Payslip>) => {
@@ -147,9 +150,18 @@ function MonthView({ personId, slips, month, setMonth }: { personId: string; sli
           <button type="button" className="small" onClick={() => fileRef.current?.click()}>{slip?.fileData ? 'Zamenjaj PDF' : 'Naloži PDF plačilne liste'}</button>
           {slip?.fileData && <button type="button" className="small" onClick={() => openPdf(slip.fileData!)}>Odpri PDF{slip.fileName ? ` (${slip.fileName})` : ''}</button>}
           {slip?.fileData && <button type="button" className="small" onClick={() => save({ fileData: undefined, fileName: undefined })}>Odstrani PDF</button>}
-          {slip && <button type="button" className="small" onClick={() => { if (window.confirm(`Izbrišem plačilno listo za ${formatMonth(month)}?`)) db.remove('payslips', slip.id); }}>Izbriši mesec</button>}
+          {slip && <button type="button" className="small" onClick={() => setAskDelete(true)}>Izbriši mesec</button>}
         </div>
         {err && <div className="auth-error" role="alert">{err}</div>}
+        {askDelete && slip && (
+          <Dialog title="Izbrišem plačilno listo?" onClose={() => setAskDelete(false)}>
+            <p>Plačilna lista za {formatMonth(month)} (vključno z morebitnim PDF) bo izbrisana. Tega ni mogoče razveljaviti.</p>
+            <div className="row">
+              <button type="button" className="small" onClick={() => setAskDelete(false)}>Prekliči</button>
+              <button type="button" className="small primary" onClick={() => { db.remove('payslips', slip.id); setAskDelete(false); }}>Izbriši mesec</button>
+            </div>
+          </Dialog>
+        )}
         <p className="note">PDF se shrani v tvoj profil. Samodejnega branja PDF še ni: zneske vpiši ali uvozi prek zavihka Uvoz.</p>
       </div>
     </div>
@@ -202,13 +214,11 @@ function YearView({ slips, year, setYear }: { slips: Payslip[]; year: number; se
 }
 
 function TaxView({ personId, slips, year, setYear }: { personId: string; slips: Payslip[]; year: number; setYear: (y: number) => void }) {
-  const key = `ukc-tax-${personId}-${year}`;
-  const [raw, setRaw] = useState(() => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } });
-  const [notes, setNotes] = useState(() => { try { return localStorage.getItem(`${key}-notes`) ?? ''; } catch { return ''; } });
+  const prefs = useTaxPrefs(personId, year);
+  const raw = prefs.get('raw'), notes = prefs.get('notes');
   const assessed = raw.trim() === '' ? null : Number(raw.replace(',', '.'));
   const t = taxTemplate(slips, year, assessed !== null && Number.isFinite(assessed) ? assessed : null);
   const y = yearSummary(slips, year);
-  const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* memory only */ } };
   return (
     <div>
       <div className="row ot-filters">
@@ -223,13 +233,13 @@ function TaxView({ personId, slips, year, setYear }: { personId: string; slips: 
           <span>Prispevki delavca</span><b>{eur(y.contributions)}</b>
           <span>Plačana akontacija dohodnine</span><b>{eur(t.advancePaid)}</b>
           <span><b>Odmerjena dohodnina</b> <span className="note">vpiši iz odločbe ali informativnega izračuna</span></span>
-          <b><input type="text" inputMode="decimal" value={raw} placeholder="npr. 4200,00" style={{ width: 130 }} onChange={(e) => { setRaw(e.target.value); keep(key, e.target.value); }} /></b>
+          <b><input type="text" inputMode="decimal" value={raw} placeholder="npr. 4200,00" style={{ width: 130 }} onChange={(e) => prefs.set('raw', e.target.value)} /></b>
           <span><b>{t.difference === null ? 'Razlika' : t.difference >= 0 ? 'Povračilo' : 'Doplačilo'}</b></span>
           <b className={t.difference !== null && t.difference < 0 ? 'red' : ''}>{t.difference === null ? 'vpiši odmerjeno dohodnino' : eur(Math.abs(t.difference))}</b>
         </div>
         {y.missing.length > 0 && <p className="note red">Akontacija je nepopolna: manjkajo meseci {y.missing.map(formatMonth).join(', ')}.</p>}
         <label className="wi-field"><span>Olajšave in opombe (vzdrževani družinski člani, študentje, drugi dohodki ...)</span>
-          <textarea rows={4} value={notes} onChange={(e) => { setNotes(e.target.value); keep(`${key}-notes`, e.target.value); }} /></label>
+          <textarea rows={4} value={notes} onChange={(e) => prefs.set('notes', e.target.value)} /></label>
         <p className="note">Ocena spodaj je informativna (lestvica 2026 in splošna olajšava). Odmerjeno dohodnino iz odločbe vpišeš ti, aplikacija jo primerja s plačanimi akontacijami. To ni davčni nasvet.</p>
       </div>
       <EstimatePanel personId={personId} slips={slips} year={year} />
@@ -277,7 +287,7 @@ function ImportView({ personId, onDone }: { personId: string; onDone: (m: YearMo
       const r = parseImport(o);
       if (!r.ok) { errors.push(`Vnos ${i + 1}: ${r.error}`); return; }
       const ex = db.list('payslips').find((s) => s.personId === personId && s.month === r.slip.month);
-      db.upsert('payslips', { ...(ex ?? { id: newId('ps'), personId, createdAt: new Date().toISOString() }), ...r.slip, personId, source: 'import', fileData: r.slip.fileData ?? ex?.fileData, fileName: r.slip.fileName ?? ex?.fileName } as Payslip);
+      db.upsert('payslips', { ...(ex ?? { id: newId('ps'), personId, createdAt: new Date().toISOString() }), ...r.slip, estimated: undefined, details: r.slip.details, personId, source: 'import', fileData: r.slip.fileData ?? ex?.fileData, fileName: r.slip.fileName ?? ex?.fileName } as Payslip);
       last = r.slip.month; n += 1;
     });
     setMsg({ ok: errors.length === 0, text: `${n > 0 ? `Uvoženih mesecev: ${n}. ` : ''}${errors.join(' ')}` });

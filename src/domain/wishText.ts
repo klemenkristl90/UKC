@@ -1,9 +1,9 @@
 // Free-text wishes ("AI vnos"): turns a sentence like "dopust od 10. do 14., ob sobotah ne morem" into concrete
 // wish items for one month. Deterministic rules, no external service: the text never leaves the browser.
 // assumption: true. The vocabulary is a first guess and is meant to grow from real examples.
+import { splitLeaveDays, type LeaveBlock } from './leaveDays';
 import type { Holiday, ISODate, Wish, WishType, YearMonth } from './types';
-import { monthDates, weekday } from './dates';
-import { isHoliday } from './holidays';
+import { formatDate, monthDates, weekday } from './dates';
 import { wishInfo } from './wishes';
 
 export interface ParsedWishItem {
@@ -23,6 +23,8 @@ export interface ParsedWishText {
   unknown: string[];
   /** Days mentioned for another month (not entered). */
   otherMonth: string[];
+  /** Leave days left out (weekend, holiday): shown in the preview with the reason. */
+  skipped: SkippedLeaveDay[];
 }
 
 /** Lower case, no diacritics, so "ČETRTEK" and "cetrtek" read the same. */
@@ -38,7 +40,7 @@ const KEYWORDS: KeywordDef<WishType>[] = [
   { re: /(zelim|rad\s+bi|rada\s+bi|bi\s+hotel\w*|prosim)\s+(delat\w*\s+)?(dnevn\w*|dan\b|podnevi)/, type: 'WD' },
   { re: /ne\s+morem|ne\s+utegnem|ne\s+bom\s+(na\s+voljo|delal\w*|prisotn\w*)|nisem\s+na\s+voljo|ne\s+delam|ne\s+moremo|zasedeno|zasedena|zaseden|nedosegljiv\w*/, type: 'X' },
   { re: /dopust\w*|letni\s+dopust|oddih\w*|pocitnic\w*/, type: 'LD' },
-  { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*|\bsi\b/, type: 'SI' },
+  { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*/, type: 'SI' },
   { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b/, type: 'BS' },
   { re: /mentorsk\w*|mentor\w*/, type: 'MENTOR' },
   { re: /prosto|prost\s+dan|prostih?\b|zelim\s+prost\w*|free/, type: 'F' },
@@ -54,6 +56,9 @@ const WEEKDAY_STEMS: Array<[RegExp, number]> = [
   [/ponedeljk\w*/, 0], [/torek|torkih|torka|torku|torke\b/, 1], [/sred[aeiou]\b|sredah|sredo/, 2],
   [/cetrt\w*/, 3], [/petek|petk\w*/, 4], [/sobot\w*/, 5], [/nedelj\w*/, 6],
 ];
+
+const WD_WORD = 'ponedeljk\\w*|torek|torkih|torka|torku|sred[aeiou]\\b|sredah|sredo|cetrt\\w*|petek|petk\\w*|sobot\\w*|nedelj\\w*';
+const AMBIGUOUS = new RegExp(`\\brazen\\b|\\b(prv\\w+|drug\\w+|tretj\\w+|cetrt\\w+|zadnj\\w+)\\s+(${WD_WORD})|(${WD_WORD})\\s*(do|-|–)\\s*(${WD_WORD})|\\d\\s*/\\s*\\d`);
 
 interface Hit<T = WishType> { index: number; end: number; type: T; }
 
@@ -88,7 +93,7 @@ export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, 
     if (m[2] !== undefined) {
       month = Number(m[2]);
       // "10. 14." is two days, not a date with month 14.
-      if (month < 1 || month > 12) { month = undefined; end = m.index + m[1].length + 1; }
+      if (month < 1 || month > 12 || month === day + 1) { month = undefined; end = m.index + m[1].length + 1; tokenRe.lastIndex = end; }
     }
     if (m[3]) month = MONTH_STEMS.findIndex((s) => m[3].startsWith(s.slice(0, 3))) + 1 || undefined;
     if (day < 1 || day > 31) continue;
@@ -96,15 +101,18 @@ export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, 
   }
   const refs: DateRef[] = [];
   const used: Array<[number, number]> = [];
+  // "5, 6 in 7": plain numbers joined by a comma or "in" are days when they form a list.
+  const joined = (i: number) => i >= 0 && i + 1 < toks.length && /^\s*(,|in)\s*$/.test(text.slice(toks[i].end, toks[i + 1].start));
+  const listed = (i: number) => joined(i) || joined(i - 1);
   for (let i = 0; i < toks.length; i++) {
     const a = toks[i];
     const b = toks[i + 1];
     const between = b ? text.slice(a.end, b.start) : '';
-    if (b && (a.hasDot || b.hasDot) && /^\s*(-|–|do)\s*$/.test(between)) {
+    if (b && /^\s*(-|–|do)\s*$/.test(between)) {
       refs.push({ from: a.day, to: b.day, start: a.start, end: b.end, month: b.month ?? a.month });
       used.push([a.start, b.end]);
       i++;
-    } else if (a.hasDot) {
+    } else if (a.hasDot || listed(i)) {
       refs.push({ from: a.day, to: a.day, start: a.start, end: a.end, month: a.month });
       used.push([a.start, a.end]);
     }
@@ -143,11 +151,12 @@ export interface ClauseItem<T> {
   /** More than one day, or a weekday rule: not a single explicit date. */
   expanded: boolean;
 }
-export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; }
+export interface SkippedLeaveDay { date: ISODate; reason: LeaveBlock; source: string }
+export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[]; }
 
 /** Split free text into clauses: new line, ";" or a sentence end (a period before a capital letter). */
 export function splitClauses(input: string): string[] {
-  return input.split(/\n+|;|[!?]+|\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
+  return input.split(/\n+|;|[!?]+|(?<!\d)\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
 }
 
 /** Generic reader: keywords (what), dates / weekdays (when). `clauses` may be given already pre-processed. */
@@ -155,13 +164,16 @@ export function parseClauses<T>(
   clauses: string[], month: YearMonth, holidays: Holiday[], defs: KeywordDef<T>[],
   defaultPriority: (t: T) => 'must' | 'nice', skipHolidays: (t: T) => boolean,
 ): ClauseResult<T> {
-  const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [] };
+  const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [], skipped: [] };
   const monthNo = Number(month.slice(5, 7));
   const all = monthDates(month);
+  const addUnknown = (u: string) => { if (!result.unknown.includes(u)) result.unknown.push(u); };
   clauses.forEach((clause, index) => {
     const text = fold(clause).replace(/do\s+konca\s+mesec\w*/g, 'do 31.');
     const hits = keywordHits<T>(text, defs);
     if (!hits.length) { result.unknown.push(clause); return; }
+    // Phrases that are easy to misread (exceptions, ordinals, weekday ranges, "15/1"): never guess.
+    if (AMBIGUOUS.test(text)) { result.unknown.push(`${clause} (nejasno, vpiši ročno)`); return; }
     const { refs } = dateRefs(text);
     const wd = weekdaysIn(text);
     const refTaken = new Set<DateRef>();
@@ -186,8 +198,10 @@ export function parseClauses<T>(
           result.otherMonth.push(text.slice(x.start, x.end).trim() || `${x.from}.`);
           continue;
         }
-        const lo = Math.min(x.from, x.to), hi = Math.max(x.from, x.to);
-        if (lo > all.length) { result.unknown.push(`${lo}. (ni v tem mesecu)`); continue; }
+        // A reversed range ("30. do 2.") spans two months: do not guess.
+        if (x.from > x.to) { addUnknown(`${text.slice(x.start, x.end).trim()} (obrnjen razpon, vpiši ročno)`); continue; }
+        const lo = x.from, hi = x.to;
+        if (lo > all.length) { addUnknown(`${lo}. (ni v tem mesecu)`); continue; }
         // A range that runs past the end of the month ends with the month ("do konca meseca").
         all.filter((d) => Number(d.slice(8)) >= lo && Number(d.slice(8)) <= hi).forEach((d) => dates.add(d));
         labels.push(lo === hi ? dayLabel(lo) : hi >= all.length ? `${lo}. do konca meseca` : `${lo}.–${hi}.`);
@@ -205,11 +219,18 @@ export function parseClauses<T>(
           labels.push(wd.label || 'izbrani dnevi v tednu');
         } else {
           for (const d of [...dates]) if (!set.has(weekday(d))) dates.delete(d);
+          if (!dates.size) { addUnknown(`${clause} (dan v tednu se ne ujema z datumom)`); return; }
         }
       }
-      if (!dates.size) { if (!r.length || !labels.length) result.unknown.push(clause); return; }
+      if (!dates.size) { if (!r.length) addUnknown(clause); return; }
       let list = [...dates].sort();
-      if (skipHolidays(h.type) && list.length > 1) list = list.filter((d) => !isHoliday(d, holidays) || r.some((x) => x.from === x.to));
+      // Leave never lands on a Saturday, Sunday or holiday (decision 24. 12. 2026): those days are skipped and reported.
+      if (skipHolidays(h.type)) {
+        const split = splitLeaveDays(list, holidays);
+        split.skipped.forEach((s) => result.skipped.push({ ...s, source: clause }));
+        list = split.allowed;
+        if (!list.length) return;
+      }
       result.items.push({ dates: list, type: h.type, priority, source: clause, index, daysLabel: labels.join(', ') || `${list.length} dni`, expanded });
     });
   });
@@ -219,7 +240,7 @@ export function parseClauses<T>(
 /** Parse the whole text for a month. Never throws; what is not understood goes to `unknown`. */
 export function parseWishText(input: string, month: YearMonth, holidays: Holiday[] = []): ParsedWishText {
   const r = parseClauses<WishType>(splitClauses(input), month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD');
-  return { items: r.items.map(({ dates, type, priority, source, daysLabel }) => ({ dates, type, priority, source, daysLabel })), unknown: r.unknown, otherMonth: r.otherMonth };
+  return { items: r.items.map(({ dates, type, priority, source, daysLabel }) => ({ dates, type, priority, source, daysLabel })), unknown: r.unknown, otherMonth: r.otherMonth, skipped: r.skipped };
 }
 
 /** Merge items so that a day appears only once; later items win (the text is read from left to right). */
@@ -229,4 +250,14 @@ export function planWishItems(items: ParsedWishItem[]): ParsedWishItem[] {
   return items
     .map((it, i) => ({ ...it, dates: it.dates.filter((d) => last.get(d) === i) }))
     .filter((it) => it.dates.length);
+}
+
+/** Plain Slovenian line for the preview: which leave days were skipped and why. */
+export function skippedLeaveText(skipped: SkippedLeaveDay[]): string {
+  const day = (d: ISODate) => formatDate(d).replace(/\s?\d{4}$/, '');
+  const of = (r: LeaveBlock) => skipped.filter((s) => s.reason === r).map((s) => day(s.date));
+  const parts = [];
+  if (of('weekend').length) parts.push(`${of('weekend').join(', ')} (sobota ali nedelja)`);
+  if (of('holiday').length) parts.push(`${of('holiday').join(', ')} (praznik)`);
+  return parts.length ? `Dopust ni vpisan za: ${parts.join('; ')}. Dopusta ni mogoče vpisati na soboto, nedeljo ali praznik.` : '';
 }

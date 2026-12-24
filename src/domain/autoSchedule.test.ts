@@ -60,3 +60,11 @@ describe('proposeSchedule', () => {
     expect(gap.why).toContain('12 z obvezno željo');
   });
 });
+
+describe('proposalDates (S-02)', () => {
+  it('drops days before today', async () => {
+    const { proposalDates } = await import('./autoSchedule');
+    expect(proposalDates(['2026-12-23', '2026-12-24', '2026-12-25'], '2026-12-24')).toEqual(['2026-12-24', '2026-12-25']);
+    expect(proposalDates(['2027-01-01'], '2026-12-24')).toEqual(['2027-01-01']);
+  });
+});

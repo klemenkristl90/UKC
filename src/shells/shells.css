@@ -90,7 +90,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .adm-side::backdrop{background:rgb(0 0 0/.4)}
   .adm-menu-btn{display:inline-flex}
   .adm-top{padding:6px 12px;gap:8px}
-  .adm-search-btn{min-width:0;width:44px;padding:0;justify-content:center}
+  .adm-search-btn{min-width:44px;min-height:44px;width:44px;flex:0 0 44px;padding:0;justify-content:center}
   .adm-search-btn span,.adm-search-btn kbd,.adm-user-name{display:none}
   .adm-asbar{padding:8px 14px}
   .adm-main{padding:16px 14px 48px}
@@ -104,7 +104,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 
 .status-chips{display:inline-flex;gap:4px;align-items:center;text-decoration:none;color:var(--ink)}
 .status-chips .chip{display:inline-flex;align-items:center;gap:3px;padding:4px 8px;border-radius:999px;border:1px solid var(--line-strong);background:var(--bg);font-size:.8rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.status-chips .chip.neg{color:#b80f2f;border-color:#e2a495}
+.status-chips .chip.neg{color:var(--red-text);border-color:var(--red-text)}
 @media(max-width:480px){.emp-brand-text .emp-sub{display:none}.emp-top-actions{gap:5px}.emp-dir,.emp-top-actions .bell,.emp-top-actions button{width:38px;height:38px}.status-chips .chip{padding:3px 6px;font-size:.74rem}}
 
 /* ---------- redesign pass (employee): calmer header, clearer cards, theme and language controls ---------- */
@@ -127,15 +127,6 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .emp-main .sch-next{background:linear-gradient(135deg,var(--brand-soft),var(--bg));border-color:var(--brand)}
 .emp-main .sch-next .big{color:var(--brand);font-size:2.4rem;line-height:1.1}
 .emp-main .sch-today{border-left:4px solid var(--brand-bg)}
-.emp-main .sch-handover{grid-template-columns:1fr;gap:2px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.emp-main .sch-handover dt{margin-top:10px;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-.emp-main .sch-handover dd{display:block}
-.emp-main .sch-people{display:flex;flex-wrap:wrap;gap:6px 14px}
-.emp-main .sch-person{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-@media(min-width:720px){
-  .emp-main .sch-handover{grid-template-columns:200px 1fr;gap:10px 16px}
-  .emp-main .sch-handover dt{margin-top:0}
-}
 .emp-bar .active{background:var(--brand-soft)}
 .emp-bar .active::before{display:none}
 .emp-bar a,.emp-bar button{border-radius:12px;margin:4px 2px;min-height:52px}
@@ -165,7 +156,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .emp-top .status-chips{order:0;flex:none}
 .status-chips .chip{border-color:var(--line);background:var(--soft)}
 .emp-main{max-width:1180px;padding-top:20px}
-.emp-bar{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.emp-bar{grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
 .emp-bar a,.emp-bar button{min-height:56px;border-radius:14px;margin:0;font-size:12px;font-weight:500;gap:4px;padding:0 2px}
 .emp-bar .active{background:var(--brand-soft);color:var(--brand);font-weight:700}
 .emp-sheet[popover]{border-radius:24px 24px 0 0;border-top:0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));max-height:85dvh;overflow-y:auto}
@@ -186,7 +177,8 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 }
 @media(min-width:640px){.emp-brand-unit{display:inline}}
 @media(min-width:720px){
-  .emp-bar,.emp-sheet{display:revert!important}
+  .emp-bar{display:grid!important}
+  .emp-sheet{display:revert!important}
   .emp-sheet[popover]:not(:popover-open){display:none!important}
   .emp-tabs{display:none}
   .emp-main{padding-bottom:calc(96px + env(safe-area-inset-bottom));--wi-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
@@ -253,6 +245,43 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .adm-app .adm-bar{display:grid!important}
   .adm-app .adm-menu-btn{display:none}
   .adm-app .adm-main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .adm-app .adm-bar{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);max-width:100vw}
+  .adm-bar a,.adm-bar button{min-width:0;overflow:hidden}
   .adm-bar a{position:relative}
   .adm-bar-count{position:absolute;top:4px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:999px;background:var(--brand-bg);color:var(--on-brand);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
 }
+
+/* ---------- private messages ---------- */
+.msg-inbox{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:var(--r);color:var(--ink);text-decoration:none;border:1px solid var(--line-strong);background:var(--bg)}
+.msg-inbox:hover{background:var(--hover)}
+@media(max-width:480px){.msg-inbox{width:38px;height:38px}}
+.msg-grid{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:14px;align-items:start}
+.msg-list{display:grid;gap:10px}
+.msg-quick{display:grid;gap:6px}
+.msg-search{display:grid;gap:4px}
+.msg-found,.msg-convs{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.msg-found button,.msg-convs button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);border-color:var(--line);font-weight:500}
+.msg-convs button.on{background:var(--brand-soft);border-color:var(--brand)}
+.msg-conv-text{display:grid;min-width:0;flex:1}
+.msg-snippet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-count{position:static;flex:none}
+.msg-thread{display:flex;flex-direction:column;gap:10px;min-height:320px}
+.msg-head{border-bottom:1px solid var(--line);padding-bottom:8px}
+.msg-back{display:none}
+.msg-bubbles{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto}
+.msg-bubbles li{max-width:82%;display:grid;gap:2px;padding:8px 12px;border-radius:14px;background:var(--soft)}
+.msg-bubbles li.mine{align-self:flex-end;background:var(--brand-soft)}
+.msg-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-compose{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.msg-compose textarea{resize:vertical;min-height:44px}
+@media(max-width:720px){
+  .msg-grid{grid-template-columns:1fr}
+  .msg-open .msg-list{display:none}
+  .msg:not(.msg-open) .msg-thread{display:none}
+  .msg-back{display:inline-flex}
+  .msg-bubbles{max-height:none}
+}
+/* The emoji picker of a message opens inside the bubble (the list scrolls, an absolute popup would be clipped). */
+.msg-bubbles .chat-rx{align-items:center}
+.msg-bubbles .chat-add{position:static}
+.msg-bubbles .chat-pick{position:static;flex-basis:100%;max-width:100%;box-shadow:none;margin-top:4px}

@@ -9,6 +9,12 @@ const DAYS: [string, string][] = [['ponedeljek', 'Monday'], ['torek', 'Tuesday']
 const SHORT: [string, string][] = [['Pon', 'Mon'], ['Tor', 'Tue'], ['Sre', 'Wed'], ['Čet', 'Thu'], ['Pet', 'Fri'], ['Sob', 'Sat'], ['Ned', 'Sun']];
 
 const RULES: [RegExp, (...m: string[]) => string][] = [
+  // Role lists of an account, e.g. "Urejevalec enote (stara vloga) (EZP, MK), Zaposleni".
+  [/^(Vodja urnika|Vodja UC|Urejevalec enote \(stara vloga\)(?: \([A-Z, ]+\))?|Zaposleni \(krožeči\)|Zaposleni)(?:, (.+))?$/, (_, head, rest) => `${head.replace('Urejevalec enote (stara vloga)', 'Unit editor (legacy role)').replace(/^Vodja urnika$/, 'Schedule manager').replace(/^Vodja UC$/, 'Head of the emergency centre').replace(/^Zaposleni \(krožeči\)$/, 'Staff (rotating)').replace(/^Zaposleni$/, 'Staff')}${rest ? `, ${translate(rest)}` : ''}`],
+  [/^(Bolniška|Menjave za potrditev|Vse menjave|Obvestila) \((\d+)\)$/, (_, w, n) => `${translate(w)} (${n})`],
+  [/^Naslednja izmena: (.+)$/, (_, r) => `Next shift: ${translate(r)}`],
+  [/^Koledar želja, (.+)$/, (_, r) => `Wish calendar, ${translate(r)}`],
+  [/^Plačilna lista za (.+) \(vključno z morebitnim PDF\) bo izbrisana\. Tega ni mogoče razveljaviti\.$/, (_, m) => `The payslip for ${translate(m)} (including any PDF) will be deleted. This cannot be undone.`],
   [/^še (\d+) dni?$/, (_, n) => `${n} days left`],
   [/^še (\d+) dan$/, () => '1 day left'],
   [/^čez (\d+) dni$/, (_, n) => `in ${n} days`],

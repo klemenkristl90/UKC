@@ -50,12 +50,20 @@ export interface Person {
   notificationPrefs?: import('./notificationPrefs').NotificationPrefs;
   /** Place in the organigram of the emergency centre (Imenik). Missing = an ordinary member of the category. */
   orgRole?: 'head' | 'deputy' | 'scheduler';
+  /** Superior in the organigram (Person.id). Missing = a root. Written only by the schedule head (superadmin). */
+  orgParentId?: Id;
+  /** Position among siblings in the organigram (0 = first). Missing = after the numbered ones, by name. */
+  orgOrder?: number;
   /** false = never placed on rosters (e.g. head of department). Missing = rostered. */
   rostered?: boolean;
   /** Schedule editor's note about the person (visible to editors only). */
   scheduleNote?: string;
   /** Annual leave quota in days. Missing = DEFAULT_ANNUAL_LEAVE_DAYS (assumption, see domain/stats.ts). */
   annualLeaveDays?: number;
+  /** Leave days allocated for 2027. With `leaveCarryOver2026` it replaces `annualLeaveDays` for 2027 (domain/leaveAllowance). Missing = old behaviour. */
+  leaveAllocated2027?: number;
+  /** Leave days left over from 2026; used first. Missing = 0. */
+  leaveCarryOver2026?: number;
   /**
    * Opening status entered by the admin (from HR): at the START of `month` the person had `leaveDays` days of leave left and
    * an hours balance of `hours`. The app adds the published schedule from that month on (domain/status.ts).
@@ -390,6 +398,7 @@ export interface Tables {
   payRates: PayRates;
   monthConfirmations: MonthConfirmation;
   scheduleChat: ChatItem;
+  messages: DirectMessage;
 }
 
 export type RequestType = 'leave' | 'sick' | 'childcare' | 'education' | 'shift_wish' | 'unavailable' | 'swap' | 'hours' | 'other';
@@ -482,11 +491,27 @@ export interface Payslip {
   /** Hours and days as printed on the payslip; used by the check against the published schedule. All optional. */
   details?: PayslipDetails;
   note?: string;
+  /** 'tax': not a payslip but the owner's income tax template of one year (`month` = `<year>-00`, amounts 0, values in `taxFields`). */
+  kind?: 'tax';
+  taxFields?: Record<string, string>;
   source: 'manual' | 'upload' | 'import';
   fileName?: string;
   /** PDF as data URL (kept small: 2.5 MB at most). */
   fileData?: string;
   createdAt: string;
+}
+
+/** A private message between two people. Only the sender and the recipient ever read it (not even the administrator). */
+export interface DirectMessage {
+  id: Id;
+  fromId: Id;
+  toId: Id;
+  text: string;
+  createdAt: string;
+  /** Set by the recipient when they open the conversation. */
+  readAt?: string;
+  /** Emoji reactions: person id -> emoji (one per person; only the two participants). */
+  reactions?: Record<Id, string>;
 }
 
 export type TableName = keyof Tables;

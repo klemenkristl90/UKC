@@ -314,7 +314,7 @@ function PasswordForm({ onSaved }: { onSaved: (t: string) => void }) {
       <h3 id="pw-h">Geslo</h3>
       <Field label="Trenutno geslo">{(p) => <input {...p} name="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}</Field>
       <div className="auth-grid2">
-        <Field label="Novo geslo" hint="Vsaj 10 znakov.">{(p) => <input {...p} name="pw-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <Field label="Novo geslo" hint="Vsaj 8 znakov, vsaj ena črka in ena številka.">{(p) => <input {...p} name="pw-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         <Field label="Ponovi novo geslo">{(p) => <input {...p} name="pw-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />}</Field>
       </div>
       {error && <p className="auth-error" role="alert">{error}</p>}
@@ -329,6 +329,8 @@ function OpeningForm({ person, isAdmin, onSaved }: { person: Person; isAdmin: bo
   const [leave, setLeave] = useState(String(proposal?.leaveDays ?? confirmed?.leaveDays ?? ''));
   const [hours, setHours] = useState(String(proposal?.hours ?? confirmed?.hours ?? '').replace('.', ','));
   const [quota, setQuota] = useState(String(person.annualLeaveDays ?? ''));
+  const [alloc, setAlloc] = useState(String(person.leaveAllocated2027 ?? ''));
+  const [carry, setCarry] = useState(String(person.leaveCarryOver2026 ?? ''));
   const [error, setError] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -338,8 +340,11 @@ function OpeningForm({ person, isAdmin, onSaved }: { person: Person; isAdmin: bo
     if (hours.trim() === '' || !Number.isFinite(h) || Math.abs(h) > 2000) return setError('Vpiši ure, npr. 12,5 ali −8.');
     const q = quota.trim() === '' ? undefined : Number(quota.trim().replace(',', '.'));
     if (isAdmin && q !== undefined && (!Number.isFinite(q) || q < 0 || q > 60)) return setError('Letna kvota dopusta je lahko od 0 do 60 dni.');
+    const opt = (v: string) => (v.trim() === '' ? undefined : Number(v.trim().replace(',', '.')));
+    const a = opt(alloc), c = opt(carry);
+    if (isAdmin && ((a !== undefined && (!Number.isFinite(a) || a < 0 || a > 60)) || (c !== undefined && (!Number.isFinite(c) || c < 0 || c > 90)))) return setError('Dodeljen dopust je od 0 do 60 dni, ostanek iz 2026 od 0 do 90 dni.');
     setError('');
-    if (isAdmin) { setOwnOpening(person, l, h, q); onSaved('Stanje je shranjeno.'); return; }
+    if (isAdmin) { setOwnOpening(person, l, h, q, { allocated: a, carryOver: c }); onSaved('Stanje je shranjeno.'); return; }
     proposeOpening(person, l, h);
     onSaved('Začetno stanje je oddano. Velja, ko ga potrdi administrator.');
   };
@@ -354,6 +359,12 @@ function OpeningForm({ person, isAdmin, onSaved }: { person: Person; isAdmin: bo
         <Field label="Preostali dopust (dni)">{(p) => <input {...p} name="open-leave" inputMode="decimal" value={leave} onChange={(e) => setLeave(e.target.value)} />}</Field>
         <Field label="Ure v plusu ali minusu" hint="Na primer 12,5 ali −8.">{(p) => <input {...p} name="open-hours" inputMode="text" value={hours} onChange={(e) => setHours(e.target.value)} />}</Field>
       </div>
+      {isAdmin && (
+        <div className="auth-grid2">
+          <Field label="Dodeljen dopust v 2027 (dni)" hint="Neobvezno.">{(p) => <input {...p} name="open-alloc" inputMode="decimal" value={alloc} onChange={(e) => setAlloc(e.target.value)} />}</Field>
+          <Field label="Ostalo iz 2026 (dni)" hint="Porabi se prvo. Razpoložljivo = dodeljeno + ostalo.">{(p) => <input {...p} name="open-carry" inputMode="decimal" value={carry} onChange={(e) => setCarry(e.target.value)} />}</Field>
+        </div>
+      )}
       {isAdmin && <Field label="Letna kvota dopusta (dni)" hint="Neobvezno; prazno = privzeta kvota.">{(p) => <input {...p} name="open-quota" inputMode="decimal" value={quota} onChange={(e) => setQuota(e.target.value)} />}</Field>}
       {error && <p className="auth-error" role="alert">{error}</p>}
       <button className="pri" type="submit">{isAdmin ? 'Shrani stanje' : confirmed || proposal ? 'Oddaj popravek v potrditev' : 'Oddaj v potrditev'}</button>

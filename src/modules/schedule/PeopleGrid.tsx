@@ -1,4 +1,5 @@
 // Editor grid for units with people in rows and days in columns (EzB/POD, EzP/MK).
+import { useWishRows } from '@/modules/wishes/validWishes';
 import { Avatar } from '@/ui/Avatar';
 import { useSession } from '@/auth/session';
 import { canSeeBalance } from '@/domain/permissions';
@@ -7,7 +8,7 @@ import { useTable } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { dayOf, formatDate, isWeekend, weekday, WEEKDAYS_SHORT } from '@/domain/dates';
 import { elsewhereHours, personMonthStats } from '@/domain/hours';
-import { checkRules } from '@/domain/rules';
+import { checkConsecutive, checkRules } from '@/domain/rules';
 import type { Board } from '@/domain/schedule';
 import { crossUnitConflicts, uniqueAssignments, type UnitAssignment } from '@/domain/scheduleConflicts';
 import { describeWish, wishesForPerson, wishTone, wishViolation, type DayWish } from '@/domain/scheduleWishes';
@@ -159,7 +160,7 @@ export function PeopleGrid(props: PeopleGridProps) {
   const rules = useTable('coverageRules');
   const holidays = useTable('holidays');
   const adjustments = useTable('timeAdjustments');
-  const allWishes = useTable('wishes');
+  const allWishes = useWishRows();
   const standing = useTable('standingWishes');
   const [moreCodes, setMoreCodes] = useState(false);
 
@@ -241,7 +242,9 @@ export function PeopleGrid(props: PeopleGridProps) {
   // Rest after a night on the last day of the previous month (same board): `others` carries that day.
   const ruleHits = useMemo(() => {
     const before = others.filter((o) => o.unit === board.id && o.date < dates[0]);
-    return checkRules([...before, ...assignments], types).filter((v) => v.date.startsWith(month));
+    const rows = [...before, ...assignments];
+    // Advisory too: more than 4 shifts in a row (the proposal keeps to it, manual entry did not warn).
+    return [...checkRules(rows, types), ...checkConsecutive(rows, types)].filter((v) => v.date.startsWith(month));
   }, [others, board.id, dates, assignments, types, month]);
   const crossHits = useMemo(
     () => crossUnitConflicts([...own, ...others], types).filter((c) => c.units.includes(board.id) && c.date.startsWith(month)),

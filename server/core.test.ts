@@ -240,7 +240,9 @@ describe('access rights', () => {
     expect(after.category).toBe(me.category);
   });
   it('own wishes and own leave request are accepted', async () => {
-    expect((await put('wishes', { id: 'w_SPEC02_2027-02-03', personId: 'SPEC02', date: '2027-02-03', type: 'X', priority: 'must' })).status).toBe(200);
+    // The seed has this month already submitted: a person unlocks it first (here in the same request), then edits.
+    const sub = st.wishSubmissions.find((s: any) => s.personId === 'SPEC02' && s.month === '2027-02');
+    expect((await c.call('/mutate', { ops: [{ table: 'wishSubmissions', upsert: [{ ...sub, status: 'draft', unlockedAt: '2027-01-02T08:00:00Z' }] }, { table: 'wishes', upsert: [{ id: 'w_SPEC02_2027-02-03', personId: 'SPEC02', date: '2027-02-03', type: 'X', priority: 'must' }] }] })).status).toBe(200);
     expect((await put('absences', { id: 'abs_y', personId: 'SPEC02', type: 'LD', from: '2027-02-03', to: '2027-02-04', status: 'requested', createdAt: 'x' })).status).toBe(200);
   });
   it('payslips are for the owner only, not even the administrator reads them', async () => {
@@ -370,14 +372,17 @@ describe('findings of the independent review stay fixed', () => {
     const v = { id: 'v-new', month: '2027-03', unit: 'EZB', number: 1, status: 'draft', createdAt: '2027-01-01T08:00:00Z', createdBy: 'SPEC03' };
     expect((await ops(ed, [{ table: 'versions', upsert: [v] }, { table: 'assignments', upsert: [{ id: 'a-new', versionId: 'v-new', personId: 'SPEC02', date: '2027-03-02', code: 'BD1' }] }])).status).toBe(200);
     const period = st.periods.find((p: any) => p.month === '2027-02');
-    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(200);
+    // Closing wish collection needs a published version of the editor's own unit for that month (S3-02).
+    expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(403);
+    expect((await ops(ed, [{ table: 'versions', upsert: [{ ...v, month: '2027-02', status: 'published' }] }, { table: 'periods', upsert: [{ ...period, status: 'published' }] }])).status).toBe(200);
     expect((await ops(ed, [{ table: 'periods', upsert: [{ ...period, status: 'collecting', deadline: '2030-01-01' }] }])).status).toBe(403);
   });
   it('wishes of a closed month are refused; private notes and reasons of open shifts stay private', async () => {
     const c = client();
     await c.login('specialist@urnik-uc.test');
     expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-late', personId: 'SPEC02', date: '2026-12-24', type: 'X', priority: 'must' }] }])).status).toBe(403);
-    expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-ok', personId: 'SPEC02', date: '2027-02-24', type: 'X', priority: 'must', note: 'zasebno' }] }])).status).toBe(200);
+    const sub0 = (await c.call('/state')).data.tables.wishSubmissions.find((s: any) => s.personId === 'SPEC02' && s.month === '2027-02');
+    expect((await ops(c, [{ table: 'wishSubmissions', upsert: [{ ...sub0, status: 'draft', unlockedAt: '2027-01-02T08:00:00Z' }] }, { table: 'wishes', upsert: [{ id: 'w-ok', personId: 'SPEC02', date: '2027-02-24', type: 'X', priority: 'must', note: 'zasebno' }] }])).status).toBe(200);
     const ed = c.fork();
     await ed.login('vodja@urnik-uc.test');
     expect((await ed.call('/state')).data.tables.wishes.find((w: any) => w.id === 'w-ok').note).toBeUndefined();
@@ -495,5 +500,54 @@ describe('chat under the schedule', () => {
       expect((await third.call('/mutate', { ops: [{ table: 'scheduleChat', remove: ['c1'] }] })).status).toBe(403);
     }
     expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', remove: [ok.id] }] })).status).toBe(200);
+  });
+});
+
+describe('private messages', () => {
+  const msg = (id: string, fromId: string, toId: string, text = 'Pozdravljeni') => ({ id, fromId, toId, text, createdAt: '2027-01-02T08:00:00Z' });
+  it('only the two people read it, nobody writes in another name, only the recipient marks it read, nobody deletes', async () => {
+    const a = client();
+    await a.login('specialist@urnik-uc.test');
+    const me = (await a.call('/state')).data.me.personId as string;
+    const adm = a.fork();
+    await adm.login('admin@urnik-uc.test');
+    const adminId = (await adm.call('/state')).data.me.personId as string;
+    const third = a.fork();
+    await third.login('specializant@urnik-uc.test');
+    const thirdId = (await third.call('/state')).data.me.personId as string;
+    // employee -> administrator
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m1', me, adminId)] }] })).status).toBe(200);
+    // not in somebody else's name, not to oneself, not empty, not too long, not to an unknown person
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m2', adminId, me)] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m3', me, me)] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m4', me, adminId, '  ')] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m5', me, adminId, 'a'.repeat(1001))] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m6', me, 'NIKDO')] }] })).status).toBe(403);
+    // the recipient reads it; a third person (and the sender of someone else's message) does not
+    const ids = async (c: typeof a) => ((await c.call('/state')).data.tables.messages as { id: string }[]).map((m) => m.id);
+    expect(await ids(adm)).toEqual(['m1']);
+    expect(await ids(third)).toEqual([]);
+    // a message between two employees is invisible to the administrator too
+    expect((await third.call('/mutate', { ops: [{ table: 'messages', upsert: [msg('m7', thirdId, me, 'Zasebno')] }] })).status).toBe(200);
+    expect(await ids(adm)).toEqual(['m1']);
+    expect((await ids(a)).sort()).toEqual(['m1', 'm7']);
+    // only the recipient marks it read, and nothing else changes
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId, 'drugo besedilo'), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(200);
+    const m1 = ((await a.call('/state')).data.tables.messages as any[]).find((m) => m.id === 'm1');
+    expect(m1.readAt).toBe('2027-01-02T09:00:00Z');
+    // reactions: both participants set only their own, a third person cannot, only known emoji
+    const base = { ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' };
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍' } }] }] })).status).toBe(200);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '❤️' } }] }] })).status).toBe(200);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '😂' } }] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '🤡', [adminId]: '❤️' } }] }] })).status).toBe(403);
+    expect((await third.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [thirdId]: '👍' } }] }] })).status).toBe(403);
+    expect(((await a.call('/state')).data.tables.messages as any[]).find((x) => x.id === 'm1').reactions).toEqual({ [me]: '👍', [adminId]: '❤️' });
+    // nobody deletes, the administrator included
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m7'] }] })).status).toBe(403);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m1'] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', remove: ['m1'] }] })).status).toBe(403);
   });
 });

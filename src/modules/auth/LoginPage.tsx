@@ -27,7 +27,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'form' });
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [password, setPassword] = useState('');
   const [pwError, setPwError] = useState('');
 

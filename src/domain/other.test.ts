@@ -88,19 +88,21 @@ describe('swaps', () => {
 describe('absences', () => {
   it('lists the days of a range', () => expect(dateRange(d(30), '2027-02-01')).toEqual([d(30), d(31), '2027-02-01']));
   it('replaces shifts with the absence code and reports coverage below the minimum', () => {
-    // 21 Jan 2027 is a Thursday, 23 and 24 the weekend.
+    // 21 Jan 2027 is a Thursday, 23 and 24 the weekend: leave is never written there (decision 24. 12. 2026), even over a shift.
     const list = [as('A', 21, 'PA1D'), as('A', 22, 'BN1'), as('B', 22, 'BN2'), as('A', 24, 'BD1'), as('B', 24, 'BD2'), as('A', 25, 'LD')];
     const i = absenceImpact({ personId: 'A', type: 'LD', from: d(21), to: d(25) }, list, T, R, H, () => 'v1');
-    expect(i.dropped.map((a) => a.code)).toEqual(['PA1D', 'BN1', 'BD1']);
-    // Saturday 23 has no shift and is not a working day; the 25th already has LD.
-    expect(i.added.map((a) => a.date)).toEqual([d(21), d(22), d(24)]);
+    expect(i.dropped.map((a) => a.code)).toEqual(['PA1D', 'BN1']);
+    expect(i.added.map((a) => a.date)).toEqual([d(21), d(22)]);
     expect(i.added.every((a) => a.code === 'LD')).toBe(true);
     expect(i.belowMin).toEqual([
       { group: 'PA1D', date: d(21), before: 1, after: 0, min: 1 },
       { group: 'BN', date: d(22), before: 2, after: 1, min: 2 },
-      { group: 'BD', date: d(24), before: 2, after: 1, min: 4 },
     ]);
-    expect(i.next.filter((a) => a.personId === 'A').map((a) => a.code)).toEqual(['LD', 'LD', 'LD', 'LD']);
+    expect(i.next.filter((a) => a.personId === 'A' && a.date !== d(24)).map((a) => a.code)).toEqual(['LD', 'LD', 'LD']);
+    // The shift on the weekend stays; another absence type still follows the old rule (a shift day is covered).
+    expect(i.next.find((a) => a.personId === 'A' && a.date === d(24))?.code).toBe('BD1');
+    const bs = absenceImpact({ personId: 'A', type: 'BS', from: d(23), to: d(24) }, list, T, R, H, () => 'v1');
+    expect(bs.added.map((a) => a.date)).toEqual([d(24)]);
   });
   it('skips days of a month without a published schedule', () => {
     const i = absenceImpact({ personId: 'A', type: 'SI', from: '2027-02-01', to: '2027-02-02' }, [], T, R, H, () => null);
@@ -156,7 +158,7 @@ describe('stats', () => {
     expect(s.total.balance).toBe(72 - 312);
   });
   it('computes the leave balance with the default quota marked as assumed', () => {
-    expect(leaveBalance({}, 2027, mine)).toEqual({ quota: 25, used: 2, remaining: 23, quotaAssumed: true });
+    expect(leaveBalance({}, 2027, mine)).toMatchObject({ quota: 25, carryOver: 0, available: 25, used: 2, remaining: 23, quotaAssumed: true });
     expect(leaveBalance({ annualLeaveDays: 30 }, 2027, mine)).toMatchObject({ quota: 30, remaining: 28, quotaAssumed: false });
   });
   it('normalises to the employment share and flags outliers within the category', () => {
@@ -280,7 +282,7 @@ describe('currentStatus', () => {
   const asg = [{ date: '2026-12-01', code: 'BD1' }, { date: '2026-12-02', code: 'LD' }, { date: '2026-12-30', code: 'LD' }];
   it('uses opening balance and counts planned leave separately', () => {
     const s = currentStatus({ employmentPct: 100, openingBalance: { month: '2026-12', leaveDays: 10, hours: 5 } }, asg, types, [], '2026-12-04');
-    expect(s.leave).toEqual({ start: 10, used: 1, remaining: 9, planned: 1, afterPlanned: 8 });
+    expect(s.leave).toMatchObject({ start: 10, used: 1, remaining: 9, planned: 1, afterPlanned: 8, split: false, carryOver: 0 });
     // 12 h + 8 h (LD) − 4 working days × 8 h + 5 h opening
     expect(s.hoursBalance).toBe(5 + 20 - 32);
     expect(s.openingAssumed).toBe(false);

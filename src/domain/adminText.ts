@@ -4,7 +4,8 @@
 import type { Assignment, Holiday, ISODate, Person, ShiftType, YearMonth } from './types';
 import { isWeekend } from './dates';
 import { isHoliday } from './holidays';
-import { fold, keywordHits, parseClauses, splitClauses, type KeywordDef } from './wishText';
+import { leaveBlock } from './leaveDays';
+import { fold, keywordHits, parseClauses, splitClauses, type KeywordDef, type SkippedLeaveDay } from './wishText';
 
 /** What to write into the cell. `null` clears it. */
 export type CellValue = string | null;
@@ -34,7 +35,7 @@ export interface AdminEntry {
   expanded: boolean;
   priority: 'must' | 'nice';
 }
-export interface AdminParse { entries: AdminEntry[]; unknown: string[]; otherMonth: string[]; }
+export interface AdminParse { entries: AdminEntry[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[]; }
 
 export function levenshtein(a: string, b: string): number {
   const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -92,7 +93,7 @@ export function findPersons(text: string, persons: Person[], masked: Array<[numb
 }
 
 export function parseAdminText(input: string, month: YearMonth, persons: Person[], holidays: Holiday[] = [], types: ShiftType[] = []): AdminParse {
-  const out: AdminParse = { entries: [], unknown: [], otherMonth: [] };
+  const out: AdminParse = { entries: [], unknown: [], otherMonth: [], skipped: [] };
   // Shift codes of the unit (BD1, PA1D ...) are keywords too, longest first so that "BD1" does not read as "BD".
   const shiftDefs: KeywordDef<CellValue>[] = types.filter((t) => t.kind === 'shift').map((t) => t.code).sort((a, b) => b.length - a.length)
     .map((c) => ({ re: new RegExp(`(?<![a-z0-9])${fold(c).replace(/[^a-z0-9]/g, '')}(?![a-z0-9])`), type: c as CellValue }));
@@ -111,6 +112,8 @@ export function parseAdminText(input: string, month: YearMonth, persons: Person[
     for (const [a, b] of tied[0].spans) rest = rest.slice(0, a) + ' '.repeat(b - a) + rest.slice(b);
     const r = parseClauses<CellValue>([rest], month, holidays, defs, () => 'must', (t) => t === 'LD');
     out.otherMonth.push(...r.otherMonth);
+    out.skipped.push(...r.skipped);
+    if (!r.items.length && r.skipped.length) return;
     if (!r.items.length) { out.unknown.push(clause); return; }
     for (const it of r.items) {
       out.entries.push({ clause: index, source: clause, candidates: cands, code: it.type, dates: it.dates, daysLabel: it.daysLabel, expanded: it.expanded, priority: it.priority });
@@ -130,6 +133,7 @@ export function entryEdits(entry: AdminEntry, personId: string, existing: Assign
   const have = new Set(existing.filter((a) => a.personId === personId).map((a) => a.date));
   const absence = kind === 'absence' && entry.expanded;
   return entry.dates
+    .filter((d) => entry.code !== 'LD' || !leaveBlock(d, holidays))
     .filter((d) => !absence || (!isWeekend(d) && !isHoliday(d, holidays)) || have.has(d))
     .map((date) => ({ personId, date, value: entry.code }));
 }

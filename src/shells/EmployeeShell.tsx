@@ -6,6 +6,7 @@ import { db, REMOTE } from '@/data/db';
 import { ROUTES } from '@/modules';
 import { AuthGate } from '@/modules/auth';
 import { Bell } from '@/modules/other/Notifications';
+import { InboxButton, useUnreadMessages } from '@/modules/messages/InboxButton';
 import { StatusChips } from '@/modules/other/StatusPanel';
 import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
 import { useRoute } from '@/ui/router';
@@ -17,14 +18,15 @@ import './shells.css';
 
 const START = 'moj-urnik';
 /** Bottom bar (phone): label shown under the icon. The last slot is "Več". */
-const BAR: [path: string, label: string][] = [['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave']];
+const BAR: [path: string, label: string][] = [['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave'], ['uradni-urnik', 'Urnik']];
 /** Everything, in the order of the "Več" sheet and the desktop menu. */
 const ALL = ['moj-urnik', 'moj-mesec', 'uradni-urnik', 'menjave', 'statistika', 'placa', 'profil'];
-const MORE = ['uradni-urnik', 'statistika', 'placa', 'profil'];
+const MORE = ['statistika', 'placa', 'profil'];
 const SHORT_TITLE: Record<string, string> = { 'moj-urnik': 'Moj urnik', profil: 'Moj račun' };
 
 export function EmployeeShell() {
   const { person } = useSession();
+  const unreadMsgs = useUnreadMessages();
   const route = useRoute();
   const [generation, setGeneration] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -58,6 +60,7 @@ export function EmployeeShell() {
           <div className="emp-top-actions">
             {person && current.path !== 'moj-urnik' && <NextShiftChip personId={person.id} />}
             {person && <StatusChips person={person} />}
+            <InboxButton />
             <Bell />
             {person && <a className="emp-avatar" href="#profil" title={`Moj profil: ${person.displayName}`} aria-label={`Moj profil: ${person.displayName}`}><Avatar person={person} size={40} /></a>}
           </div>
@@ -97,7 +100,8 @@ export function EmployeeShell() {
               <a href={`#${r.path}`} className={r === current ? 'active' : ''}><Icon name={r.path} /><span>{SHORT_TITLE[r.path] ?? r.label}</span><span className="emp-chev" aria-hidden="true">›</span></a>
             </li>
           ))}
-          <li><a href="#imenik"><Icon name="imenik" /><span>Organigram</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
+          <li><a href="#imenik"><Icon name="imenik" /><span>Imenik</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
+          <li><a href="#sporocila"><Icon name="sporocila" /><span>Sporočila{unreadMsgs > 0 ? ` (${unreadMsgs})` : ''}</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li className="emp-sheet-prefs"><span>Videz in jezik</span><PrefsButtons /></li>
         </ul>
