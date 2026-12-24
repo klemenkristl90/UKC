@@ -31,17 +31,17 @@ describe('wish lock, unlock and resubmit', () => {
   });
 
   it('resubmit after changes notifies every superadmin with a summary; the snapshot is cleared', () => {
-    setWishes(PID, [d(3), d(4)], { type: 'X', priority: 'must' });
+    setWishes(PID, [d(5), d(6)], { type: 'X', priority: 'must' });
     submit(person(PID), MONTH);
     unlock(person(PID), MONTH);
-    setWishes(PID, [d(4)], { type: 'LD', priority: 'must' });
+    setWishes(PID, [d(6)], { type: 'LD', priority: 'must' });
     setWishes(PID, [d(9)], { type: 'BS', priority: 'must' });
     submit(person(PID), MONTH);
     const admins = db.list('accounts').filter((a) => a.roles.includes('superadmin')).map((a) => a.personId);
     const sent = notes('wish_changed');
     expect(sent.map((n) => n.personId).sort()).toEqual([...admins].sort());
     expect(sent[0].link).toBe('plosca');
-    expect(sent[0].text).toContain('spremenjeno 4. 5. Ne morem → Dopust');
+    expect(sent[0].text).toContain('spremenjeno 6. 5. Ne morem → Dopust');
     expect(sent[0].text).toContain('dodano 9. 5. Bolniška');
     expect(sub()?.unlockSnapshot).toBeUndefined();
     expect(db.list('audit').some((a) => a.action === 'wishes.resubmit')).toBe(true);
@@ -102,5 +102,15 @@ describe('recurring wishes', () => {
     expect(db.get('wishes', 'w_P_REC_2027-03-10')?.carried).toBe(true);
     setRecurring('P_REC', '2027-02-10', false);
     expect(db.get('wishes', 'w_P_REC_2027-02-10')?.recurring).toBeUndefined();
+  });
+});
+
+describe('leave never lands on weekend or holiday', () => {
+  it('setWishes drops LD on such days and reports them; other wishes are untouched', () => {
+    // 2031-05-03 and 04 are the weekend, 05 is Monday (the seed holidays end in 2030, so no holiday here)
+    const skipped = setWishes(PID, [d(3), d(4), d(5)], { type: 'LD', priority: 'must' });
+    expect(skipped).toEqual([d(3), d(4)]);
+    expect(db.list('wishes').filter((w) => w.personId === PID).map((w) => w.date)).toEqual([d(5)]);
+    expect(setWishes(PID, [d(3)], { type: 'X', priority: 'must' })).toEqual([]);
   });
 });

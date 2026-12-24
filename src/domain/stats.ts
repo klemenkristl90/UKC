@@ -1,4 +1,5 @@
 // Aggregations for "Moja statistika" and the fairness overview. Hours come from personMonthStats (hours.ts).
+import { leaveEntitlement, splitLeaveUse } from './leaveAllowance';
 import type { Assignment, Holiday, ISODate, Person, PersonCategory, ShiftType, YearMonth } from './types';
 import { addDays, monthDates, weekday } from './dates';
 import { isHoliday } from './holidays';
@@ -8,7 +9,7 @@ import { shiftTypeMap } from './shiftTypes';
 import { isRostered } from './persons';
 
 /** Assumption: annual leave quota when the person has none set. Not confirmed by the department. */
-export const DEFAULT_ANNUAL_LEAVE_DAYS = 25;
+export { DEFAULT_ANNUAL_LEAVE_DAYS } from './leaveAllowance';
 /** Assumption: a value above factor × category average counts as an outlier. Adjustable in the fairness view. */
 export const DEFAULT_OUTLIER_FACTOR = 1.5;
 /** Assumption: values below this count are never flagged (1 night against an average of 0.4 is noise). */
@@ -63,13 +64,32 @@ export function personPeriodStats(
   return { months: rows, total };
 }
 
-export interface LeaveBalance { quota: number; used: number; remaining: number; quotaAssumed: boolean }
+export interface LeaveBalance {
+  /** Allocated days of the year (annual quota; for 2027 "Dodeljen v 2027"). */
+  quota: number;
+  /** Carry-over from the previous year (2027: "Ostalo iz 2026"); 0 without the new fields. */
+  carryOver: number;
+  /** quota + carryOver */
+  available: number;
+  used: number;
+  /** available - used */
+  remaining: number;
+  /** Days left of the carry-over and of the allocated days (the carry-over is used first). */
+  remainingCarry: number;
+  remainingAllocated: number;
+  quotaAssumed: boolean;
+}
 
-/** Annual leave: quota, LD days in the published schedule of the year, and what is left. */
-export function leaveBalance(person: Pick<Person, 'annualLeaveDays'>, year: number, assignments: Pick<Assignment, 'date' | 'code'>[]): LeaveBalance {
-  const quota = person.annualLeaveDays ?? DEFAULT_ANNUAL_LEAVE_DAYS;
-  const used = assignments.filter((a) => a.code === 'LD' && a.date.startsWith(`${year}-`)).length;
-  return { quota, used, remaining: quota - used, quotaAssumed: person.annualLeaveDays === undefined };
+/** Annual leave: entitlement, LD days in the published schedule of the year, and what is left. */
+export function leaveBalance(person: Pick<Person, 'annualLeaveDays' | 'leaveAllocated2027' | 'leaveCarryOver2026'>, year: number, assignments: Pick<Assignment, 'date' | 'code'>[], today?: string): LeaveBalance {
+  const ent = leaveEntitlement(person, year);
+  const dates = assignments.filter((a) => a.code === 'LD' && a.date.startsWith(`${year}-`)).map((a) => a.date);
+  const use = splitLeaveUse(ent, dates, today);
+  const used = dates.length;
+  return {
+    quota: ent.allocated, carryOver: ent.carryOver, available: ent.available, used, remaining: ent.available - used - use.expiredCarry,
+    remainingCarry: use.remainingCarry, remainingAllocated: use.remainingAllocated, quotaAssumed: ent.assumed,
+  };
 }
 
 export type FairnessMetric = 'nights' | 'weekendShifts' | 'holidayShifts';

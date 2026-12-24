@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWishText, planWishItems } from './wishText';
+import { parseWishText, planWishItems, skippedLeaveText } from './wishText';
 
 const M = '2027-02';
 const run = (t: string) => parseWishText(t, M, []);
@@ -9,7 +9,7 @@ describe('parseWishText', () => {
     const r = run('Dopust od 10. do 14.');
     expect(r.items).toHaveLength(1);
     expect(r.items[0].type).toBe('LD');
-    expect(r.items[0].dates).toEqual(['2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13', '2027-02-14']);
+    expect(r.items[0].dates).toEqual(['2027-02-10', '2027-02-11', '2027-02-12']);
   });
   it('reads "ne morem" with a list of days and a short range', () => {
     const r = run('ne morem 3., 5. in 20.-21.');
@@ -64,8 +64,8 @@ describe('parseWishText: ambiguous input is never entered silently', () => {
     expect(r.items.map((i) => [i.type, i.dates])).toEqual([['X', ['2027-02-05']], ['F', ['2027-02-06']]]);
   });
   it('W-06 plain ranges and lists', () => {
-    expect(run('dopust 10-14').items[0].dates).toHaveLength(5);
-    expect(run('dopust od 10 do 14').items[0].dates).toHaveLength(5);
+    expect(run('dopust 10-14').items[0].dates).toHaveLength(3); // Sat and Sun are skipped
+    expect(run('dopust od 10 do 14').items[0].dates).toHaveLength(3);
     expect(run('prosto 5, 6 in 7').items[0].dates).toEqual(['2027-02-05', '2027-02-06', '2027-02-07']);
     expect(run('prosto 5. 6. 7.').items[0].dates).toEqual(['2027-02-05', '2027-02-06', '2027-02-07']);
     expect(run('prosto 10. 11. 12. 13. 14.').items[0].dates).toHaveLength(5);
@@ -87,5 +87,18 @@ describe('parseWishText: ambiguous input is never entered silently', () => {
   });
   it('W-10 the word "si" is not education', () => {
     expect(run('ne vem si 7.').items.every((i) => i.type !== 'SI')).toBe(true);
+  });
+});
+
+describe('leave is never read onto weekends and holidays', () => {
+  it('skips them and says why; an only-weekend leave gives no item', () => {
+    const r = run('Dopust od 12. do 16.');
+    expect(r.items[0].dates).toEqual(['2027-02-12', '2027-02-15', '2027-02-16']);
+    expect(r.skipped.map((s) => [s.date, s.reason])).toEqual([['2027-02-13', 'weekend'], ['2027-02-14', 'weekend']]);
+    expect(skippedLeaveText(r.skipped)).toContain('sobota ali nedelja');
+    const w = run('dopust 13.');
+    expect(w.items).toHaveLength(0);
+    expect(w.skipped).toHaveLength(1);
+    expect(run('ne morem 13.').items[0].dates).toEqual(['2027-02-13']);
   });
 });

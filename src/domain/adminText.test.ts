@@ -17,7 +17,7 @@ describe('parseAdminText', () => {
     expect(r.entries).toHaveLength(1);
     expect(r.entries[0].candidates.map((c) => c.id)).toEqual(['a']);
     expect(r.entries[0].code).toBe('LD');
-    expect(r.entries[0].dates).toEqual(['2027-02-24', '2027-02-25', '2027-02-26', '2027-02-27', '2027-02-28']);
+    expect(r.entries[0].dates).toEqual(['2027-02-24', '2027-02-25', '2027-02-26']);
   });
   it('asks when the first name is not unique', () => {
     const r = run('Maja bolniška 3.-5.');
@@ -39,9 +39,9 @@ describe('parseAdminText', () => {
     expect(run('Zorko dopust 3.').unknown).toEqual(['Zorko dopust 3.']);
   });
   it('absence ranges skip weekends, single days do not', () => {
-    const e = run('Gregor Prosen dopust 5.-8.').entries[0];
+    const e = run('Gregor Prosen bolniška 5.-8.').entries[0];
     expect(entryEdits(e, 'a', [], DEFAULT_SHIFT_TYPES, []).map((x) => x.date)).toEqual(['2027-02-05', '2027-02-08']);
-    const s = run('Gregor Prosen dopust 6.').entries[0];
+    const s = run('Gregor Prosen bolniška 6.').entries[0];
     expect(entryEdits(s, 'a', [], DEFAULT_SHIFT_TYPES, [])).toHaveLength(1);
   });
 });

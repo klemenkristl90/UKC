@@ -257,6 +257,9 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
   const [openLeave, setOpenLeave] = useState(String(person.openingBalance?.leaveDays ?? ''));
   const [openHours, setOpenHours] = useState(String(person.openingBalance?.hours ?? ''));
   const [quota, setQuota] = useState(String(person.annualLeaveDays ?? ''));
+  const [alloc, setAlloc] = useState(String(person.leaveAllocated2027 ?? ''));
+  const [leaveError, setLeaveError] = useState('');
+  const [carry, setCarry] = useState(String(person.leaveCarryOver2026 ?? ''));
   const [mentorId, setMentorId] = useState(person.mentorId ?? '');
   const [roles, setRoles] = useState<Role[]>(normalizeRoles(account.roles, account.editorOf).roles);
   const [editorOf, setEditorOf] = useState<UnitId[]>(account.editorOf);
@@ -273,11 +276,19 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
     e.preventDefault();
     const errs = validatePerson(draft, rows.map((r) => r.account.email), { ignoreEmail: account.email });
     setErrors(errs);
+    const optDays = (v: string, _hi: number) => (v.trim() === '' ? undefined : Number(v.trim().replace(',', '.')));
+    const a = optDays(alloc, 60), c = optDays(carry, 90);
+    if ((a !== undefined && (!Number.isFinite(a) || a < 0 || a > 60)) || (c !== undefined && (!Number.isFinite(c) || c < 0 || c > 90))) {
+      setLeaveError('Dodeljen dopust je od 0 do 60 dni, ostanek iz 2026 od 0 do 90 dni.');
+      return;
+    }
+    setLeaveError('');
     if (Object.keys(errs).length || editorMissingUnits || roles.length === 0) return;
     saveAdminEdit(me.id, row, {
       ...person, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), email: draft.email,
       category: draft.category as PersonCategory, employmentPct: draft.employmentPct, units: draft.units,
       independent, mentorId: mentorId || undefined,
+      leaveAllocated2027: a, leaveCarryOver2026: c,
       annualLeaveDays: quota.trim() !== '' && Number.isFinite(Number(quota)) ? Number(quota) : undefined,
       openingBalance: openMonth && openLeave.trim() !== '' && openHours.trim() !== '' && Number.isFinite(Number(openLeave)) && Number.isFinite(Number(openHours.replace(',', '.')))
         ? { month: openMonth, leaveDays: Number(openLeave), hours: Number(openHours.replace(',', '.')) } : undefined,
@@ -292,9 +303,12 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
         <PersonFields value={draft} onChange={setDraft} errors={errors} />
         <fieldset className="auth-fieldset">
           <legend>Dopust in ure (začetno stanje)</legend>
-          <p className="note">Stanje na začetku izbranega meseca; aplikacija nato prišteva objavljene urnike do danes. Prazno = od 1. 1. s polno kvoto in 0 h.</p>
+          <p className="note">Stanje na začetku izbranega meseca; aplikacija nato prišteva objavljene urnike do danes. Prazno = od 1. 1. s polno kvoto in 0 h. Če vneseš »dodeljen v 2027« in/ali »ostalo iz 2026«, je razpoložljivo = dodeljeno + ostalo, porabi pa se najprej ostanek iz 2026.</p>
+          {leaveError && <p className="auth-error" role="alert">{leaveError}</p>}
           <div className="auth-grid2">
             <label>Letna kvota dopusta (dni)<input type="number" min={0} max={60} value={quota} onChange={(e) => setQuota(e.target.value)} /></label>
+            <label>Dodeljen dopust v 2027 (dni)<input type="number" min={0} max={60} step="0.5" value={alloc} onChange={(e) => setAlloc(e.target.value)} /></label>
+            <label>Ostalo iz 2026 (dni)<input type="number" min={0} max={90} step="0.5" value={carry} onChange={(e) => setCarry(e.target.value)} /></label>
             <label>Začetni mesec<input type="month" value={openMonth} onChange={(e) => setOpenMonth(e.target.value)} /></label>
             <label>Ostanek dopusta (dni)<input type="number" min={-30} max={90} value={openLeave} onChange={(e) => setOpenLeave(e.target.value)} /></label>
             <label>Saldo ur (h)<input type="text" inputMode="decimal" value={openHours} onChange={(e) => setOpenHours(e.target.value)} /></label>

@@ -173,6 +173,7 @@ function RequestForm({ scope, initial, personId, onDone, onCancel }: { scope: Re
           <div className="auth-grid2">
             <Field label={d.type === 'hours' ? 'Datum' : 'Od'} error={errors.from}>{(p) => <input {...p} name="from" type="date" value={d.from} onChange={(e) => upd({ from: e.target.value, to: d.to < e.target.value || d.type === 'hours' ? e.target.value : d.to })} />}</Field>
             {d.type !== 'hours' && <Field label="Do" error={errors.to}>{(p) => <input {...p} name="to" type="date" value={d.to} min={d.from || today} onChange={(e) => upd({ to: e.target.value })} />}</Field>}
+            {d.type === 'leave' && <p className="note">Sobote, nedelje in prazniki v obdobju se preskočijo (ne štejejo kot dopust).</p>}
           </div>
           {d.type === 'shift_wish' && (
             <Field label="Želena izmena" error={errors.shiftCode}>

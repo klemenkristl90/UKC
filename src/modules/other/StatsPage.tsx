@@ -120,7 +120,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
         <Tile label="Nočne" value={String(t.nights)} sub={`od ${t.shifts} izmen`} />
         <Tile label="Vikendi" value={String(t.weekendShifts)} sub="izmene v soboto ali nedeljo" />
         <Tile label="Prazniki" value={String(t.holidayShifts)} sub="izmene na praznik" />
-        <Tile label="Dopust" value={String(leave.remaining)} sub={`ostane od ${leave.quota} dni${leave.quotaAssumed ? ' (predpostavka)' : ''}`} />
+        <Tile label="Dopust" value={String(leave.remaining)} sub={`ostane od ${leave.available} dni${leave.carryOver ? ` (dodeljeno ${leave.quota} + ostalo ${leave.carryOver})` : ''}${leave.quotaAssumed ? ' (predpostavka)' : ''}`} />
       </div>
 
       <div className="panel">
@@ -239,7 +239,7 @@ function Personal({ me, canPick }: { me: Person; canPick: boolean }) {
           <div className="panel">
             <h3>Odsotnosti {year}</h3>
             <div className="kv">
-              <span>Letni dopust: kvota{leave.quotaAssumed && <> <span className="badge">predpostavka</span></>}</span><b>{leave.quota}</b>
+              <span>Letni dopust: {leave.carryOver ? 'dodeljeno' : 'kvota'}{leave.quotaAssumed && <> <span className="badge">predpostavka</span></>}</span><b>{leave.quota}</b>
               <span>Letni dopust: porabljen</span><b>{leave.used}</b>
               <span>Letni dopust: ostanek</span><b>{leave.remaining}</b>
               <span>Bolniške (BS)</span><b>{t.absences.BS ?? 0}</b>

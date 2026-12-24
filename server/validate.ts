@@ -1,6 +1,7 @@
 // Shape checks of single rows, the same for everybody (the screens validate too, but the server never trusts them).
 // A row that fails is refused with a plain Slovenian reason; nothing here changes a row.
 import { WISH_TYPES } from '../src/domain/wishes';
+import { LEAVE_BLOCK_TEXT, leaveBlockAuto, leaveRangeProblem } from '../src/domain/leaveDays';
 type Row = Record<string, any>;
 type No = (why: string) => never;
 
@@ -33,6 +34,9 @@ export function checkRowShape(table: string, row: Row, no: No) {
       if (row.priority !== undefined && row.priority !== 'must' && row.priority !== 'nice') no('Prednost želje ni veljavna.');
       if (!optStr(row.label, 60) || !optStr(row.note, 500) || !optStr(row.altGroup, 60)) no('Besedilo želje ni veljavno.');
       for (const f of ['from', 'to']) if (row[f] !== undefined && row[f] !== null && row[f] !== '' && !(typeof row[f] === 'string' && HHMM.test(row[f]))) no('Ura želje ni veljavna.');
+      return;
+    case 'persons':
+      if (!optNum(row.leaveAllocated2027, 0, 60) || !optNum(row.leaveCarryOver2026, 0, 90)) no('Število dni dopusta ni veljavno.');
       return;
     case 'wishSubmissions':
       if (!validMonth(row.month)) no('Mesec oddaje ni veljaven.');
@@ -102,4 +106,26 @@ export function checkProfile(prev: Row, next: Row, others: Row[], no: No) {
     if (!preset && !upload) no('Slika profila mora biti vgrajena slika ali PNG, JPEG, WebP ali GIF.');
   }
   if (changed('phone') && next.phone != null && !(typeof next.phone === 'string' && /^\+?[\d\s/()-]{0,20}$/.test(next.phone))) no('Telefonska številka ni veljavna.');
+}
+
+/**
+ * Leave (LD) is never entered on a Saturday, Sunday or public holiday (decision 24. 12. 2026). Only what is NEW or
+ * CHANGED is checked: an old row that already sits on such a day stays untouched and can still be removed.
+ */
+export function checkLeaveDay(table: string, prev: Row | undefined, row: Row | undefined, no: No, all?: Row[]) {
+  if (!row) return;
+  if (table === 'wishes' || table === 'assignments') {
+    const isLeave = (r: Row) => (table === 'wishes' ? r.type : r.code) === 'LD';
+    if (!isLeave(row) || typeof row.date !== 'string') return;
+    if (prev && isLeave(prev) && prev.date === row.date) return;
+    // A copy of a draft carries old rows over: the same person already has leave that day in another version.
+    if (table === 'assignments' && (all ?? []).some((a) => a.personId === row.personId && a.date === row.date && a.code === 'LD')) return;
+    if (row.source === 'import') return;
+    const why = leaveBlockAuto(row.date);
+    if (why) no(`Dopusta ni mogoče vpisati na ta dan: ${LEAVE_BLOCK_TEXT[why]}.`);
+  } else if (table === 'requests' && row.type === 'leave') {
+    if (prev && prev.type === 'leave' && prev.from === row.from && prev.to === row.to) return;
+    const why = leaveRangeProblem(row.from, row.to);
+    if (why) no(why);
+  }
 }

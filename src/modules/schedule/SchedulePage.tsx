@@ -9,6 +9,7 @@ import { describeWish, wishConflict, wishesForPerson } from '@/domain/scheduleWi
 import { wishEntries, type WishEntriesResult } from '@/domain/wishEntries';
 import { scheduleTargets } from '@/domain/scheduleTargets';
 import { shiftTypeMap } from '@/domain/shiftTypes';
+import { LEAVE_BLOCK_SHORT, leaveBlock } from '@/domain/leaveDays';
 import { addDays, addMonths, formatDate, formatMonth, monthDates } from '@/domain/dates';
 import { checkRules } from '@/domain/rules';
 import {
@@ -89,6 +90,7 @@ export function SchedulePage() {
   const canEdit = !!board && canEditBoard(account, board);
   const canEditFn = useCallback((b: Board) => canEditBoard(account, b), [account]);
   const dates = useMemo(() => monthDates(month), [month]);
+
   const key = `${view}|${month}`;
   // Weeks (Monday to Sunday) of the month, for the week view.
   const weeks = useMemo(() => {
@@ -125,6 +127,7 @@ export function SchedulePage() {
   const editable = canEdit && isLatest;
 
   const assignments = useMemo(() => (version ? all.filter((a) => a.versionId === version.id) : []), [all, version]);
+  const oddLeave = useMemo(() => assignments.filter((a) => a.code === 'LD' && !!leaveBlock(a.date, holidaysT)), [assignments, holidaysT]);
   /**
    * Latest published entries of the other boards in this month, plus the last day of the previous month
    * from every board (also this one), so a night on the 31st is checked against a day shift on the 1st.
@@ -216,6 +219,13 @@ export function SchedulePage() {
     return out;
   };
   const onEdit = (input: CellEdit[]) => guarded(() => {
+    // Leave is never entered on a weekend or holiday (decision 24. 12. 2026); removing an old one is always allowed.
+    const blocked = board?.layout === 'people' ? input.filter((e) => e.value === 'LD' && leaveBlock(e.colId, holidaysT)) : [];
+    if (blocked.length) {
+      notify(`${LEAVE_BLOCK_SHORT} Preskočeno: ${blocked.length === 1 ? '1 celica' : `${blocked.length} celic`}.`, 'err');
+      input = input.filter((e) => !blocked.includes(e));
+      if (!input.length) return;
+    }
     const edits = [...input];
     const hits = againstWishes(edits);
     if (!hits.length) { doEdit(edits); return; }
@@ -458,6 +468,12 @@ export function SchedulePage() {
           <p><b>{canEdit ? 'Za ta mesec še ni urnika.' : 'Urnik za ta mesec še ni objavljen.'}</b></p>
           {canEdit && <button type="button" className="pri" onClick={() => setDialog('new')}>Nov osnutek</button>}
         </div>
+      )}
+      {gridProps && board!.layout === 'people' && editable && oddLeave.length > 0 && (
+        <p className="wi-banner" role="status">
+          Pozor: dopust je vpisan na soboto, nedeljo ali praznik ({oddLeave.slice(0, 6).map((a) => `${nameOf.get(a.personId) ?? a.personId} ${formatDate(a.date)}`).join('; ')}{oddLeave.length > 6 ? ' …' : ''}). Ostane, kot je, in se všteje; odstranite ga lahko ročno.{' '}
+          <button type="button" className="small" onClick={() => onEdit(oddLeave.map((a) => ({ rowId: a.personId, colId: a.date, value: null })))}>Odstrani te vpise</button>
+        </p>
       )}
       {gridProps && board!.layout === 'people' && <><GroupFilter value={group} onChange={setGroupPick} counts={groupCounts} /><PeopleGrid {...gridProps} monthDates={dates} persons={shownPersons} showWishes={showWishes} /></>}
       {gridProps && board!.layout === 'posts' && <PostsGrid {...gridProps} persons={postPersons} />}
