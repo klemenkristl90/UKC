@@ -12,11 +12,11 @@ export const CATEGORY_LABELS: Record<PersonCategory, string> = {
 export const CATEGORIES = Object.keys(CATEGORY_LABELS) as PersonCategory[];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  superadmin: 'Admin urnika',
-  unit_editor: 'Urejevalec enote',
-  head: 'Predstojnik',
+  superadmin: 'Vodja urnika',
+  unit_editor: 'Urejevalec enote (stara vloga)',
+  head: 'Vodja UC',
   employee: 'Zaposleni',
-  rotating: 'Krožeči',
+  rotating: 'Zaposleni (krožeči)',
 };
 
 export const STATUS_LABELS: Record<UserAccount['status'], string> = {
@@ -32,8 +32,8 @@ export function statusLabel(a: Pick<UserAccount, 'status' | 'rejected'>): string
 const ROTATING: PersonCategory[] = ['rotating_specializant', 'sekundarij', 'pripravnik', 'guest'];
 export const isRotatingCategory = (c: PersonCategory) => ROTATING.includes(c);
 
-/** Default role for a new account. Assumption: rotating categories get 'rotating', others 'employee'. */
-export const defaultRole = (c: PersonCategory): Role => (isRotatingCategory(c) ? 'rotating' : 'employee');
+/** Default role for a new account: everybody starts as Zaposleni (rotating staff differ by category and rotation profile only). */
+export const defaultRole = (_c: PersonCategory): Role => 'employee';
 /** Default units when none are given. Assumption: pripravniki go to PRIP, everyone else to EzB. */
 export const defaultUnits = (c: PersonCategory): UnitId[] => (c === 'pripravnik' ? ['PRIP'] : ['EZB']);
 /** Only specialists work alone by default; the admin can change it per person. */

@@ -310,7 +310,7 @@ export function SchedulePage() {
     (v: string | null) => (v === null ? 'prazno' : board?.layout === 'posts' ? nameOf.get(v) ?? v : v),
     [board, nameOf],
   );
-  const showWishes = canEdit;
+  const showWishes = canEdit || reviewer;
   const gridProps = board && version ? {
     board, month, dates: board?.layout === 'people' ? viewDates : dates, assignments, others, editable, canUndo: stack.past.length > 0, canRedo: stack.future.length > 0,
     onEdit, onLock, onUndo, onRedo, onPerson: setPanel, notify, focus,
@@ -424,7 +424,7 @@ export function SchedulePage() {
       {panel && (
         <PersonPanel personId={panel} month={month} assignments={view === 'ALL' ? [] : assignments}
           versionLabel={version && view !== 'ALL' ? `${board!.id} v${version.number} (${STATUS[version.status]})` : 'skupni pogled'}
-          showWishes={isAdmin || canEdit || panel === person?.id} canEditNote={isAdmin} isAdmin={isAdmin} showBalance={canSeeBalance(isAdmin, person?.id, panel)} onClose={() => setPanel(null)} />
+          showWishes={isAdmin || canEdit || reviewer || panel === person?.id} canEditNote={isAdmin} isAdmin={isAdmin} showBalance={canSeeBalance(isAdmin, person?.id, panel)} onClose={() => setPanel(null)} />
       )}
 
       {dialog === 'new' && board && (

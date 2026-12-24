@@ -300,7 +300,7 @@ async function register(req: Request, store: Store, env: Env): Promise<Response>
     id: newId('p'), firstName, lastName, displayName: `${firstName} ${lastName}`, email, phone, category: b.category,
     employmentPct: 100, units, independent: b.category === 'specialist', active: false,
   };
-  const account = { id: newId('acc'), personId: person.id, email, status: 'pending_approval', roles: [b.category === 'rotating_specializant' ? 'rotating' : 'employee'], editorOf: [], createdAt: now, termsAcceptedAt: now };
+  const account = { id: newId('acc'), personId: person.id, email, status: 'pending_approval', roles: ['employee'], editorOf: [], createdAt: now, termsAcceptedAt: now };
   const pass = await hashPassword(b.password);
   await update<User[]>(store, 'users', [], (list) => {
     if (list.some((u) => u.email === email)) throw new Forbidden('Račun s tem e-naslovom že obstaja.');
