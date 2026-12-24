@@ -244,7 +244,7 @@ function OpenReport({ r, meId, onResult }: { r: SickReport; meId: string; onResu
             {p.mode === 'assign' && (
               <Field label="Kandidat (razvrščeni po primernosti)">
                 <select value={p.personId} onChange={(e) => setPick(key, { personId: e.target.value })}>
-                  {eligible.slice(0, 15).map((c, i) => {
+                  {eligible.map((c, i) => {
                     const pr = byId.get(c.personId);
                     return <option key={c.personId} value={c.personId}>{i + 1}. {pr?.displayName}{pr ? `, ${CATEGORY_LABEL[pr.category]}` : ''} · saldo {signed(c.balance)} h</option>;
                   })}
@@ -253,7 +253,7 @@ function OpenReport({ r, meId, onResult }: { r: SickReport; meId: string; onResu
             )}
             {p.mode === 'offer' && (
               <div className="ot-options">
-                {eligible.slice(0, 10).map((c) => (
+                {eligible.map((c) => (
                   <label key={c.personId} className="ot-check">
                     <input type="checkbox" checked={p.offered.includes(c.personId)}
                       onChange={() => setPick(key, { offered: p.offered.includes(c.personId) ? p.offered.filter((x) => x !== c.personId) : [...p.offered, c.personId] })} />
@@ -293,14 +293,14 @@ function Candidates({ o, meId, showBalance, canAssign }: { o: OpenShift; meId: s
   const [result, setResult] = useState<Result | null>(null);
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
   // Default: the five most suitable who have not received the offer yet.
-  const selected = picked ?? eligible.filter((c) => !o.offeredTo.includes(c.personId)).slice(0, 5).map((c) => c.personId);
+  // Nobody is ticked in advance: the administrator chooses who gets the offer.
+  const selected = picked ?? [];
   const toggle = (id: string) => setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
-  const TOP = 10;
-  const rows = showAll ? ranked : eligible.slice(0, TOP);
+  const rows = showAll ? ranked : eligible;
   return (
     <div>
       <p className="note">
-        Primernih: {eligible.length} od {ranked.length}. Vrstni red: prosti ta dan in brez kršitve počitka, ista kategorija, nato najnižji saldo ur.
+        Primernih: {eligible.length} od {ranked.length}. Vrstni red: prosti ta dan, brez kršitve počitka in brez obvezne želje, najprej tisti, ki ta mesec delajo, nato ista kategorija in najnižji saldo ur.
         {o.offeredTo.length > 0 && ` Ponudbo je že dobilo: ${o.offeredTo.length}.`}
       </p>
       <div className="ot-scroll">
@@ -321,7 +321,7 @@ function Candidates({ o, meId, showBalance, canAssign }: { o: OpenShift; meId: s
                   <td>{c.eligible && <span className="note">{i + 1}. </span>}{p?.displayName}</td>
                   <td>{p ? CATEGORY_LABEL[p.category] : ''}{p && !p.independent ? ', nesamostojen' : ''}</td>
                   {showBalance && <td className={c.balance < 0 ? 'red' : ''}>{signed(c.balance)} h</td>}
-                  <td>{offered ? 'ponudba poslana' : c.eligible ? 'primeren' : c.blockers.join('; ')}</td>
+                  <td>{offered ? 'ponudba poslana' : c.eligible ? (c.worksThisMonth ? 'primeren' : 'primeren, a ta mesec nima izmen') : c.blockers.join('; ')}</td>
                   {canAssign && <td>{c.eligible && <button className="small" onClick={() => setResult(assignOpenShift(meId, o.id, c.personId))}>Dodeli</button>}</td>}
                 </tr>
               );
@@ -332,7 +332,7 @@ function Candidates({ o, meId, showBalance, canAssign }: { o: OpenShift; meId: s
       {eligible.length === 0 && <Empty>Nihče ni primeren brez kršitve pravil. Poglej vse osebe z razlogi in se dogovori osebno.</Empty>}
       <div className="row">
         <button className="pri" disabled={!selected.length} onClick={() => { setResult(sendOffers(meId, o.id, selected)); setPicked([]); }}>Pošlji ponudbo izbranim ({selected.length})</button>
-        <button onClick={() => setShowAll(!showAll)}>{showAll ? `Pokaži samo prvih ${TOP} primernih` : `Pokaži vse (${ranked.length}), tudi neprimerne`}</button>
+        <button onClick={() => setShowAll(!showAll)}>{showAll ? 'Pokaži samo primerne' : `Pokaži vse (${ranked.length}), tudi neprimerne`}</button>
       </div>
       <p className="note">Demo: ponudba je obvestilo v aplikaciji. Potisno obvestilo na telefon še ni vključeno.</p>
       <Feedback result={result} />
