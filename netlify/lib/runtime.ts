@@ -6,17 +6,21 @@ import { makePush } from '../../server/push';
 import { BlobsStore, PgStore, type Store } from '../../server/store';
 import seed from '../../server/seed.generated.json';
 
-let cached: Store | null = null;
+let pg: Store | null = null;
+/**
+ * Storage. Postgres connection is kept between calls; the Netlify Blobs store is opened on every call,
+ * because its token expires inside a warm instance (BlobsInternalError 401 "Token expired").
+ */
 export async function store(): Promise<Store> {
-  if (cached) return cached;
   const url = process.env.DATABASE_URL;
   if (url) {
-    const pg = await import('pg');
-    cached = new PgStore(new pg.default.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } }) as never);
-  } else {
-    cached = new BlobsStore(getStore({ name: 'urnik-uc-4', consistency: 'strong' }) as never);
+    if (!pg) {
+      const pgm = await import('pg');
+      pg = new PgStore(new pgm.default.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } }) as never);
+    }
+    return pg;
   }
-  return cached;
+  return new BlobsStore(getStore({ name: 'urnik-uc-4', consistency: 'strong' }) as never);
 }
 
 /** E-mail through SMTP (e.g. a Gmail address with an app password), only when SMTP_USER and SMTP_PASS are set in the site's environment variables. */
