@@ -35,7 +35,14 @@ type State = { [K in TableName]: Tables[K][] };
 
 /** Base seed plus the rows each module adds (src/modules/<m>/index.tsx -> seed()). */
 export function buildSeed(): State {
-  return USE_REAL_DATA ? withPrivateOverlay(buildRealSeed()) : buildDemoSeed();
+  return USE_REAL_DATA ? withPrivateOverlay(buildRealSeed()) : withSimState(buildDemoSeed());
+}
+
+// Mode `sim` only: the end state of the simulated scheduler's day (sim/README.md). Anonymised demo data, never committed with real names.
+const simFiles = MODE === 'sim' ? import.meta.glob('./sim-state.json', { eager: true, import: 'default' }) : {};
+function withSimState(state: State): State {
+  const sim = Object.values(simFiles)[0] as { tables: Partial<State> } | undefined;
+  return sim ? ({ ...state, ...sim.tables } as State) : state;
 }
 
 // Private preview only (mode perspective): rows from private/overlay.json, a file that is never committed (see

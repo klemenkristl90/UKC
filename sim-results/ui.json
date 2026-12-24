@@ -1,0 +1,364 @@
+[
+  {
+    "id": "A1",
+    "group": "A. Zbiranje želja",
+    "title": "Zaposleni odda želje na telefonu v dveh minutah",
+    "source": "PROMPT M2, PM 1.1 in 1.7",
+    "verdict": "uspelo",
+    "seconds": 6.2,
+    "clicks": 3,
+    "notes": [
+      "Besedilo vpisano: Vpisano: 5 dni",
+      "Števec obveze: manjka 10 izmen",
+      "Oddano; status na strežniku: oddano",
+      "Želje v bazi: WN:6, X:13, X:14, LD:16, LD:17, LD:18, X:4, XN:22",
+      "Dopust 16.–18. (delovni dnevi) in X 4. vpisani",
+      "Dopust ni na vikendu"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/A1-telefon-moj-mesec.png"
+    ]
+  },
+  {
+    "id": "A5",
+    "group": "A. Zbiranje želja",
+    "title": "Plošča: kdo ni oddal, »Opomni vse« dvakrat",
+    "source": "PROMPT M3, PM 1.10",
+    "verdict": "uspelo",
+    "seconds": 7.3,
+    "clicks": 4,
+    "notes": [
+      "Plošča: oddanih 27 od 103",
+      "Obvestila: pred 12, po 1. kliku 88, po 2. kliku 88",
+      "Prvi klik ustvari opomnike",
+      "Drugi klik ne podvoji opomnikov",
+      "Plošča pove, da je opomnik poslan",
+      "Obvestil o željah pri »vodja@« po dveh klikih: 0"
+    ],
+    "findings": [],
+    "shots": []
+  },
+  {
+    "id": "A6",
+    "group": "A. Zbiranje želja",
+    "title": "Zaupna opomba za admina ni vidna drugim",
+    "source": "PROMPT §2 zasebnost, PM 1.4",
+    "verdict": "uspelo",
+    "seconds": 9.8,
+    "clicks": 6,
+    "notes": [
+      "Polje za zaupno opombo je na strani",
+      "Vodja urnika opombo vidi",
+      "kolega specialist: opombe ni v podatkih, ki jih dobi odjemalec",
+      "Vodja UC / urednik: opombe ni v podatkih, ki jih dobi odjemalec"
+    ],
+    "findings": [],
+    "shots": []
+  },
+  {
+    "id": "A4",
+    "group": "A. Zbiranje želja",
+    "title": "Zaklep zbiranja in pozna prošnja po roku",
+    "source": "PM 1.9",
+    "verdict": "uspelo",
+    "seconds": 9.2,
+    "clicks": 6,
+    "notes": [
+      "Zaposleni vidi, da je zbiranje zaprto",
+      "Po oddaji: Specialist 02 Rok 15. 1. 2027 · še 22 dni Oddano 3. 1. 2027 ob 9.13 | Zahteva je oddana. Administrator jo bo obravnaval. | Želena izmena Oddano 2. 2. 2027 – 3. 2. 2027 Želena izmena: BD1 SIM: popravek, prosto 2. in 3. 2. namesto 3. in 4. 2. Oddano: 24. 12. 2026 ob 13:50 · zadnja sprememba: 24. 12. 2026 ob 13:50 Uredi Prekliči ↗ Deli | Ne morem delati Osnutek 6. 2. 2027 Družinski dogodek. Oddano: –",
+      "Prošnje po roku s SIM besedilom: 1",
+      "Prošnja je ustvarjena",
+      "Zbiranje ponovno odprto"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/A4-prosnja-po-roku.png"
+    ]
+  },
+  {
+    "id": "B7",
+    "group": "B. Sestava meseca",
+    "title": "Februar 2027: Vpiši želje, Predlog po željah, objava osnutka za pregled",
+    "source": "PROMPT M4/M5, F27",
+    "verdict": "z oviro",
+    "seconds": 7.5,
+    "clicks": 8,
+    "notes": [
+      "Osnutek februarja pred začetkom: 154 vpisov (demo osnutek)",
+      "Vpiši želje: Vpiši oddane želje v urnik Zapri V prazne celice se vpišejo odsotnosti iz oddanih želja za februar 2027: dopust (LD), bolniška (BS), izobraževanje (SI) in koriščenje ur (KU), samo na delovne dni. Želje »ne morem«, »ne dn",
+      "Predlog: Predlog urnika po željah Zapri Predlog zapolni samo prazne celice (222 vpisov, 35 oseb). Obstoječi vpisi in zaklenjene celice ostanejo. Oddane želje: ni novih odsotnosti za vpis. Na dan z obvezno željo (ne morem, ne dnevne, ne nočne, odsotnost) oseba ne dobi izmene. Obvezna zasedenost iz Nastavitev (npr. BN, BD), nato priporočena, če so ljudje še prosti. Počitek po nočni in največ 4 izmene zapored veljata vedno. Saldo: dodatne dnevne izmene tistim, ki so še pod obvezo, da vsak konča čim bliže saldu 0. Ni umetne inteligence: pravila so fiksna in rezultat je ob istih podatkih vedno enak. Zasedenost je izpolnjena za vse dni. Pri 15 osebah (označene z *) je cilj povprečje zadnjih treh mesecev, ne saldo 0: na tem urniku so vsak mesec daleč pod obvezo, ker delajo tudi drugje, teh ur pa v aplikaciji še ni. Ko pri osebi (klik na ime) vpišeš »Ure drugje ta mesec«, predlog tudi zanjo računa na sal",
+      "Predlog pove: zasedenost izpolnjena za vse dni",
+      "Od praznega urnika do predloga: 2.0 s, klikov štejejo v skupnem",
+      "Vpisov po predlogu: 280",
+      "Mesec je napolnjen",
+      "Pokritost EzB (BD ≥ 4, BN = 2) vse dni"
+    ],
+    "findings": [
+      "»Izprazni urnik« po potrditvi odpre še dialog »Spremembe so mimo želja« (brisanje izmene, ki jo je zaposleni želel); dvojna potrditev pri praznjenju."
+    ],
+    "shots": [
+      "sim-results/shots/B7-predlog-dialog.png",
+      "sim-results/shots/B7-februar-mreza.png"
+    ]
+  },
+  {
+    "id": "B9",
+    "group": "B. Sestava meseca",
+    "title": "Besedilo za urnik: tipkarske napake, dvoumna imena, »do konca meseca«",
+    "source": "PM 4.1–4.2, odločitev 24. 12.",
+    "verdict": "z oviro",
+    "seconds": 6.1,
+    "clicks": 7,
+    "notes": [
+      "»Specialist dopust 24.« →  ? Katera oseba? Specialist 01Specialist 02Specialist 03Specialist 04Specialist 05Specialist 06 · Letni dopust (LD): 24. · 0 dni Pri eni vrstici izberi osebo, da jo lahko vpišem. Vpiši v urnik Prekliči",
+      "Dvoumno ime vpraša, katera oseba",
+      "»Specialist 05 bolniška od 22. do konca meseca« →  ? Katera oseba? Specialist 01Specialist 02Specialist 03Specialist 04Specialist 05Specialist 06 · Bolniški stalež (BS): 22. do konca meseca · 0 dni Pri eni vrstici izberi osebo, da jo lahko vpišem. Vpiši v urnik Prekliči",
+      "»Do konca meseca« razumljeno (BS)",
+      "»Specialist 06 dopust 6. 2. in 8. 2.« →  Dopust ni vpisan za: 6. 2. (sobota ali nedelja); 8. 2. (praznik). Dopusta ni mogoče vpisati na soboto, nedeljo ali praznik. Nisem našel ničesar za vpis. Napiši ime osebe, kaj (dopust, bolniška, koda izmene) in kdaj (datum ali obdobje). Vpiši v urnik Prekliči",
+      "Dopust samo na sobo in praznik se ne vpiše",
+      "»Specialist 07 LD 9. do 10.« →  Teh delov nisem razumel ali osebe ne najdem: »Specialist 07 LD 9. do 10.«. Nisem našel ničesar za vpis. Napiši ime osebe, kaj (dopust, bolniška, koda izmene) in kdaj (datum ali obdobje). Vpiši v urnik Prekliči",
+      "»Specialist 08 prost 12. 3.« →  Teh delov nisem razumel ali osebe ne najdem: »Specialist 08 prost 12. 3.«. Nisem našel ničesar za vpis. Napiši ime osebe, kaj (dopust, bolniška, koda izmene) in kdaj (datum ali obdobje). Vpiši v urnik Prekliči",
+      "Datum v drugem mesecu ne vpiše tiho",
+      "Opomba: demo imena so »Specialist NN«; za zanesljivo ujemanje po priimkih glej sim/probe-admin.ts (Zupn → predlaga Zupan, »Horvat LD« ni prepoznano)."
+    ],
+    "findings": [
+      "Kratica »LD« (in »BS«), ki jo vodja vsak dan piše v urnik (PM 4.1), v besedilu ni prepoznana; priznane so samo besede (dopust, bolniška) in SI/KU/SV"
+    ],
+    "shots": [
+      "sim-results/shots/B9-napisi-v-urnik.png"
+    ]
+  },
+  {
+    "id": "B10",
+    "group": "B. Sestava meseca",
+    "title": "Ročni popravki: 5 zapored, dnevna po nočni, razveljavi",
+    "source": "PM 6.2, PROMPT M4",
+    "verdict": "uspelo",
+    "seconds": 5.5,
+    "clicks": 9,
+    "notes": [
+      "Opozorilo: več kot 4 izmene zapored",
+      "Opozorilo: dnevna dan po nočni",
+      "Po razveljavitvi je osnutek ponovno shranjen na strežniku: 280 vpisov"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/B10-opozorila.png"
+    ]
+  },
+  {
+    "id": "C11",
+    "group": "C. Med mesecem",
+    "title": "Bolniška na dan nočne: prijava, kandidati, ponudba, prevzem",
+    "source": "PM 3.1, PROMPT M8",
+    "verdict": "z oviro",
+    "seconds": 17.6,
+    "clicks": 15,
+    "notes": [
+      "Izmena, na katero zbolim: BN1 2026-12-24",
+      "Prijava je pri adminu (stanje »prijavljeno«)",
+      "Zaposleni vidi, da prijava čaka admina",
+      "Obvestila adminu o tej bolniški: 1",
+      "Admin vidi prijavo s kandidati",
+      "Kartica: Specialist 02: bolniška 24. 12. 2026 prijavljeno 24. 12. 2026 13:51 prijavljeno, čaka admina Po potrditvi dobi Specialist 02 v urniku BS za 1 dan; izmena izbranega kandidata se vpiše hkrati. Saldo ur kandidatov vidi samo admin. BN1 Čet, 24. 12. 2026 Pokritost BN: 2 → 1, minimum 2. Dodeli osebi Ponudi več osebam Pusti odprto Brez zamenjave Kandidat (razvrščeni po primernosti) 1.",
+      "Prvih 5 kandidatov: Specialist 08 (-176 h), Specialist 23 (-176 h), Specialist 25 (-176 h), Specialist 27 (-176 h), Specialist 28 (-176 h)",
+      "Seznam za ponudbo: Dodeli osebi, Ponudi več osebam, Pusti odprto, Brez zamenjave, Specialist 08, Specialist 23, Specialist 25, Specialist 27, Specialist 28, Specialist 26, Specialist 24, Specialist 29, Specialist 05, Specialist 20, Razlog (obvezen pri zavrnitvi)",
+      "Ponudba izbranemu: Specialist 08 saldo -176 h",
+      "Bolniška potrjena",
+      "Odprta izmena z 1 ponudbami",
+      "Urnik zaposlenega ima BS na ta dan",
+      "Kolega je v seznamu »Pokaži vse«",
+      "Pred izbiro je v odprti izmeni že označenih 5 oseb (privzeto prvih pet po saldu)",
+      "Ponudbo je dobilo: SPEC08, SPEC23, SPEC25, SPEC27, SPEC28, SPEC26, SPEC03",
+      "Kolega vidi ponudbo na telefonu",
+      "Izmena prevzeta (SPEC03)",
+      "Urnik: izmena je pri novem zdravniku",
+      "Od prijave do zapolnjene izmene: 16 s (3 osebe, brez čakanja na ljudi)"
+    ],
+    "findings": [
+      "Prvi kandidati so osebe brez ene izmene ta mesec (5 od 5, saldo −176 h): razvrščanje po najnižjem saldu najprej ponudi tistim, ki ta mesec verjetno sploh ne delajo",
+      "Privzeto je označenih 5 oseb, zato »Pošlji ponudbo izbranim« brez pregleda pošlje ponudbo petim najnižjim saldom (prejemniki ob potrditvi ostanejo brez pozornosti)"
+    ],
+    "shots": [
+      "sim-results/shots/C11-prijava-bolniske.png",
+      "sim-results/shots/C11-ponudi-vec.png",
+      "sim-results/shots/C11-ponudba-na-telefonu.png"
+    ]
+  },
+  {
+    "id": "C12",
+    "group": "C. Med mesecem",
+    "title": "Menjava 1:1 (zaposleni → kolega → vodja) in poskus menjave v kršitev",
+    "source": "PM 2.1, 2.8",
+    "verdict": "uspelo",
+    "seconds": 10.6,
+    "clicks": 10,
+    "notes": [
+      "Menjava, ki jo ponudi aplikacija: Ned, 31. 1. 2027 · PAN; onemogočenih možnosti na poti: 7 (razlog: Dve izmeni isti dan: BS + BN1 BN1 Pet, 1.)",
+      "Najdena izvedljiva menjava",
+      "Neveljavne menjave so onemogočene že v obrazcu",
+      "Prošnja čaka sodelavca",
+      "Preverjanje, ki ga vidi vodja: Preverjanje: Sestava BD 23. 1. 2027: samostojnih 3 → 2",
+      "Vodja potrdi, menjava izvedena",
+      "Obvestil o menjavah v sistemu: 27",
+      "Dnevnik sprememb ima zapis o menjavi"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/C12-obrazec-menjave.png"
+    ]
+  },
+  {
+    "id": "C13",
+    "group": "C. Med mesecem",
+    "title": "Prošnja za dopust čez vikend: vikend se preskoči, vodja potrdi",
+    "source": "PM 4.1, odločitev 24. 12.",
+    "verdict": "z oviro",
+    "seconds": 6.3,
+    "clicks": 6,
+    "notes": [
+      "Obrazec pove, da se vikendi preskočijo",
+      "Vodja vidi prošnjo",
+      "Vpliv, ki ga vidi vodja: Dopust Oddano 15. 1. 2027 – 19. 1. 2027 Vlagatelj: Specializant 01 SIM: dopust 15.–19. 1. Oddano: 24. 12. 2026 ob 13:51 · zadnja sprememba: 24. 12. 2026 ob 13:51 V tem času ima že objavljene izmene: BD1 17. 1. 2027, BN1 18. 1. 2027. Ob potrditvi se sprostijo in čakajo na zamenjavo. Komentar administ",
+      "LD vpisan na: 15, 18, 19 (16. in 17. 1. sta sobota in nedelja)",
+      "Izmene te osebe 17. 1. (nedelja) po potrditvi dopusta: BD1",
+      "Dopust samo na delovne dni",
+      "Vodja vidi vpliv na pokritost"
+    ],
+    "findings": [
+      "Po potrditvi dopusta ostane izmena na nedeljo 17. 1. v dopustu (vikend ni dopust, a oseba je v dopustu): vodja mora izmeno ročno premakniti, aplikacija tega ne predlaga"
+    ],
+    "shots": []
+  },
+  {
+    "id": "C14",
+    "group": "C. Med mesecem",
+    "title": "Objava osnutka, obvestila, popravek po objavi (nov osnutek, ponovna objava)",
+    "source": "PM 7, PM 6.2, PROMPT M6",
+    "verdict": "z oviro",
+    "seconds": 9,
+    "clicks": 7,
+    "notes": [
+      "Dialog objave: Objava urnika Zapri EzB in POD (urnik UC), februar 2027, v1 2 kršitev trdih pravil (počitek, dvojna zasedba, konflikt z drugo enoto) Pokritost ustreza pravilom 280 vpisov, obvestilo dobi 54 oseb Zbiranje želja za februar 2027 je še odprto, 26 oseb še ni oddalo. Objava zbiranje zapre: želje za ta mesec se potem oddajajo samo še kot prošnja po roku. Kršitve sem pregledal(a) in vseeno potrjujem objav",
+      "Po objavi ponudi deljenje (Viber), nič se ne pošlje samo",
+      "Zaposleni vidi objavljen februar",
+      "Zaposleni dobi obvestilo o objavi",
+      "Obvestil o objavi pri zaposlenem: 1",
+      "Popravek gre v nov osnutek; objavljen urnik ostane viden",
+      "Zaposleni vidi samo objavljeno",
+      "Pod urnikom je prostor za komentarje in odzive"
+    ],
+    "findings": [
+      "Objava zahteva potrditev kršitev v osnutku (kršitve ostanejo iz predloga ali ročnih popravkov)"
+    ],
+    "shots": [
+      "sim-results/shots/C14-deljenje.png",
+      "sim-results/shots/C14-uradni-urnik-telefon.png"
+    ]
+  },
+  {
+    "id": "C15",
+    "group": "C. Med mesecem",
+    "title": "Zasebno sporočilo zaposlenega vodji, odgovor, reakcija",
+    "source": "PM 4.1, PR 18",
+    "verdict": "uspelo",
+    "seconds": 9.6,
+    "clicks": 8,
+    "notes": [
+      "Gumbi v sporočilih: Piši vodji urnika",
+      "Sporočilo je pri vodji",
+      "Značka pri vodji: Sporočila, 1 neprebranih",
+      "Vodja vidi neprebrano sporočilo v glavi",
+      "Odgovor vodje je pri zaposlenem"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/C15-sporocila.png",
+      "sim-results/shots/C15-poslano.png",
+      "sim-results/shots/C15-odgovor.png"
+    ]
+  },
+  {
+    "id": "D16",
+    "group": "D. Sto stvari hkrati",
+    "title": "Popoldan pred rokom: vse prihaja hkrati, vodja jih obdela po prioriteti",
+    "source": "jedro naročila (Klemen 24. 12.)",
+    "verdict": "uspelo",
+    "seconds": 20.3,
+    "clicks": 19,
+    "notes": [
+      "Pet hkratnih akcij brez napake",
+      "Dejansko odprto: bolniških 3, prošenj 3, menjav za potrditev 0. Plošča: 3 odprtih menjav; 6 odprtih bolniških in prošenj za odsotnost",
+      "Števec menjav na plošči se ujema s podatki",
+      "Števec bolniških in prošenj se ujema",
+      "Vodja je obdelala vse čakajoče v 12 s, 11 klikov (brez razmišljanja in branja)",
+      "Nobena bolniška ne čaka",
+      "Nobena prošnja ne čaka",
+      "Dvojni vpisi isti dan v objavljenem urniku: 9 (izvorni demo podatki jih imajo 10: ista oseba na PA1D/PAN v EzB in EzP)",
+      "Simulacija ni dodala dvojnih vpisov",
+      "Brez podvojenih identifikatorjev",
+      "Brez konzolnih napak v brskalniku"
+    ],
+    "findings": [],
+    "shots": []
+  },
+  {
+    "id": "D17",
+    "group": "D. Sto stvari hkrati",
+    "title": "Vodja in Vodja UC (urednik) urejata isti mesec, zaposleni piše med zaklepom",
+    "source": "PM 6.1",
+    "verdict": "uspelo",
+    "seconds": 9.8,
+    "clicks": 0,
+    "notes": [
+      "Oba urejevalca sta ustvarila osnutek januarja",
+      "En osnutek januarja (1)",
+      "Obe vnosi v isto celico: v bazi je 12 vpisov za ta dan v tem osnutku",
+      "Ista oseba ni dvakrat isti dan po sočasnem vnosu"
+    ],
+    "findings": [],
+    "shots": []
+  },
+  {
+    "id": "D18",
+    "group": "D. Sto stvari hkrati",
+    "title": "Stresni test: štiri seje po 30 zaporednih zapisov (sporočila) brez izgube",
+    "source": "sto odprtih stvari",
+    "verdict": "uspelo",
+    "seconds": 9.8,
+    "clicks": 4,
+    "notes": [
+      "120 zapisov v 0.8 s; odzivi po sejah: [{\"200\":30},{\"200\":30},{\"200\":30},{\"200\":30}]",
+      "Vsi zapisi sprejeti (200)",
+      "Sporočil v bazi (vidnih vodji): 60; sprejetih 200: 120",
+      "Nobeno sprejeto sporočilo ni izgubljeno"
+    ],
+    "findings": [],
+    "shots": []
+  },
+  {
+    "id": "D19",
+    "group": "D. Sto stvari hkrati",
+    "title": "Vodja na telefonu (390 px): plošča, bolniška, menjave, urnik brez vodoravnega drsenja",
+    "source": "PROMPT §5 mobilno",
+    "verdict": "uspelo",
+    "seconds": 10.5,
+    "clicks": 1,
+    "notes": [
+      "plosca: brez vodoravnega prelivanja",
+      "menjave: brez vodoravnega prelivanja",
+      "bolniska: brez vodoravnega prelivanja",
+      "urnik: brez vodoravnega prelivanja",
+      "sporocila: brez vodoravnega prelivanja",
+      "statistika: brez vodoravnega prelivanja",
+      "nastavitve: brez vodoravnega prelivanja",
+      "Gumbov pod 36 px v zavihku Bolniška: 0"
+    ],
+    "findings": [],
+    "shots": [
+      "sim-results/shots/D19-plosca-telefon.png",
+      "sim-results/shots/D19-urnik-telefon.png"
+    ]
+  }
+]

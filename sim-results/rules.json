@@ -1,0 +1,62 @@
+[
+  {
+    "id": "C12a",
+    "title": "menjava 1:1 dveh dnevnih (PM 2.1)",
+    "verdict": "uspelo",
+    "note": "odločitev clean; brez opozoril"
+  },
+  {
+    "id": "C12b",
+    "title": "prevzem dnevne dan po lastni nočni (PM 3.1)",
+    "verdict": "uspelo",
+    "note": "odločitev blocked: BD1 dan po nočni BN1"
+  },
+  {
+    "id": "C12c",
+    "title": "enosmerni prevzem (PM 2.3)",
+    "verdict": "uspelo",
+    "note": "odločitev clean; brez opozoril"
+  },
+  {
+    "id": "C12d",
+    "title": "menjava različnih izmen istega dne (PM 2.2)",
+    "verdict": "uspelo",
+    "note": "odločitev clean; "
+  },
+  {
+    "id": "C12e",
+    "title": "menjava z neobstoječo izmeno (PM 2.7)",
+    "verdict": "uspelo",
+    "note": "Izmene XX9 4. 1. 2027 ni več v objavljenem urniku nasprotne strani."
+  },
+  {
+    "id": "C12f",
+    "title": "prevzem nočne drugi osebi (PM 3.1)",
+    "verdict": "uspelo",
+    "note": "odločitev clean; brez opozoril"
+  },
+  {
+    "id": "C11a",
+    "title": "bolniška: BN 2027-01-06, kandidati",
+    "verdict": "uspelo",
+    "note": "41 primernih od 102; prvi trije: SPEC23 (saldo -160), SPEC25 (saldo -160), SPEC26 (saldo -160); neprimernih 61, razlogi npr. ne dela v enoti EZB"
+  },
+  {
+    "id": "C11c",
+    "title": "kandidati: ali so prvi na seznamu sploh na urniku",
+    "verdict": "z oviro",
+    "note": "izmen v mesecu pri prvih petih kandidatih: 0, 0, 0, 0, 0; razvrščanje po najnižjem saldu pošilja ponudbe tudi osebam brez izmen ta mesec (kroženje drugje, % 20)"
+  },
+  {
+    "id": "C11b",
+    "title": "kandidat po nočni prejšnji dan ni primeren",
+    "verdict": "z oviro",
+    "note": "oseb po nočni: 2, od tega označenih kot primerne: 2 (nočna prejšnji dan, nočna sedaj ni kršitev počitka)"
+  },
+  {
+    "id": "C13a",
+    "title": "dopust na vikend / praznik (odločitev 24. 12.)",
+    "verdict": "uspelo",
+    "note": "sob 6. 2.: weekend, praznik 8. 2.: holiday, torek 9. 2.: null"
+  }
+]
