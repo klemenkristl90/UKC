@@ -48,6 +48,15 @@ export function SchedulePage() {
   const me = person?.id ?? 'unknown';
   const persons = useTable('persons');
   const versions = useTable('versions');
+  const swapRows = useTable('swaps');
+  // Days in a person's row that belong to an open swap (red in the grid).
+  const openSwapDates = new Map<string, Set<string>>();
+  for (const w of swapRows) {
+    if (w.status !== 'waiting_counterpart' && w.status !== 'waiting_admin') continue;
+    const add = (id: string | undefined, d: string | undefined) => { if (id && d) { const st = openSwapDates.get(id) ?? new Set<string>(); st.add(d); openSwapDates.set(id, st); } };
+    add(w.requesterId, w.fromDate); add(w.counterpartId, w.toDate ?? w.fromDate);
+    if (w.type === 'swap') { add(w.requesterId, w.toDate); add(w.counterpartId, w.fromDate); }
+  }
   const all = useTable('assignments');
   const posts = useTable('posts');
   const types = useTable('shiftTypes');
