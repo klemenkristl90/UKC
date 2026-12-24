@@ -1,5 +1,14 @@
 // More English texts, collected from every page of both roles on 22. 12. 2026 (see i18n.ts). Generated list, edit freely.
 export const EN_MORE: Record<string, string> = {
+  "Začasno geslo": "Temporary password",
+  "Shrani stanje": "Save balance",
+  "Pošlji": "Send",
+  "Vpiši želje": "Enter wishes",
+  "✦ Napiši v urnik": "✦ Write into the schedule",
+  "Izbrišem plačilno listo?": "Delete the payslip?",
+  "Vsaj 8 znakov, s črko in številko.": "At least 8 characters, with a letter and a number.",
+  "Ni povezave s strežnikom. Spremembe se pošljejo, ko bo povezava. Strani ne zapiraj in je ne osveži.": "No connection to the server. Changes will be sent when the connection returns. Do not close or reload the page.",
+  "Koledar želja": "Wish calendar",
   "Dober dan": "Good afternoon",
   "Dober večer": "Good evening",
   "Danes delaš. Tvoja izmena je:": "You work today. Your shift is:",

@@ -91,7 +91,7 @@ export const EN: Record<string, string> = {
   'Pretekli': 'Past', 'Obvestilo': 'Notification', 'Obvestila (neprebrana)': 'Notifications (unread)',
 };
 export const EN_ORG: Record<string, string> = {
-  'Organigram': 'Org chart', '👥 Organigram': '👥 Org chart', '‹ Uradni urnik': '‹ Team schedule', 'Vodja urgence': 'Head of the emergency centre', 'Pomočnik vodje urgence': 'Deputy head',
+  'Organigram': 'Org chart', '👥 Imenik': '👥 Directory', '‹ Uradni urnik': '‹ Team schedule', 'Vodja urgence': 'Head of the emergency centre', 'Pomočnik vodje urgence': 'Deputy head',
   'Urniki': 'Scheduling', 'Gostujoči': 'Guests', 'Specializanti': 'Residents', 'Pripravniki': 'Interns', 'Specialisti': 'Specialists', 'oseba': 'person', 'oseb': 'people',
 };
 Object.assign(EN, EN_ORG);

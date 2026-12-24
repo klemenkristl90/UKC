@@ -28,12 +28,12 @@ const ADMIN_NAV: [path: string, label: string][] = [
   ['plosca', 'Plošča'], ['urnik', 'Urnik'], ['menjave', 'Menjave in odsotnosti'],
   ['statistika', 'Statistika'], ['izvozi', 'Izvozi'], ['uporabniki', 'Uporabniki'], ['nastavitve', 'Nastavitve'],
   // The administrator also works shifts: their own pages, named as in the employee app.
-  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['uradni-urnik', 'Uradni urnik'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
+  ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['uradni-urnik', 'Uradni urnik'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 /** What the sidebar lists while the admin looks at the app as an ordinary person. */
 const PERSON_NAV: [path: string, label: string][] = [
   ['moj-urnik', 'Moj urnik'], ['moj-mesec', 'Moje želje'], ['menjave', 'Menjave in odsotnosti'],
-  ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Organigram'], ['profil', 'Profil'],
+  ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 
 const BAR_LABEL: Record<string, string> = { menjave: 'Menjave', urnik: 'Urnik', 'moj-mesec': 'Moje želje' };

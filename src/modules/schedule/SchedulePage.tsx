@@ -64,6 +64,8 @@ export function SchedulePage() {
   const [stacks, setStacks] = useState<Record<string, UndoStack<Batch>>>({});
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const [dialog, setDialog] = useState<DialogKind>(null);
+  // On a phone the grid comes first: the tool rows are folded away until asked for (always open on wide screens).
+  const [toolsOpen, setToolsOpen] = useState(() => typeof matchMedia !== 'function' || matchMedia('(min-width: 721px)').matches);
   const [wishAsk, setWishAsk] = useState<{ edits: CellEdit[]; hits: WishHit[] } | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -383,6 +385,8 @@ export function SchedulePage() {
             {canEdit && version && !isLatest && <span className="note">Starejša različica, samo za branje.</span>}
           </div>
           {canEdit && (
+            <details className="sch-more" open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
+            <summary>Orodja urnika</summary>
             <div className="row">
               {version && version.status === 'draft' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'review', me); notify('Osnutek je poslan v pregled.'); }}>Pošlji v pregled</button>}
               {version && version.status === 'review' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'draft', me); notify('Vrnjeno v osnutek.'); }}>Vrni v osnutek</button>}
@@ -401,6 +405,7 @@ export function SchedulePage() {
                 </>
               )}
             </div>
+            </details>
           )}
         </div>
       )}
@@ -414,6 +419,8 @@ export function SchedulePage() {
       {board && version && (
         <div className="sch-tools">
           {isPast && <p className="sch-past" role="note"><b>Mesec je zaključen.</b> Urnik lahko popraviš (npr. menjava), vendar to spremeni statistiko in saldo ur za pretekli mesec; pred prvo spremembo te vprašam za potrditev.</p>}
+          <details className="sch-more" open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
+          <summary>Orodja pogleda in vnosa</summary>
           <div className="row sch-toolrow">
             {board.layout === 'people' && (
               <div className="seg" role="group" aria-label="Obseg prikaza">
@@ -442,6 +449,7 @@ export function SchedulePage() {
             {editable && assignments.length > 0 && <button type="button" className="small" onClick={() => setDialog('clear')}>Izprazni urnik</button>}
             {canEdit && <button type="button" className="small" onClick={() => setDialog('names')} title="Preveri, ali se imena v urniku ujemajo z osebami v bazi">Preveri imena</button>}
           </div>
+          </details>
         </div>
       )}
       {view === 'ALL' && <JointView month={month} dates={dates} canEdit={canEditFn} onPerson={setPanel} />}

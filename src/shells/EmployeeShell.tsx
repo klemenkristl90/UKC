@@ -97,7 +97,7 @@ export function EmployeeShell() {
               <a href={`#${r.path}`} className={r === current ? 'active' : ''}><Icon name={r.path} /><span>{SHORT_TITLE[r.path] ?? r.label}</span><span className="emp-chev" aria-hidden="true">›</span></a>
             </li>
           ))}
-          <li><a href="#imenik"><Icon name="imenik" /><span>Organigram</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
+          <li><a href="#imenik"><Icon name="imenik" /><span>Imenik</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li><a href="#obvestila"><Icon name="obvestila" /><span>Obvestila</span><span className="emp-chev" aria-hidden="true">›</span></a></li>
           <li className="emp-sheet-prefs"><span>Videz in jezik</span><PrefsButtons /></li>
         </ul>

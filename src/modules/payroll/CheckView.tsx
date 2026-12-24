@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { db, useTable } from '@/data/db';
 import { formatMonth } from '@/domain/dates';
-import { checkSlipAgainstSchedule, estimateTax, scheduleFactsFor, type CheckResult } from '@/domain/payroll';
+import { checkSlipAgainstSchedule, eurText, estimateTax, scheduleFactsFor, type CheckResult } from '@/domain/payroll';
+import { useTaxPrefs } from './taxPrefs';
 import { publishedAssignments } from '@/modules/other/published';
 import type { Payslip, PayslipDetails, Person, YearMonth } from '@/domain/types';
 
@@ -11,7 +12,7 @@ const DETAIL_FIELDS: [keyof PayslipDetails, string][] = [
   ['hours', 'Plačane ure (fond)'], ['leaveHours', 'Ure dopusta'], ['holidayHours', 'Ure praznikov'], ['sickHours', 'Ure bolniške'],
   ['nightHours', 'Ure nočnega dela'], ['mealDays', 'Dnevi prehrane'], ['travelDays', 'Dnevi prevoza'],
 ];
-const eur = (n: number) => `${n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const eur = eurText;
 const ICON: Record<CheckResult['status'], string> = { ok: '✓', warn: '⚠', info: 'ℹ' };
 
 export function CheckView({ person, slips, month, setMonth }: { person: Person; slips: Payslip[]; month: YearMonth; setMonth: (m: YearMonth) => void }) {
@@ -71,12 +72,8 @@ export function CheckView({ person, slips, month, setMonth }: { person: Person; 
 
 /** Informative income tax estimate: payslips of the year + contract work payments (gross, one per line) + reliefs. */
 export function EstimatePanel({ personId, slips, year }: { personId: string; slips: Payslip[]; year: number }) {
-  const key = `ukc-est-${personId}-${year}`;
-  const load = (k: string, d: string) => { try { return localStorage.getItem(`${key}-${k}`) ?? d; } catch { return d; } };
-  const [pdpz, setPdpz] = useState(load('pdpz', '0'));
-  const [dep, setDep] = useState(load('dep', '0'));
-  const [contract, setContract] = useState(load('contract', ''));
-  const keep = (k: string, v: string) => { try { localStorage.setItem(`${key}-${k}`, v); } catch { /* memory only */ } };
+  const prefs = useTaxPrefs(personId, year);
+  const pdpz = prefs.get('pdpz', '0'), dep = prefs.get('dep', '0'), contract = prefs.get('contract');
   const num = (s: string) => Math.max(0, Number(s.replace(',', '.')) || 0);
   const gross = contract.split(/\n/).map(num).filter((n) => n > 0);
   const e = estimateTax(slips, year, gross, num(pdpz), num(dep));
@@ -85,12 +82,12 @@ export function EstimatePanel({ personId, slips, year }: { personId: string; sli
       <h3>Ocena dohodnine {year} (informativno)</h3>
       <div className="pay-form">
         <label className="wi-field"><span>Prostovoljno pokojninsko zavarovanje (€ v letu)</span>
-          <input type="text" inputMode="decimal" value={pdpz} onChange={(e2) => { setPdpz(e2.target.value); keep('pdpz', e2.target.value); }} /></label>
+          <input type="text" inputMode="decimal" value={pdpz} onChange={(e2) => prefs.set('pdpz', e2.target.value)} /></label>
         <label className="wi-field"><span>Olajšave za vzdrževane (€ v letu)</span>
-          <input type="text" inputMode="decimal" value={dep} onChange={(e2) => { setDep(e2.target.value); keep('dep', e2.target.value); }} /></label>
+          <input type="text" inputMode="decimal" value={dep} onChange={(e2) => prefs.set('dep', e2.target.value)} /></label>
       </div>
       <label className="wi-field"><span>Drugi vir: podjemna pogodba, bruto zneski (vsak v svojo vrstico)</span>
-        <textarea rows={3} value={contract} onChange={(e2) => { setContract(e2.target.value); keep('contract', e2.target.value); }} /></label>
+        <textarea rows={3} value={contract} onChange={(e2) => prefs.set('contract', e2.target.value)} /></label>
       <div className="kv">
         <span>Davčna osnova (plačilne liste + drugi vir)</span><b>{eur(e.base)}</b>
         <span>Dohodnina po lestvici</span><b>{eur(e.tax)}</b>

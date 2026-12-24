@@ -57,7 +57,7 @@ const GROUPS: [string, PersonCategory[]][] = [
   ['Gostujoči', ['rotating_specializant', 'guest']],
 ];
 
-/** Organigram of the emergency centre: leadership on top, then the groups. Opens on request from the team schedule. */
+/** Directory of the emergency centre (leadership on top, then the groups; not a reporting hierarchy). Opens on request from the team schedule. */
 export function DirectoryPage() {
   const { person: meP, isAdmin } = useSession();
   const persons = useTable('persons');
@@ -76,7 +76,7 @@ export function DirectoryPage() {
   return (
     <section className="dir">
       <p className="dir-back"><a href="#uradni-urnik">‹ Uradni urnik</a></p>
-      <h2>Organigram</h2>
+      <h2>Imenik</h2>
       <p className="note">Telefon in e-naslov vidiš samo pri kolegih, ki ju delijo. Svojo izbiro spremeniš v <a href="#profil">profilu</a>.</p>
       <div className="dir-bar">
         <label className="dir-search">
