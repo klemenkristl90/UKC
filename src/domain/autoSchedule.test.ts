@@ -29,6 +29,12 @@ describe('proposeSchedule', () => {
       expect(by.get(`${e.rowId}|${next}`)?.startsWith('BD') ?? false).toBe(false);
     }
   });
+  it('respects the last night of the previous month: no day shift on the 1st (sim finding)', () => {
+    const before = people.slice(0, 6).map((p) => ({ personId: p.id, date: '2027-01-31', code: 'BN1' }));
+    const r = proposeSchedule({ ...base, before });
+    for (const p of people.slice(0, 6)) expect(r.edits.find((e) => e.rowId === p.id && e.colId === '2027-02-01' && !e.value.startsWith('BN'))).toBeUndefined();
+    expect(r.edits.every((e) => e.colId >= '2027-02-01')).toBe(true);
+  });
   it('keeps existing entries and reports gaps when people are missing', () => {
     const r = proposeSchedule({ ...base, people: people.slice(0, 3) });
     expect(r.gaps.length).toBeGreaterThan(0);
