@@ -1,6 +1,7 @@
 // Shape checks of single rows, the same for everybody (the screens validate too, but the server never trusts them).
 // A row that fails is refused with a plain Slovenian reason; nothing here changes a row.
 import { WISH_TYPES } from '../src/domain/wishes';
+import { orgMoveProblem } from '../src/domain/orgChart';
 import { LEAVE_BLOCK_TEXT, leaveBlockAuto, leaveRangeProblem } from '../src/domain/leaveDays';
 type Row = Record<string, any>;
 type No = (why: string) => never;
@@ -133,4 +134,15 @@ export function checkLeaveDay(table: string, prev: Row | undefined, row: Row | u
     const why = leaveRangeProblem(row.from, row.to);
     if (why) no(why);
   }
+}
+
+/** Organigram placement: a known active parent, no cycle, a sane order. Only checked when the placement changed, so old data never blocks a save. */
+export function checkOrg(prev: Row | undefined, row: Row, persons: Row[], no: No) {
+  const changed = (f: string) => JSON.stringify(prev?.[f] ?? null) !== JSON.stringify(row[f] ?? null);
+  if (!changed('orgParentId') && !changed('orgOrder')) return;
+  if (row.orgOrder !== undefined && !(typeof row.orgOrder === 'number' && Number.isInteger(row.orgOrder) && row.orgOrder >= 0 && row.orgOrder <= 100000)) no('Vrstni red v organigramu ni veljaven.');
+  if (row.orgParentId === undefined || row.orgParentId === null) return;
+  if (typeof row.orgParentId !== 'string') no('Nadrejeni v organigramu ni veljaven.');
+  const why = orgMoveProblem(persons.map((p) => (p.id === row.id ? { ...p, ...row } : p)) as any, row.id, row.orgParentId);
+  if (why) no(why);
 }

@@ -5,6 +5,7 @@ import { useTable } from '@/data/db';
 import { CATEGORIES, CATEGORY_LABELS } from '@/domain/accounts';
 import { canSeeContact } from '@/domain/permissions';
 import { buildDirectory } from '@/domain/directory';
+import { buildOrgTree, hasOrgData, type OrgNode } from '@/domain/orgChart';
 import type { Person, PersonCategory } from '@/domain/types';
 import { copyText } from '@/modules/exports/lib/download';
 import { Avatar } from '@/ui/Avatar';
@@ -55,13 +56,27 @@ export function DirectoryPage() {
   const unitsT = useTable('units');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<PersonCategory | ''>('');
-  const [view, setView] = useState<'tree' | 'list'>('tree');
+  const [view, setView] = useState<'org' | 'tree' | 'list' | null>(null);
+  const orgOn = hasOrgData(persons);
+  const mode = view ?? (orgOn ? 'org' : 'tree');
   const needle = q.trim();
   const { top, groups, flat, total } = useMemo(() => buildDirectory(persons, q, cat), [persons, q, cat]);
+  const orgTree = useMemo(() => buildOrgTree(persons, q, cat ? (p) => p.category === cat : undefined), [persons, q, cat]);
   const unitNames = (p: Person) => p.units.map((u) => unitsT.find((x) => x.id === u)?.name ?? u).join(', ') || 'brez enote';
   const mentorOf = (p: Person) => persons.find((x) => x.id === p.mentorId)?.displayName;
   const card = (p: Person) => <Card key={p.id} p={p} units={unitNames(p)} mentor={mentorOf(p)} seeContact={canSeeContact(isAdmin, meP?.id, p)} viewerIsAdmin={isAdmin} me={p.id === meP?.id} />;
   const filtered = !!needle || !!cat;
+  const orgNode = (n: OrgNode, depth: number): React.ReactNode => (
+    <li key={n.person.id} role="treeitem" aria-level={depth + 1}>
+      {n.children.length ? (
+        <details open={filtered || depth < 1}>
+          <summary aria-label={`${n.person.displayName}, ${n.children.length} podrejenih`}><span className="org-sum"><b>{n.person.displayName}</b></span><span className="badge">{n.children.length}</span></summary>
+          <ul className="dir-list">{card(n.person)}</ul>
+          <ul role="group">{n.children.map((c) => orgNode(c, depth + 1))}</ul>
+        </details>
+      ) : <ul className="dir-list">{card(n.person)}</ul>}
+    </li>
+  );
 
   return (
     <section className="dir">
@@ -81,8 +96,9 @@ export function DirectoryPage() {
           </select>
         </label>
         <div className="seg" role="radiogroup" aria-label="Prikaz">
-          <button type="button" role="radio" aria-checked={view === 'tree'} className={view === 'tree' ? 'active' : ''} onClick={() => setView('tree')}>Po skupinah</button>
-          <button type="button" role="radio" aria-checked={view === 'list'} className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}>Po abecedi</button>
+          {orgOn && <button type="button" role="radio" aria-checked={mode === 'org'} className={mode === 'org' ? 'active' : ''} onClick={() => setView('org')}>Organigram</button>}
+          <button type="button" role="radio" aria-checked={mode === 'tree'} className={mode === 'tree' ? 'active' : ''} onClick={() => setView('tree')}>Po skupinah</button>
+          <button type="button" role="radio" aria-checked={mode === 'list'} className={mode === 'list' ? 'active' : ''} onClick={() => setView('list')}>Po abecedi</button>
         </div>
         <span className="note" role="status">{total} {total === 1 ? 'oseba' : 'oseb'}</span>
       </div>
@@ -91,7 +107,11 @@ export function DirectoryPage() {
           <p>{filtered ? 'Ni zadetkov za izbrani iskalni niz ali kategorijo.' : 'V imeniku še ni oseb.'}</p>
           {filtered && <button type="button" onClick={() => { setQ(''); setCat(''); }}>Počisti iskanje</button>}
         </div>
-      ) : view === 'list' ? (
+      ) : mode === 'org' ? (
+        <div className="org-view" role="tree" aria-label="Organigram">
+          <ul>{orgTree.map((n) => orgNode(n, 0))}</ul>
+        </div>
+      ) : mode === 'list' ? (
         <ul className="dir-list org-flat">{flat.map(card)}</ul>
       ) : (
         <div className="org">

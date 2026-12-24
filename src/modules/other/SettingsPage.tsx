@@ -6,12 +6,13 @@ import type { CoverageRule, MonthPeriod, ShiftType, Tables, UnitId } from '@/dom
 import { addMonths, formatDate, formatMonth } from '@/domain/dates';
 import { slovenianHolidays } from '@/domain/holidays';
 import { normalizeCode } from '@/domain/shiftTypes';
+import { OrgChartSettings } from './OrgChartSettings';
 import { log, type Result } from './actions';
 import { today } from './published';
 import { dayLabel, Empty, Feedback, Field, Segments, timeLabel, usePersonNames } from './ui';
 
-type View = 'codes' | 'coverage' | 'holidays' | 'periods' | 'rules' | 'audit';
-const VIEWS: [View, string][] = [['codes', 'Kode izmen'], ['coverage', 'Pokritost'], ['holidays', 'Prazniki'], ['periods', 'Obdobja in roki'], ['rules', 'Pravila počitka'], ['audit', 'Revizijska sled']];
+type View = 'codes' | 'coverage' | 'holidays' | 'periods' | 'rules' | 'org' | 'audit';
+const VIEWS: [View, string][] = [['codes', 'Kode izmen'], ['coverage', 'Pokritost'], ['holidays', 'Prazniki'], ['periods', 'Obdobja in roki'], ['rules', 'Pravila počitka'], ['org', 'Organigram'], ['audit', 'Revizijska sled']];
 const KIND: Record<ShiftType['kind'], string> = { shift: 'izmena', absence: 'odsotnost', other: 'drugo' };
 const DAY_TYPE: Record<CoverageRule['dayType'], string> = { all: 'vsak dan', weekday: 'delovnik', weekend_holiday: 'vikend in praznik' };
 const PERIOD_STATUS: Record<MonthPeriod['status'], string> = { collecting: 'zbiranje želja', locked: 'želje zaklenjene', draft: 'osnutek', published: 'objavljeno' };
@@ -38,6 +39,7 @@ export function SettingsPage() {
       {view === 'holidays' && <Holidays actor={person.id} />}
       {view === 'periods' && <Periods actor={person.id} />}
       {view === 'rules' && <RestRules />}
+      {view === 'org' && <OrgChartSettings actor={person.id} />}
       {view === 'audit' && <AuditTrail />}
     </section>
   );

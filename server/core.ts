@@ -595,7 +595,8 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
         // Sending the same notice again (a double click on "Opomni vse", a second admin) adds nothing.
         if (!prevRow && (op.table === 'notifications' || op.table === 'audit') && [...before[op.table], ...p.put.values()].some((r) => nowMs - stamp(r) < DUPLICATE_WINDOW_MS && (op.table === 'audit' ? r.action === row.action && r.detail === row.detail && r.actorId === row.actorId : r.personId === row.personId && r.kind === row.kind && r.text === row.text))) continue;
         // Wishes are judged together with the submission state this same request sets (unlock, then edit).
-        const view = op.table === 'wishes' && plan.has('wishSubmissions') ? { ...before, wishSubmissions: overlay(before.wishSubmissions, plan.get('wishSubmissions')!) } : before;
+        const view = op.table === 'wishes' && plan.has('wishSubmissions') ? { ...before, wishSubmissions: overlay(before.wishSubmissions, plan.get('wishSubmissions')!) }
+          : op.table === 'persons' && plan.has('persons') ? { ...before, persons: overlay(before.persons, plan.get('persons')!) } : before; // org moves in one request are judged together (no cycle by two moves)
         const kept = guard(op.table, prevRow, row, me, view, plan.get('versions')?.put, day);
         if (kept) { p.put.set(row.id, kept); p.del.delete(row.id); }
       }

@@ -1,7 +1,7 @@
 // Who may read and write what. Enforced on the server for every request; the screens only mirror it.
 // Roles: superadmin (Vodja urnika: everything), head (Vodja UC: read-only insight into wishes, schedules, statistics), employee.
 // Legacy: unit_editor keeps working for accounts that already have it; rotating counts as employee.
-import { checkLeaveDay, checkProfile, checkRowShape } from './validate';
+import { checkLeaveDay, checkOrg, checkProfile, checkRowShape } from './validate';
 type Row = Record<string, any>;
 export interface Me { personId: string; accountId: string; roles: string[]; editorOf: string[] }
 export type Tables = Record<string, Row[]>;
@@ -18,6 +18,7 @@ const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'per
 const OWNED = new Set(['wishes', 'standingWishes', 'wishSubmissions', 'absences', 'sickReports', 'notifications', 'requests', 'timeAdjustments']);
 const PRIVATE_PERSON_FIELDS = ['openingBalance', 'openingProposal', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays', 'leaveAllocated2027', 'leaveCarryOver2026'];
 /** What a person may change in their own profile. */
+/** Organigram placement (orgParentId, orgOrder) is NOT in this list: only the schedule head (superadmin) writes it. */
 const OWN_PROFILE_FIELDS = ['firstName', 'lastName', 'displayName', 'phone', 'avatar', 'shareContact', 'title', 'preferredContact', 'notificationPrefs', 'openingProposal'];
 
 function visibleVersionIds(t: Tables, me: Me): Set<string> {
@@ -93,7 +94,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
   const mine = (r: Row | undefined) => !r || r.personId === me.personId;
 
   if (row && prev && row.id !== prev.id) return no('Oznake zapisa ni mogoče spremeniti.');
-  if (row) { checkSize(table, row, no); checkRowShape(table, row, no); checkLeaveDay(table, prev, row, no, table === 'assignments' ? (t.assignments ?? []) : undefined); }
+  if (row) { checkSize(table, row, no); checkRowShape(table, row, no); checkLeaveDay(table, prev, row, no, table === 'assignments' ? (t.assignments ?? []) : undefined); if (table === 'persons') checkOrg(prev, row, t.persons ?? [], no); }
   if (table === 'payslips') return mine(prev) && mine(row) ? row : no('Plačilne liste ureja samo lastnik.');
 
   if (table === 'accounts' && row) {
