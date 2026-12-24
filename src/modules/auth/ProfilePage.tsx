@@ -314,7 +314,7 @@ function PasswordForm({ onSaved }: { onSaved: (t: string) => void }) {
       <h3 id="pw-h">Geslo</h3>
       <Field label="Trenutno geslo">{(p) => <input {...p} name="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}</Field>
       <div className="auth-grid2">
-        <Field label="Novo geslo" hint="Vsaj 10 znakov.">{(p) => <input {...p} name="pw-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <Field label="Novo geslo" hint="Vsaj 8 znakov, vsaj ena črka in ena številka.">{(p) => <input {...p} name="pw-new" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         <Field label="Ponovi novo geslo">{(p) => <input {...p} name="pw-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />}</Field>
       </div>
       {error && <p className="auth-error" role="alert">{error}</p>}

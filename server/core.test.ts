@@ -240,7 +240,9 @@ describe('access rights', () => {
     expect(after.category).toBe(me.category);
   });
   it('own wishes and own leave request are accepted', async () => {
-    expect((await put('wishes', { id: 'w_SPEC02_2027-02-03', personId: 'SPEC02', date: '2027-02-03', type: 'X', priority: 'must' })).status).toBe(200);
+    // The seed has this month already submitted: a person unlocks it first (here in the same request), then edits.
+    const sub = st.wishSubmissions.find((s: any) => s.personId === 'SPEC02' && s.month === '2027-02');
+    expect((await c.call('/mutate', { ops: [{ table: 'wishSubmissions', upsert: [{ ...sub, status: 'draft', unlockedAt: '2027-01-02T08:00:00Z' }] }, { table: 'wishes', upsert: [{ id: 'w_SPEC02_2027-02-03', personId: 'SPEC02', date: '2027-02-03', type: 'X', priority: 'must' }] }] })).status).toBe(200);
     expect((await put('absences', { id: 'abs_y', personId: 'SPEC02', type: 'LD', from: '2027-02-03', to: '2027-02-04', status: 'requested', createdAt: 'x' })).status).toBe(200);
   });
   it('payslips are for the owner only, not even the administrator reads them', async () => {
@@ -377,7 +379,8 @@ describe('findings of the independent review stay fixed', () => {
     const c = client();
     await c.login('specialist@urnik-uc.test');
     expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-late', personId: 'SPEC02', date: '2026-12-24', type: 'X', priority: 'must' }] }])).status).toBe(403);
-    expect((await ops(c, [{ table: 'wishes', upsert: [{ id: 'w-ok', personId: 'SPEC02', date: '2027-02-24', type: 'X', priority: 'must', note: 'zasebno' }] }])).status).toBe(200);
+    const sub0 = (await c.call('/state')).data.tables.wishSubmissions.find((s: any) => s.personId === 'SPEC02' && s.month === '2027-02');
+    expect((await ops(c, [{ table: 'wishSubmissions', upsert: [{ ...sub0, status: 'draft', unlockedAt: '2027-01-02T08:00:00Z' }] }, { table: 'wishes', upsert: [{ id: 'w-ok', personId: 'SPEC02', date: '2027-02-24', type: 'X', priority: 'must', note: 'zasebno' }] }])).status).toBe(200);
     const ed = c.fork();
     await ed.login('vodja@urnik-uc.test');
     expect((await ed.call('/state')).data.tables.wishes.find((w: any) => w.id === 'w-ok').note).toBeUndefined();

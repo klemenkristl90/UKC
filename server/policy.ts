@@ -1,6 +1,7 @@
 // Who may read and write what. Enforced on the server for every request; the screens only mirror it.
 // Roles: superadmin (Vodja urnika: everything), head (Vodja UC: read-only insight into wishes, schedules, statistics), employee.
 // Legacy: unit_editor keeps working for accounts that already have it; rotating counts as employee.
+import { checkProfile, checkRowShape } from './validate';
 type Row = Record<string, any>;
 export interface Me { personId: string; accountId: string; roles: string[]; editorOf: string[] }
 export type Tables = Record<string, Row[]>;
@@ -73,6 +74,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * Checks one row write. `prev` is the stored row (undefined = insert), `row` the incoming one (undefined = delete).
  * Returns the row to store (possibly narrowed to the fields the user may change) or throws Forbidden.
  */
+/** Kinds of notification a person may send to others: the notices of their own actions (swaps, requests, sick leave, wishes). No free-form kinds. */
+export const EMPLOYEE_KINDS = new Set(['swap_request', 'swap_admin', 'swap_waiting', 'swap_approved', 'swap_rejected', 'swap_cancelled', 'sick_reported', 'sick_withdrawn', 'replacement_filled', 'replacement_offer', 'schedule_change', 'wish_change_request', 'wish_changed', 'request_new', 'request_cancelled', 'opening_proposed', 'info']);
 const FILE = /^data:(application\/pdf|image\/(png|jpeg));base64,[A-Za-z0-9+/=]+$/;
 /** Size and shape limits of one row, the same for everybody: nothing can grow the data without bound. */
 function checkSize(table: string, row: Row, no: (why: string) => never) {
@@ -84,12 +87,12 @@ function checkSize(table: string, row: Row, no: (why: string) => never) {
   if (JSON.stringify(row).length > (table === 'payslips' || table === 'requests' ? 1_500_000 : 60_000)) no('Zapis je prevelik.');
 }
 
-export function guard(table: string, prev: Row | undefined, row: Row | undefined, me: Me, t: Tables, planned?: Map<string, Row>): Row | undefined {
+export function guard(table: string, prev: Row | undefined, row: Row | undefined, me: Me, t: Tables, planned?: Map<string, Row>, today?: string): Row | undefined {
   const no = (why: string): never => { throw new Forbidden(why); };
   const mine = (r: Row | undefined) => !r || r.personId === me.personId;
 
   if (row && prev && row.id !== prev.id) return no('Oznake zapisa ni mogoče spremeniti.');
-  if (row) checkSize(table, row, no);
+  if (row) { checkSize(table, row, no); checkRowShape(table, row, no); }
   if (table === 'payslips') return mine(prev) && mine(row) ? row : no('Plačilne liste ureja samo lastnik.');
 
   if (table === 'accounts' && row) {
@@ -101,6 +104,11 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
   if (table === 'scheduleChat') return guardChat(prev, row, me);
 
   if (admin(me)) {
+    // A person with a sign-in is never deleted from the people list: the account would be left without a person and nobody could sign in.
+    if (table === 'persons' && prev && !row && ((t.accounts ?? []).some((a) => a.personId === prev.id) || prev.id === me.personId)) return no('Osebe z računom ni mogoče izbrisati. Najprej onemogoči račun.');
+    if (table === 'accounts' && prev && (prev.roles ?? []).includes('superadmin') && prev.status === 'active'
+      && (!row || !(row.roles ?? []).includes('superadmin') || row.status !== 'active')
+      && !(t.accounts ?? []).some((a) => a.id !== prev.id && a.status === 'active' && (a.roles ?? []).includes('superadmin'))) return no('V sistemu mora ostati vsaj en aktiven vodja urnika.');
     if (table === 'accounts' && (prev ?? row)!.personId === me.personId) {
       // Nobody raises their own role or approves themselves, the administrator included.
       if (!prev || !row) return no('Svojega računa ne moreš ustvariti ali izbrisati.');
@@ -122,14 +130,32 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
         if (!op || !/^\d{4}-\d{2}$/.test(String(op.month)) || !okNum(op.leaveDays, 0, 120) || !okNum(op.hours, -2000, 2000)) return no('Začetno stanje ni veljavno.');
         next.openingProposal = { month: op.month, leaveDays: op.leaveDays, hours: op.hours, at: String(op.at ?? '').slice(0, 30) };
       }
+      checkProfile(prev, next, t.persons ?? [], no);
       return next;
     }
     case 'wishes': case 'standingWishes': case 'wishSubmissions': {
       if (!mine(prev) || !mine(row)) return no('Urejaš lahko samo svoje želje.');
+      const day = today ?? new Date().toISOString().slice(0, 10);
+      const periodOf = (month: string) => (t.periods ?? []).find((p) => p.month === month);
+      /** The deadline day still counts as open. After it, only a month the administrator unlocked (submission back to draft with `unlockedAt`) may be edited. */
+      const pastDeadline = (month: string) => { const p = periodOf(month); return !!p && p.status === 'collecting' && typeof p.wishDeadline === 'string' && day > p.wishDeadline; };
+      const unlocked = (r: Row | undefined) => !!r && r.status === 'draft' && !!r.unlockedAt;
       if (table === 'wishes') {
         // After the administrator closes the month, wishes change only through a request.
         const closed = (r: Row | undefined) => !!r && typeof r.date === 'string' && (t.periods ?? []).some((p) => p.month === r.date.slice(0, 7) && p.status !== 'collecting');
         if (closed(prev) || closed(row)) return no('Zbiranje želja za ta mesec je zaključeno. Oddaj prošnjo po roku.');
+        for (const r of [prev, row]) {
+          if (!r || typeof r.date !== 'string') continue;
+          const month = r.date.slice(0, 7);
+          const sub = (t.wishSubmissions ?? []).find((s) => s.personId === me.personId && s.month === month);
+          if (sub?.status === 'submitted') return no('Želje za ta mesec so oddane. Najprej jih odkleni.');
+          if (pastDeadline(month) && !unlocked(sub)) return no('Rok za oddajo želj je potekel. Oddaj prošnjo po roku.');
+        }
+      }
+      if (table === 'wishSubmissions') {
+        // Nobody unlocks or submits after the deadline on their own; the administrator's unlock (status draft + unlockedAt) is what reopens the month.
+        for (const r of [prev, row]) if (r && typeof r.month === 'string' && pastDeadline(r.month) && !unlocked(prev)) return no('Rok za oddajo želj je potekel. Oddaj prošnjo po roku.');
+        if (row && row.month !== prev?.month && prev) return no('Meseca oddaje ni mogoče spremeniti.');
       }
       return row;
     }
@@ -176,7 +202,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
         // People notify each other about their own actions (a swap proposal, a request). Plain short text only,
         // marked with the sender, so it cannot pose as a message of the system or carry a link.
         if (!row || typeof row.text !== 'string' || row.text.length > 400 || /https?:|www\.|:\/\//i.test(row.text)) return no('Obvestilo ni veljavno.');
-        if (typeof row.kind !== 'string' || !/^[a-z_.]{1,40}$/.test(row.kind) || (row.link !== undefined && !/^[a-z-]{1,30}$/.test(String(row.link)))) return no('Obvestilo ni veljavno.');
+        if (typeof row.kind !== 'string' || !EMPLOYEE_KINDS.has(row.kind) || (row.link !== undefined && !/^[a-z-]{1,30}$/.test(String(row.link)))) return no('Obvestilo ni veljavno.');
         if (!(t.persons ?? []).some((p) => p.id === row.personId)) return no('Prejemnika ni.');
         return { id: row.id, personId: row.personId, kind: row.kind, text: row.text, link: row.link, read: false, createdAt: row.createdAt, fromId: me.personId };
       }
@@ -210,7 +236,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
     }
     case 'periods': {
       // The schedule maker publishes: the month then counts as published. Opening and locking months stays with the administrator.
-      if (editor(me) && row && row.status === 'published' && (!prev || same({ ...prev, status: 'published' }, row))) return row;
+      if (editor(me) && row && prev && row.status === 'published' && same({ ...prev, status: 'published' }, row)) return row;
       return no('Obdobja ureja administrator.');
     }
     default:
