@@ -7,17 +7,20 @@ import { makePush } from '../../server/push';
 import { BlobsStore, PgStore, type Store } from '../../server/store';
 import seed from '../../server/seed.generated.json';
 
-let cached: Store | null = null;
+let pg: Store | null = null;
+/** Postgres keeps one pool. Netlify Blobs is opened for every request: its access token comes with the request and
+ *  expires, so a store kept from an earlier request fails with "Token expired" once the instance has been warm for a while. */
 async function store(): Promise<Store> {
-  if (cached) return cached;
   const url = process.env.DATABASE_URL;
   if (url) {
-    const pg = await import('pg');
-    cached = new PgStore(new pg.default.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } }) as never);
-  } else {
-    cached = new BlobsStore(getStore({ name: 'urnik-uc-4', consistency: 'strong' }) as never);
+    if (!pg) {
+      const mod = await import('pg');
+      pg = new PgStore(new mod.default.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } }) as never);
+    }
+    return pg;
   }
-  return cached;
+  // The store name must never change: it is where all accounts and data live.
+  return new BlobsStore(getStore({ name: 'urnik-uc-4', consistency: 'strong' }) as never);
 }
 
 /** E-mail through SMTP (e.g. a Gmail address with an app password), only when SMTP_USER and SMTP_PASS are set in the site's environment variables. */
