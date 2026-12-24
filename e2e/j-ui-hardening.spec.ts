@@ -72,3 +72,23 @@ test.describe('J. Lupine, plača, berljivost', () => {
     await ctx.close();
   });
 });
+
+test.describe('J2. Imenik', () => {
+  test('Imenik: skupine, iskanje brez šumnikov, filter, prazno stanje, tarče 44 px @mobile', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'sl-SI', hasTouch: true });
+    const p = await ctx.newPage();
+    await login(p, USERS.specialist);
+    await open(p, 'imenik');
+    await expect(p.getByRole('heading', { name: 'Imenik' })).toBeVisible();
+    await expect(p.locator('details.org-group').first()).toBeVisible();
+    const search = p.getByRole('searchbox');
+    expect((await search.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await search.fill('zzzzqqq');
+    await expect(p.getByText('Ni zadetkov za izbrani iskalni niz ali kategorijo.')).toBeVisible();
+    await p.getByRole('button', { name: 'Počisti iskanje' }).click();
+    await expect(p.locator('details.org-group').first()).toBeVisible();
+    await p.getByLabel('Kategorija').selectOption('specialist');
+    await expect(p.locator('details.org-group')).toHaveCount(1);
+    await ctx.close();
+  });
+});
