@@ -37,7 +37,7 @@ test.describe('K. Stres: ponovitev najdb iz poročil', () => {
     const openMonth = pick.locator('option', { hasText: 'odprto' });
     if (await openMonth.count()) await pick.selectOption(await openMonth.first().getAttribute('value') as string);
     const note = p.locator('textarea').first();
-    if (!(await note.count())) test.skip(true, 'ni polja za opombo');
+    if (!(await note.count()) || !(await note.isEditable())) test.skip(true, 'ni urejljivega polja za opombo (mesec je oddan ali zaklenjen zaradi stanja prejšnjih testov)');
     let posts = 0; p.on('request', (r) => { if (r.url().includes('/api/mutate')) posts += 1; });
     await note.click();
     await note.pressSequentially('opomba '.repeat(30).slice(0, 200), { delay: 20 });
