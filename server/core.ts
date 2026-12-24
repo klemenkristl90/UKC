@@ -652,7 +652,10 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (e instanceof Forbidden) return fail(400, e.message);
     if (e instanceof SyntaxError) return fail(400, 'Neveljaven JSON.');
     console.error(e);
-    return fail(500, 'Napaka na strežniku. Poskusi znova.');
+    // Only the kind of failure goes out (no message text, no addresses): enough to tell a storage fault from a code fault.
+    const err = e as { name?: string; status?: number; code?: string | number };
+    const diag = [err?.name, err?.status ?? err?.code].filter((x) => x !== undefined).map((x) => String(x).replace(/[^\w .:-]/g, '').slice(0, 40)).join(' ');
+    return fail(500, 'Napaka na strežniku. Poskusi znova.', { diag });
   }
 }
 

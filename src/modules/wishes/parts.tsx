@@ -47,6 +47,8 @@ interface CalendarProps {
   onRange?: (dates: ISODate[]) => void;
   onClear?: () => void;
   onCurrent?: (date: ISODate) => void;
+  /** Days that just changed (pulse animation). */
+  highlight?: Set<ISODate>;
 }
 
 export function WishCalendar(p: CalendarProps) {
@@ -108,7 +110,7 @@ export function WishCalendar(p: CalendarProps) {
           'wi-day', isWeekend(date) ? 'wi-we' : '', hol ? 'wi-hol' : '',
           info ? `wi-t-${info.tone}` : '', w?.source === 'standing' ? 'wi-standing' : '',
           w && w.priority === 'must' ? 'wi-must' : '', isSel ? 'wi-sel' : '',
-          p.current === date ? 'wi-cur' : '',
+          p.current === date ? 'wi-cur' : '', p.highlight?.has(date) ? 'wi-pulse' : '',
         ].filter(Boolean).join(' ');
         const aria = [
           `${WEEKDAYS_LONG[weekday(date)]}, ${formatDate(date)}`,

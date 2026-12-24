@@ -20,6 +20,7 @@ export async function store(): Promise<Store> {
     }
     return pg;
   }
+  // The store name must never change: it is where all accounts and data live.
   return new BlobsStore(getStore({ name: 'urnik-uc-4', consistency: 'strong' }) as never);
 }
 
