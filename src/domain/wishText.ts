@@ -282,7 +282,7 @@ export function parseClauses<T>(
       const br = brackets.find(([a, b]) => h.index >= a && h.index < b);
       return !br || dateRefs(text.slice(br[0], br[1])).refs.length > 0;
     });
-    if (!hits.length) { result.unknown.push(clause); return; }
+    if (!hits.length) { result.unknown.push(COUNTS.test(text) || ALTERNATIVE.test(text) ? `${clause} (število izmen, ure ali izbira med dnevi: tega še ne znam, vpiši ročno)` : clause); return; }
     // Phrases that are easy to misread (exceptions, ordinals, weekday ranges, "15/1"): never guess.
     if (AMBIGUOUS.test(text)) { result.unknown.push(`${clause} (nejasno, vpiši ročno)`); return; }
     if (COUNTS.test(text) || ALTERNATIVE.test(text)) { result.unknown.push(`${clause} (število izmen, ure ali izbira med dnevi: tega še ne znam, vpiši ročno)`); return; }

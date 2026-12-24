@@ -119,9 +119,9 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
         {notes.skipped.length > 0 && phase !== 'idle' && phase !== 'reading' && <p className="wi-banner">{skippedLeaveText(notes.skipped)}</p>}
         {notes.unknown.length > 0 && phase === 'done' && (
           <div className="wi-banner">
-            <p>Teh delov nisem razumel, zato jih nisem vpisal. Vpiši jih ročno v koledar ali v opombo za admina:</p>
-            <ul>{notes.unknown.slice(0, 8).map((u) => <li key={u}>»{u}«</li>)}</ul>
-            {notes.unknown.length > 8 && <p className="note">… in še {notes.unknown.length - 8}.</p>}
+            <p style={{ margin: 0 }}>Teh delov nisem razumel, zato jih nisem vpisal. Vpiši jih ročno v koledar ali v opombo za admina:</p>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{notes.unknown.slice(0, 8).map((u) => <li key={u}>»{u}«</li>)}</ul>
+            {notes.unknown.length > 8 && <p className="note" style={{ margin: '4px 0 0' }}>… in še {notes.unknown.length - 8}.</p>}
           </div>
         )}
       </div>
