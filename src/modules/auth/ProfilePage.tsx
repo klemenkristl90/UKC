@@ -15,7 +15,8 @@ import {
 import type { Person, PersonAvatar } from '@/domain/types';
 import { Avatar } from '@/ui/Avatar';
 import { saveOwnProfile, proposeOpening, setOwnOpening } from './actions';
-import { prepareAvatar } from './avatarUpload';
+import { AvatarCropDialog } from './AvatarCropDialog';
+import { readPicture } from './avatarUpload';
 import { LoginPage } from './LoginPage';
 import { DemoNote, Field, useToast } from './ui';
 import { PrefsPanel } from '@/ui/PrefsControls';
@@ -87,6 +88,7 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picture, setPicture] = useState<HTMLCanvasElement | null>(null);
   const save = (avatar: PersonAvatar | undefined, text: string) => {
     saveOwnProfile({ ...person, avatar });
     setError('');
@@ -95,11 +97,12 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
   const upload = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
-    const res = await prepareAvatar(file);
+    const res = await readPicture(file);
     setBusy(false);
     if (fileRef.current) fileRef.current.value = '';
     if (!res.ok) { setError(res.message); return; }
-    save({ kind: 'upload', dataUrl: res.dataUrl }, 'Slika je shranjena.');
+    setError('');
+    setPicture(res.canvas);
   };
   const current = person.avatar;
   return (
@@ -126,11 +129,12 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
       </div>
       <div className="row">
         <input ref={fileRef} id="pf-upload" className="pf-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} />
-        <label htmlFor="pf-upload" className="pf-upload-btn">{busy ? 'Obdelujem …' : 'Naloži svojo sliko'}</label>
+        <label htmlFor="pf-upload" className="pf-upload-btn">{busy ? 'Obdelujem …' : current?.kind === 'upload' ? 'Naloži drugo sliko' : 'Naloži svojo sliko'}</label>
         {current && <button type="button" className="small" onClick={() => save(undefined, 'Slika je odstranjena.')}>Odstrani sliko</button>}
       </div>
       {error && <div className="auth-error" role="alert">{error}</div>}
-      <p className="note">Slika se v brskalniku pomanjša na 256 px in ostane v tvojem profilu; nikamor se ne pošilja.</p>
+      <p className="note">Po izbiri slike jo lahko premakneš, povečaš in zavrtiš. Slika se v brskalniku pomanjša na 256 px in ostane v tvojem profilu; nikamor se ne pošilja.</p>
+      {picture && <AvatarCropDialog picture={picture} onCancel={() => setPicture(null)} onSave={(dataUrl) => { setPicture(null); save({ kind: 'upload', dataUrl }, 'Slika je shranjena.'); }} />}
     </section>
   );
 }

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { useSession } from '@/auth/session';
+import { Avatar } from '@/ui/Avatar';
 import { ShareButton } from '@/ui/ShareButton';
 import { REMOTE, useTable } from '@/data/db';
 import { api, ApiError } from '@/data/remote';
@@ -173,8 +174,13 @@ export function UsersPage() {
           {filtered.map(({ person, account }) => (
             <tr key={account.id} className={account.status === 'disabled' ? 'auth-off' : ''}>
               <th scope="row">
-                {person.displayName}{person.id === me.id && <span className="note"> (jaz)</span>}
-                <div className="note auth-mail">{account.email}</div>
+                <div className="auth-person">
+                  <Avatar person={person} size={40} />
+                  <div>
+                    {person.displayName}{person.id === me.id && <span className="note"> (jaz)</span>}
+                    <div className="note auth-mail">{account.email}</div>
+                  </div>
+                </div>
               </th>
               <td data-label="Kategorija">{person.rostered === false ? 'Ni v razporedu' : CATEGORY_LABELS[person.category]}</td>
               <td data-label="Delež">{person.employmentPct} %</td>

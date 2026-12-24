@@ -241,6 +241,22 @@ export const AVATAR_PRESETS: { id: string; label: string; bg: string; fg: string
   { id: 'obliz', label: 'Obliž', bg: '#fbe3c4', fg: '#7a4a00', symbol: '🩹' },
   { id: 'rentgen', label: 'Rentgen', bg: '#1b3352', fg: '#dde8fb', symbol: '🩻' },
   { id: 'termometer', label: 'Termometer', bg: '#d8f0f7', fg: '#0b4f52', symbol: '🌡' },
+  { id: 'lisica', label: 'Lisica', bg: '#fbe3c4', fg: '#7a4a00', symbol: '🦊' },
+  { id: 'panda', label: 'Panda', bg: '#eef2f6', fg: '#16212d', symbol: '🐼' },
+  { id: 'sova', label: 'Sova', bg: '#22303f', fg: '#fff1bf', symbol: '🦉' },
+  { id: 'pingvin', label: 'Pingvin', bg: '#d8f0f7', fg: '#1b3352', symbol: '🐧' },
+  { id: 'zelva', label: 'Želva', bg: '#d6f0de', fg: '#0b7a3b', symbol: '🐢' },
+  { id: 'metulj', label: 'Metulj', bg: '#eadcf7', fg: '#4a2c7a', symbol: '🦋' },
+  { id: 'sonce', label: 'Sončnica', bg: '#fff1bf', fg: '#6b4a00', symbol: '🌻' },
+  { id: 'list', label: 'List', bg: '#0b7a3b', fg: '#ffffff', symbol: '🌿' },
+  { id: 'zvezda', label: 'Zvezda', bg: '#1b3352', fg: '#fff1bf', symbol: '⭐' },
+  { id: 'kava', label: 'Kava', bg: '#4a2c1a', fg: '#fbe3c4', symbol: '☕' },
+  { id: 'raketa', label: 'Raketa', bg: '#00599c', fg: '#ffffff', symbol: '🚀' },
+  { id: 'gora', label: 'Gora', bg: '#dde8fb', fg: '#1b3352', symbol: '🏔' },
+  { id: 'val', label: 'Val', bg: '#00599c', fg: '#dde8fb', symbol: '🌊' },
+  { id: 'slusalke', label: 'Slušalke', bg: '#22303f', fg: '#dde8fb', symbol: '🎧' },
+  { id: 'strela', label: 'Strela', bg: '#fff1bf', fg: '#b80f2f', symbol: '⚡' },
+  { id: 'detelja', label: 'Detelja', bg: '#d6f0de', fg: '#0b4f52', symbol: '🍀' },
 ];
 export const avatarPreset = (id: string) => AVATAR_PRESETS.find((p) => p.id === id);
 
