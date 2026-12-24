@@ -102,3 +102,60 @@ describe('leave is never read onto weekends and holidays', () => {
     expect(run('ne morem 13.').items[0].dates).toEqual(['2027-02-13']);
   });
 });
+
+describe('parseWishText: how people really write (24. 12. 2026)', () => {
+  const m = (t: string, ym = '2027-03') => parseWishText(t, ym, []);
+  const flat = (r: ReturnType<typeof m>) => r.items.map((i) => `${i.type}:${i.dates.map((d) => Number(d.slice(8))).join(',')}`);
+  it('a shift word after the date is a wish for that shift', () => {
+    expect(flat(m('5.3. EzB nočni\n6.3. EzB dnevni'))).toEqual(['WN:5', 'WD:6']);
+  });
+  it('a heading gives the same meaning to the bare dates under it', () => {
+    expect(flat(m('Kdaj ne morem:\n5.3.\n7.3.\n11.3.-15.3.'))).toEqual(['X:5', 'X:7', 'X:11,12,13,14,15']);
+  });
+  it('under "fraj" a line with only a day shift means no day shift', () => {
+    expect(flat(m('Prosim za fraj:\n1. Mar. Dnevno\n2.3. Dnevno in nočno'))).toEqual(['XD:1', 'F:2']);
+  });
+  it('a month heading is the month of the lines below it', () => {
+    expect(m('MAREC 2027:\n8. prosto\nAPRIL:\n9. prosto').items.map((i) => i.dates)).toEqual([['2027-03-08']]);
+  });
+  it('ranges across months, "do vključno", "dalje" and "do 12."', () => {
+    expect(flat(m('12.2. - 3.3. prosto'))).toEqual(['F:1,2,3']);
+    expect(flat(m('prosto od 10. do vključno 12.'))).toEqual(['F:10,11,12']);
+    expect(flat(m('Od 29.3. dalje dopust'))).toEqual(['LD:29,30,31']);
+    expect(flat(m('dopust do 3.'))).toEqual(['LD:1,2,3']);
+  });
+  it('times are not days, and the end time of work elsewhere is kept', () => {
+    const r = m('13.3. EHP do 13.00');
+    expect(r.items[0]).toMatchObject({ type: 'EXT', label: 'EHP', to: '13:00', dates: ['2027-03-13'] });
+    expect(m('dnevna izmena 7.00-20.30: 6.3., 9.3.').items[0].dates).toEqual(['2027-03-06', '2027-03-09']);
+  });
+  it('"vikend 14.-16." is a label, the stated days stand; a named weekday must fit the date', () => {
+    expect(flat(m('prosto vikend 12.-14.'))).toEqual(['F:12,13,14']);
+    expect(m('ne morem v petek 15.').items).toHaveLength(0);
+  });
+  it('typos, "brez noči" and a shift refusal that comes after the days', () => {
+    expect(flat(m('denvno 5.3.'))).toEqual(['WD:5']);
+    expect(flat(m('25.3. ne piše nočno'))).toEqual(['XN:25']);
+    expect(flat(m('Četrtki brez noči'))).toEqual(['XN:4,11,18,25']);
+  });
+  it('what it cannot hold is reported with a reason, not guessed', () => {
+    for (const t of ['lahko 2x X: 10, 13, 14', 'ne morem 4. ali 5.', 'vsaj 16x', 'delam 12 h tedensko', '13.3. dnevno: izpit', '13.3. dopoldne FZV']) {
+      const r = m(t);
+      expect(r.items, t).toHaveLength(0);
+      expect(r.unknown, t).toHaveLength(1);
+    }
+    expect(m('ne morem 4. ali 5.').unknown[0]).toMatch(/vpiši ročno/);
+  });
+  it('a remark in brackets does not take the days of the main sentence', () => {
+    expect(flat(m('Najmanj mi ustrezajo torki. (Če bo problem za 30.3. pa sem tudi lahko)'))).toEqual(['X:2,9,16,23,30']);
+    expect(flat(m('Od 31.3. dalje dopust (vsaj do 18.4.)'))).toEqual(['LD:31']);
+  });
+  it('days after "saj" or "ker" are the reason, not the wish', () => {
+    expect(flat(m('26.3. ne morem delati nočne službe, saj v noči iz 26. na 27.3. potujem'))).toEqual(['XN:26']);
+  });
+  it('greetings and list introductions are not reported as not understood', () => {
+    const r = m('Zdravo,\nDelam pa lahko:\n3.3. EzB dnevna\nHvala in lep pozdrav');
+    expect(flat(r)).toEqual(['WD:3']);
+    expect(r.unknown).toEqual([]);
+  });
+});
