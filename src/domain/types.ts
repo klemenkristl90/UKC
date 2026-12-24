@@ -50,6 +50,10 @@ export interface Person {
   notificationPrefs?: import('./notificationPrefs').NotificationPrefs;
   /** Place in the organigram of the emergency centre (Imenik). Missing = an ordinary member of the category. */
   orgRole?: 'head' | 'deputy' | 'scheduler';
+  /** Superior in the organigram (Person.id). Missing = a root. Written only by the schedule head (superadmin). */
+  orgParentId?: Id;
+  /** Position among siblings in the organigram (0 = first). Missing = after the numbered ones, by name. */
+  orgOrder?: number;
   /** false = never placed on rosters (e.g. head of department). Missing = rostered. */
   rostered?: boolean;
   /** Schedule editor's note about the person (visible to editors only). */
