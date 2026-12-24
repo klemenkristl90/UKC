@@ -615,7 +615,7 @@ const SHEET_NAME = /^[^\\/:*?"<>|\u0000-\u001f]{1,120}$/;
 /** GET = is the Google connection set up; POST {name, xlsx: base64} = create the Google Sheet in the shared folder. Administrators only. */
 async function sheetRoute(req: Request, me: Me, env: Env): Promise<Response> {
   if (!(me.roles.includes('superadmin') || me.roles.includes('unit_editor'))) return fail(403, 'Samo administrator lahko ustvari Google Sheet.');
-  const missing = env.sheets ? env.sheets.missing() : 'GOOGLE_SERVICE_ACCOUNT_JSON';
+  const missing = env.sheets ? env.sheets.missing() : 'GOOGLE_OAUTH_CLIENT_ID';
   if (req.method === 'GET') return json(200, { ready: !missing, missing });
   if (req.method !== 'POST') return fail(405, 'Metoda ni dovoljena.');
   if (missing || !env.sheets) return fail(503, 'Povezava z Googlom še ni nastavljena.', { status: 'google_not_configured' });

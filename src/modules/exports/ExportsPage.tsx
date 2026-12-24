@@ -150,7 +150,7 @@ function XlsxPanel({ data, tables }: { data: ScheduleExport; tables: ScheduleTab
               <button onClick={() => setConfirming(false)}>Prekliči</button>
             </>
           ) : (
-            <button onClick={() => setConfirming(true)} disabled={!built || busy || !google.ready} title={google.ready ? undefined : 'Povezava z Googlom še ni nastavljena (Netlify: GOOGLE_SERVICE_ACCOUNT_JSON, GOOGLE_DRIVE_FOLDER_ID).'}>
+            <button onClick={() => setConfirming(true)} disabled={!built || busy || !google.ready} title={google.ready ? undefined : 'Povezava z Googlom še ni nastavljena (glej docs/google-sheet.md).'}>
               {busy ? 'Ustvarjam …' : 'Ustvari Google Sheet'}
             </button>
           )

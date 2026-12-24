@@ -1,8 +1,10 @@
-// Creates a Google Sheet from an .xlsx file in a shared Drive folder, using a Google service account.
-// Credentials come only from the host's environment variables (never from source code or the browser):
-//   GOOGLE_SERVICE_ACCOUNT_JSON  the service account key (JSON text)
-//   GOOGLE_DRIVE_FOLDER_ID       id of the folder (or shared drive) where the sheets are created
-// The service account must be a member of that folder / shared drive with the "Content manager" role.
+// Creates a Google Sheet from an .xlsx file in a Drive folder. Credentials come only from the host's environment
+// variables (never from source code or the browser). GOOGLE_DRIVE_FOLDER_ID = id of the folder; plus ONE of:
+//  a) personal Google account (works with a normal Gmail Drive; files belong to that account):
+//     GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REFRESH_TOKEN
+//  b) service account (Google Workspace shared drive only: service accounts have no storage quota of their own,
+//     so in an ordinary folder the upload fails with storageQuotaExceeded):
+//     GOOGLE_SERVICE_ACCOUNT_JSON, member of the shared drive with the "Content manager" role.
 // Drive converts the uploaded .xlsx into a native Google Sheet (formulas and colours are kept).
 import { createSign } from 'node:crypto';
 
@@ -27,8 +29,12 @@ export function parseKey(text: string | undefined): Key | null {
   } catch { return null; }
 }
 
-export function makeSheets(opts: { keyJson?: string; folderId?: string; fetch?: Fetch; now?: () => number }): SheetsGateway {
+export interface OAuthUser { clientId?: string; clientSecret?: string; refreshToken?: string }
+
+export function makeSheets(opts: { keyJson?: string; oauth?: OAuthUser; folderId?: string; fetch?: Fetch; now?: () => number }): SheetsGateway {
   const key = parseKey(opts.keyJson);
+  const o = opts.oauth;
+  const user = o?.clientId && o.clientSecret && o.refreshToken ? { id: o.clientId, secret: o.clientSecret, refresh: o.refreshToken } : null;
   const folder = opts.folderId?.trim();
   const doFetch = opts.fetch ?? fetch;
   const now = opts.now ?? Date.now;
@@ -36,6 +42,16 @@ export function makeSheets(opts: { keyJson?: string; folderId?: string; fetch?: 
 
   async function accessToken(): Promise<string> {
     if (token && token.exp > now() + 60_000) return token.value;
+    if (user) {
+      const res = await doFetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', client_id: user.id, client_secret: user.secret, refresh_token: user.refresh }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
+      if (!res.ok || !d.access_token) throw new Error(`Google prijava ni uspela (${res.status}). Dostop je morda potekel: ustvari nov refresh token.`);
+      token = { value: d.access_token, exp: now() + (d.expires_in ?? 3600) * 1000 };
+      return token.value;
+    }
     const iat = Math.floor(now() / 1000);
     const head = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
     const claim = b64u(JSON.stringify({ iss: key!.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 }));
@@ -52,7 +68,7 @@ export function makeSheets(opts: { keyJson?: string; folderId?: string; fetch?: 
 
   return {
     missing() {
-      if (!key) return 'GOOGLE_SERVICE_ACCOUNT_JSON';
+      if (!key && !user) return 'GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REFRESH_TOKEN';
       if (!folder) return 'GOOGLE_DRIVE_FOLDER_ID';
       return null;
     },
@@ -70,7 +86,8 @@ export function makeSheets(opts: { keyJson?: string; folderId?: string; fetch?: 
       });
       const data = (await res.json().catch(() => ({}))) as { id?: string; webViewLink?: string };
       if (!res.ok || !data.id) {
-        if (res.status === 404 || res.status === 403) throw new Error('Google nima dostopa do mape. Mapo deli z računom storitve (vloga Urejevalec ali Upravljavec vsebine).');
+        if (JSON.stringify(data).includes('storageQuota')) throw new Error('Račun storitve nima prostora na Driveu: uporabi osebni Google račun (OAuth) ali skupni pogon.');
+        if (res.status === 404 || res.status === 403) throw new Error('Google nima dostopa do mape. Preveri ID mape in da jo ima povezani Google račun.');
         throw new Error(`Google Drive je zavrnil ustvarjanje (${res.status}).`);
       }
       return { id: data.id, url: data.webViewLink ?? `https://docs.google.com/spreadsheets/d/${data.id}/edit` };

@@ -60,7 +60,7 @@ export default async (req: Request, context?: { ip?: string }): Promise<Response
       // UC_DEMO=0 in the site's environment variables = real use: no demo people, first administrator from ADMIN_EMAIL / ADMIN_PASSWORD.
       demo: process.env.UC_DEMO !== '0',
       firstAdmin: process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD ? { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD } : undefined,
-      sheets: makeSheets({ keyJson: process.env.GOOGLE_SERVICE_ACCOUNT_JSON, folderId: process.env.GOOGLE_DRIVE_FOLDER_ID }),
+      sheets: makeSheets({ keyJson: process.env.GOOGLE_SERVICE_ACCOUNT_JSON, oauth: { clientId: process.env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET, refreshToken: process.env.GOOGLE_OAUTH_REFRESH_TOKEN }, folderId: process.env.GOOGLE_DRIVE_FOLDER_ID }),
       clientIp: (r) => context?.ip ?? r.headers.get('x-nf-client-connection-ip'),
     });
   } catch (e) {

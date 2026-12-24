@@ -20,7 +20,7 @@ function fakeGoogle() {
 
 describe('Google Sheets gateway', () => {
   it('reports what is missing', () => {
-    expect(makeSheets({}).missing()).toBe('GOOGLE_SERVICE_ACCOUNT_JSON');
+    expect(makeSheets({}).missing()).toContain('GOOGLE_OAUTH_CLIENT_ID');
     expect(makeSheets({ keyJson: KEY }).missing()).toBe('GOOGLE_DRIVE_FOLDER_ID');
     expect(makeSheets({ keyJson: KEY, folderId: 'F' }).missing()).toBeNull();
   });
@@ -36,6 +36,17 @@ describe('Google Sheets gateway', () => {
     expect(String(Buffer.from(up.init!.body as Buffer))).toContain('"parents":["FOLDER"]');
     expect(String(Buffer.from(up.init!.body as Buffer))).toContain('application/vnd.google-apps.spreadsheet');
     expect((up.init!.headers as Record<string, string>).authorization).toBe('Bearer tok');
+  });
+});
+
+describe('personal account (OAuth refresh token)', () => {
+  it('exchanges the refresh token and uploads', async () => {
+    const g = fakeGoogle();
+    const s = makeSheets({ oauth: { clientId: 'c', clientSecret: 's', refreshToken: 'r' }, folderId: 'F', fetch: g.f });
+    expect(s.missing()).toBeNull();
+    await s.create('X', new Uint8Array([0x50, 0x4b]));
+    expect(String(g.calls[0].init!.body)).toContain('grant_type=refresh_token');
+    expect((g.calls[1].init!.headers as Record<string, string>).authorization).toBe('Bearer tok');
   });
 });
 
