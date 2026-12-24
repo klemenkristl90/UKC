@@ -290,3 +290,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
   .msg-back{display:inline-flex}
   .msg-bubbles{max-height:none}
 }
+/* The emoji picker of a message opens inside the bubble (the list scrolls, an absolute popup would be clipped). */
+.msg-bubbles .chat-rx{align-items:center}
+.msg-bubbles .chat-add{position:static}
+.msg-bubbles .chat-pick{position:static;flex-basis:100%;max-width:100%;box-shadow:none;margin-top:4px}

@@ -277,13 +277,32 @@ function guardMessage(prev: Row | undefined, row: Row | undefined, me: Me, t: Ta
   const no = (why: string): never => { throw new Forbidden(why); };
   if (!row) return no('Sporočil ni mogoče brisati.');
   if (prev) {
-    if (prev.toId !== me.personId) return no('Sporočilo lahko označi kot prebrano samo prejemnik.');
-    const { readAt: _a, ...a } = prev; const { readAt, ...b } = row;
+    // Only the two people take part: the recipient marks it read, both set their own reaction, nothing else changes.
+    if (prev.toId !== me.personId && prev.fromId !== me.personId) return no('Sporočilo ni tvoje.');
+    const { readAt: pr, reactions: px, ...a } = prev; const { readAt, reactions: rx, ...b } = row;
     if (!same(a, b)) return no('Sporočila ni mogoče spreminjati.');
-    if (typeof readAt !== 'string' || readAt.length > 40 || Number.isNaN(Date.parse(readAt))) return no('Neveljaven čas branja.');
-    return { ...prev, readAt: prev.readAt ?? readAt };
+    let next: Row = { ...prev };
+    if (!same(pr, readAt)) {
+      if (prev.toId !== me.personId || pr !== undefined) return no('Sporočilo lahko označi kot prebrano samo prejemnik.');
+      if (typeof readAt !== 'string' || readAt.length > 40 || Number.isNaN(Date.parse(readAt))) return no('Neveljaven čas branja.');
+      next.readAt = readAt;
+    }
+    if (!same(px, rx)) {
+      const old: Record<string, string> = px && typeof px === 'object' ? px : {};
+      const nw: Record<string, string> = rx && typeof rx === 'object' && !Array.isArray(rx) ? rx : {};
+      for (const k of new Set([...Object.keys(old), ...Object.keys(nw)])) {
+        if (k !== me.personId && old[k] !== nw[k]) return no('Reakcijo lahko spremeniš samo svojo.');
+      }
+      const mine = nw[me.personId];
+      if (mine !== undefined && !CHAT_EMOJI.includes(mine)) return no('Neveljavna reakcija.');
+      const out: Record<string, string> = { ...old };
+      if (mine === undefined) delete out[me.personId]; else out[me.personId] = mine;
+      if (Object.keys(out).length) next.reactions = out; else delete next.reactions;
+    }
+    return next;
   }
   if (row.fromId !== me.personId) return no('Pišeš lahko samo v svojem imenu.');
+  if (row.readAt !== undefined || row.reactions !== undefined) return no('Novo sporočilo je brez branja in reakcij.');
   if (typeof row.toId !== 'string' || row.toId === me.personId) return no('Sporočila ne moreš poslati sebi.');
   if (!(t.persons ?? []).some((p) => p.id === row.toId && p.active !== false)) return no('Prejemnik ne obstaja.');
   const text = typeof row.text === 'string' ? row.text.trim() : '';

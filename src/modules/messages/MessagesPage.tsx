@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { db, newId, useTable } from '@/data/db';
 import { nowIso } from '@/domain/clock';
-import { cleanMessage, conversationsOf, MAX_MESSAGE, threadWith } from '@/domain/messages';
-import type { Person } from '@/domain/types';
+import { CHAT_EMOJI } from '@/domain/chat';
+import { cleanMessage, conversationsOf, MAX_MESSAGE, reactionChips, threadWith, toggleReaction } from '@/domain/messages';
+import type { DirectMessage, Person } from '@/domain/types';
 import { Avatar } from '@/ui/Avatar';
 import { timeLabel } from '@/modules/other/ui';
 
@@ -18,6 +19,7 @@ export function MessagesPage() {
   const [other, setOther] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [text, setText] = useState('');
+  const [picker, setPicker] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
@@ -47,6 +49,12 @@ export function MessagesPage() {
     if (!t || !other) return;
     db.upsert('messages', { id: newId('msg'), fromId: me, toId: other, text: t, createdAt: nowIso() });
     setText('');
+  };
+  const react = (m: DirectMessage, emoji: string) => {
+    const reactions = toggleReaction(m, me, emoji);
+    const { reactions: _old, ...rest } = m;
+    db.upsert('messages', reactions ? { ...rest, reactions } : rest);
+    setPicker(null);
   };
   const open = (id: string) => { setOther(id); setSearch(''); setText(''); };
 
@@ -105,6 +113,20 @@ export function MessagesPage() {
                   <li key={m.id} className={m.fromId === me ? 'mine' : 'theirs'}>
                     <span className="msg-text">{m.text}</span>
                     <span className="note">{timeLabel(m.createdAt)}{m.fromId === me && m.readAt ? ' · prebrano' : ''}</span>
+                    <div className="chat-rx">
+                      {reactionChips(m, me, CHAT_EMOJI).map((r) => (
+                        <button key={r.emoji} type="button" className={`chat-chip ${r.mine ? 'on' : ''}`} aria-pressed={r.mine}
+                          title={r.by.map(name).join(', ')} onClick={() => react(m, r.emoji)}><span aria-hidden>{r.emoji}</span> {r.count}</button>
+                      ))}
+                      <span className="chat-add">
+                        <button type="button" className="chat-chip" aria-expanded={picker === m.id} aria-label="Dodaj reakcijo" onClick={() => setPicker(picker === m.id ? null : m.id)}>☺ +</button>
+                        {picker === m.id && (
+                          <span className="chat-pick" role="group" aria-label="Izberi emoji">
+                            {CHAT_EMOJI.map((e) => <button key={e} type="button" aria-label={`Reakcija ${e}`} onClick={() => react(m, e)}>{e}</button>)}
+                          </span>
+                        )}
+                      </span>
+                    </div>
                   </li>
                 ))}
                 {thread.length === 0 && <li className="note">Napiši prvo sporočilo.</li>}

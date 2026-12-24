@@ -537,6 +537,14 @@ describe('private messages', () => {
     expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' }] }] })).status).toBe(200);
     const m1 = ((await a.call('/state')).data.tables.messages as any[]).find((m) => m.id === 'm1');
     expect(m1.readAt).toBe('2027-01-02T09:00:00Z');
+    // reactions: both participants set only their own, a third person cannot, only known emoji
+    const base = { ...msg('m1', me, adminId), readAt: '2027-01-02T09:00:00Z' };
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍' } }] }] })).status).toBe(200);
+    expect((await adm.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '❤️' } }] }] })).status).toBe(200);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '👍', [adminId]: '😂' } }] }] })).status).toBe(403);
+    expect((await a.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [me]: '🤡', [adminId]: '❤️' } }] }] })).status).toBe(403);
+    expect((await third.call('/mutate', { ops: [{ table: 'messages', upsert: [{ ...base, reactions: { [thirdId]: '👍' } }] }] })).status).toBe(403);
+    expect(((await a.call('/state')).data.tables.messages as any[]).find((x) => x.id === 'm1').reactions).toEqual({ [me]: '👍', [adminId]: '❤️' });
     // nobody deletes, the administrator included
     expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m7'] }] })).status).toBe(403);
     expect((await adm.call('/mutate', { ops: [{ table: 'messages', remove: ['m1'] }] })).status).toBe(403);

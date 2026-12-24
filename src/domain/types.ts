@@ -506,6 +506,8 @@ export interface DirectMessage {
   createdAt: string;
   /** Set by the recipient when they open the conversation. */
   readAt?: string;
+  /** Emoji reactions: person id -> emoji (one per person; only the two participants). */
+  reactions?: Record<Id, string>;
 }
 
 export type TableName = keyof Tables;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMessage, conversationsOf, threadWith, unreadCount } from './messages';
+import { cleanMessage, conversationsOf, reactionChips, threadWith, toggleReaction, unreadCount } from './messages';
 import type { DirectMessage } from './types';
 
 const m = (id: string, fromId: string, toId: string, at: string, readAt?: string): DirectMessage => ({ id, fromId, toId, text: 'x', createdAt: at, ...(readAt ? { readAt } : {}) });
@@ -26,5 +26,14 @@ describe('messages', () => {
   });
   it('orders a thread oldest first', () => {
     expect(threadWith(items, 'A', 'B').map((x) => x.id)).toEqual(['1', '2']);
+  });
+  it('toggles a reaction per person and groups chips', () => {
+    let x = m('9', 'A', 'B', '2027-01-01T10:00:00Z');
+    x = { ...x, reactions: toggleReaction(x, 'B', '👍') };
+    x = { ...x, reactions: toggleReaction(x, 'A', '👍') };
+    expect(reactionChips(x, 'A', ['👍', '❤️'])).toEqual([{ emoji: '👍', count: 2, mine: true, by: ['B', 'A'] }]);
+    x = { ...x, reactions: toggleReaction(x, 'A', '❤️') };
+    expect(x.reactions).toEqual({ B: '👍', A: '❤️' });
+    expect(toggleReaction({ ...x, reactions: { A: '❤️' } }, 'A', '❤️')).toBeUndefined();
   });
 });
