@@ -35,6 +35,8 @@ function statusLabel(s: SwapRequest): string {
   if (s.type === 'market' && s.status === 'waiting_counterpart') return 'na borzi';
   return STATUS[s.status];
 }
+/** Every open swap is shown in red wherever the scheduler sees it: it waits for somebody's action. */
+export const isOpenSwap = (x: { status: string }) => x.status === 'waiting_counterpart' || x.status === 'waiting_admin';
 function StatusBadge({ s }: { s: SwapRequest }) {
   const open = s.status === 'waiting_counterpart' || s.status === 'waiting_admin';
   return <span className={`badge ${open ? 'red' : ''} ${s.status === 'approved' ? 'ot-badge-ok' : ''}`}>{statusLabel(s)}</span>;
@@ -106,7 +108,7 @@ function Mine({ meId }: { meId: string }) {
           <h3>Čaka name {waiting.length > 0 && <span className="badge red">{waiting.length}</span>}</h3>
           {waiting.length === 0 && <Empty>Nobena prošnja ne čaka na tvojo potrditev.</Empty>}
           {waiting.map((s) => (
-            <div key={s.id} className="ot-card">
+            <div key={s.id} className="ot-card ot-open-swap">
               <div><b>{TYPE[s.type]}</b>: {s.type === 'swap'
                 ? <>{name(s.requesterId)} ti daje <b>{s.fromCode}</b> {dayLabel(s.fromDate)}, ti daš <b>{s.toCode}</b> {dayLabel(s.toDate ?? '')}.</>
                 : <>{name(s.requesterId)} prosi, da prevzameš <b>{s.fromCode}</b> {dayLabel(s.fromDate)}.</>}</div>
@@ -148,7 +150,7 @@ function Mine({ meId }: { meId: string }) {
           <h3>Moje prošnje</h3>
           {mine.length === 0 && <Empty>Nimaš še nobene prošnje.</Empty>}
           {mine.map((s) => (
-            <div key={s.id} className="ot-card">
+            <div key={s.id} className={`ot-card${isOpenSwap(s) ? ' ot-open-swap' : ''}`}>
               <div className="row ot-between"><span><b>{TYPE[s.type]}</b> <span className="note">{timeLabel(s.createdAt)}</span></span><StatusBadge s={s} /></div>
               <div>{describeSwap(s)}</div>
               {s.note && <div className="note">Opomba: {s.note}</div>}
@@ -301,7 +303,7 @@ function AdminList({ meId }: { meId: string }) {
       {rows.map((s) => {
         const e = s.status === 'waiting_admin' ? evaluateSwap(s, ctx) : null;
         return (
-          <div key={s.id} className="ot-card">
+          <div key={s.id} className={`ot-card${isOpenSwap(s) ? ' ot-open-swap' : ''}`}>
             <div className="row ot-between"><span><b>{TYPE[s.type]}</b> <span className="note">{timeLabel(s.createdAt)}</span></span><StatusBadge s={s} /></div>
             <div>{describeSwap(s)}</div>
             {s.note && <div className="note">Opomba: {s.note}</div>}

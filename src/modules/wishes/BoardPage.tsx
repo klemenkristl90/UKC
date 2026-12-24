@@ -111,8 +111,8 @@ export function BoardPage() {
           <div className={`big ${left !== null && left <= 2 && state !== 'closed' ? 'red' : ''}`}>{left === null ? '–' : left < 0 ? 0 : left}</div>
           <div>{left === null ? 'ni obdobja' : left < 0 ? `dni do roka (potekel ${formatDate(period!.wishDeadline)})` : `dni do roka (${formatDate(period!.wishDeadline)})`}</div>
         </div>
-        <div className="panel">
-          <div className="big">{openSwaps}</div>
+        <div className={`panel${openSwaps > 0 ? ' board-red' : ''}`}>
+          <div className={`big ${openSwaps > 0 ? 'red' : ''}`}>{openSwaps}</div>
           <div>odprtih menjav</div>
           <a href="#menjave" className="note">Odpri menjave</a>
         </div>

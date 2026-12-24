@@ -46,6 +46,7 @@ interface RowProps {
   holidays: Holiday[];
   wishes: Map<string, DayWish[]> | undefined;
   flags: Map<string, string[]> | undefined;
+  openSwapDates?: Set<string>;
   names?: Map<string, string>;
   selFrom: number;
   selTo: number;
@@ -92,6 +93,8 @@ const Row = memo(function Row(p: RowProps) {
         if (viol) cls += viol.hard ? ' sch-viol' : ' sch-viol soft';
         if (a && (viol || a.wishOverride)) cls += ' sch-over';
         if (flags) cls += ' sch-bad';
+        const swapOpen = p.openSwapDates?.has(d.date);
+        if (swapOpen) cls += ' sch-swapopen';
         if (a?.locked) cls += ' sch-lock';
         if (selected) cls += ' sch-sel';
         if (active) cls += ' sch-act';
@@ -102,6 +105,7 @@ const Row = memo(function Row(p: RowProps) {
         if (viol) tip.push(`Mimo želje: ${viol.message}`);
         if (a?.wishOverride) tip.push(`Mimo želje potrdil(a) ${p.names?.get(a.wishOverride.by) ?? a.wishOverride.by}, ${formatDate(a.wishOverride.at.slice(0, 10))}`);
         if (flags) tip.push(...flags);
+        if (swapOpen) tip.push('Odprta menjava');
         return (
           <td key={d.date} id={`${GRID_ID}-${p.r}-${c}`} role="gridcell" data-r={p.r} data-c={c} className={cls}
             aria-selected={selected || undefined} title={tip.length ? tip.join('\n') : undefined}
@@ -420,6 +424,7 @@ export function PeopleGrid(props: PeopleGridProps) {
         <div className="panel">
           <h3>Legenda</h3>
           <ul className="sch-legend">
+              <li><i className="sch-swapopen" /> odprta menjava (čaka odločitev)</li>
             {props.showWishes && <>
               <li><i className="sch-w-no" /> ne more (X, ne dnevne, ne nočne)</li>
               <li><i className="sch-w-want" /> želi izmeno</li>
