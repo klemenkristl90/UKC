@@ -158,7 +158,12 @@ export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, 
     const a = toks[i];
     const b = toks[i + 1];
     const between = b ? text.slice(a.end, b.start) : '';
-    if (b && between.trim() && RANGE.test(between)) {
+    if (b && /^\s*in\s*$/.test(between) && /\bmed\s*$/.test(text.slice(0, a.start)) && a.month === undefined && b.month === undefined) {
+      // "med 8 in 14": the days between, without the two named.
+      if (b.day - a.day >= 2) refs.push({ from: a.day + 1, to: b.day - 1, start: a.start, end: b.end });
+      used.push([a.start, b.end]);
+      i++;
+    } else if (b && between.trim() && RANGE.test(between)) {
       const crossing = a.month !== undefined && b.month !== undefined && a.month !== b.month;
       refs.push({ from: a.day, to: b.day, start: a.start, end: b.end, month: crossing ? a.month : (b.month ?? a.month), month2: crossing ? b.month : undefined });
       used.push([a.start, b.end]);
@@ -208,11 +213,17 @@ export interface ClauseItem<T> {
 export interface SkippedLeaveDay { date: ISODate; reason: LeaveBlock; source: string }
 export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[]; }
 
+/** "1. 2. 5. 6. 7.": three or more rising day numbers with dots are a list of days, not "1. 2." (1 February) and so on. */
+function ascendingRun(run: string): string {
+  const nums = run.match(/\d{1,2}/g)!.map(Number);
+  return nums.every((n, i) => i === 0 || n > nums[i - 1]) ? nums.map((n) => `${n}.`).join(', ') : run;
+}
+
 /** Split free text into clauses: new line, ";" or a sentence end (a period before a capital letter). */
 export function splitClauses(input: string): string[] {
   // "1. Okt. Dnevno": the period after a month name is not a sentence end.
   const guarded = input.replace(new RegExp(`(\\d\\s*\\.?\\s*${MON})\\.(?=\\s+[A-ZČŠŽ])`, 'gi'), '$1\u0001');
-  return guarded.split(/\n+|;|[!?]+|(?<!\d)\.(?=\s+[A-ZČŠŽ])/).map((c) => c.replace(/\u0001/g, '.').trim()).filter(Boolean);
+  return guarded.split(/\n+|;|·|•|\||[!?]+|(?<!\d)\.(?=\s+[A-ZČŠŽ])/).map((c) => c.replace(/\u0001/g, '.').trim()).filter(Boolean);
 }
 
 /**
@@ -275,7 +286,8 @@ export function parseClauses<T>(
     if (!clause.trim()) return;
     const text = fixTypos(fold(clause))
       .replace(/(\d{1,2}\s*\.\s*(?:\d{1,2}\.?|[a-z]{3,9}\.?)?)\s+dalje\b/g, '$1 do konca meseca')
-      .replace(/do\s+konca\s+mesec\w*/g, 'do 31.');
+      .replace(/do\s+konca\s+mesec\w*/g, 'do 31.')
+      .replace(/(?<![\d.])\d{1,2}\.(?:\s+\d{1,2}\.){2,}(?!\d)/g, ascendingRun);
     const brackets = [...text.matchAll(/\([^)]*\)/g)].map((m) => [m.index!, m.index! + m[0].length] as [number, number]);
     // A keyword in brackets without a day of its own is an explanation ("(takrat ne more biti KU)"), not a wish.
     const hits = keywordHits(text, defs).filter((h) => {
@@ -329,7 +341,7 @@ export function parseClauses<T>(
         w: wd.spans.map((sp, si) => ({ sp, si })).filter(({ sp, si }) => sp[0] >= lo && sp[1] <= hi && !wdTaken.has(si)),
       });
       let { r, w } = pick(h.end, nextStart);
-      if (!r.length && !w.length) ({ r, w } = pick(prevEnd, h.index, true));
+      if (!r.length && !w.length) ({ r, w } = pick(prevEnd, h.end, true));
       r.forEach((x) => refTaken.add(x));
       w.forEach(({ si }) => wdTaken.add(si));
       const scope = text.slice(prevEnd, nextStart);
@@ -396,6 +408,14 @@ export function parseClauses<T>(
       result.items.push(item);
       mine.push({ item, refs: r.length });
     });
+    // "porabim 3 dni" next to a range that holds another number of days: the sentence does not add up, so nothing is guessed.
+    const said = text.match(/\b(\d{1,2})\s+(?:dni|dneve|dan)\b/);
+    if (said && mine.length && mine.reduce((n, x) => n + x.item.dates.length, 0) !== Number(said[1])) {
+      for (const x of mine) result.items.splice(result.items.indexOf(x.item), 1);
+      result.skipped = result.skipped.filter((k) => k.source !== clause);
+      addUnknown(`${clause} (število dni ne ustreza datumom: vpiši ročno)`);
+      return;
+    }
     // A keyword that found no day: harmless when it only repeats or explains ("LD ZD", "nočno lahko", a place after the days),
     // otherwise the clause is reported, so that nothing is lost silently.
     let unclear = false;

@@ -100,4 +100,15 @@ export const WISH_CORPUS: CorpusCase[] = [
   c('ne-podprto', 'U16', '2027-05', 'Z dr. M. sem se dogovorila, da sem lahko 7x pri vas.', null),
   c('ne-podprto', 'U17', '2027-02', '4.2. dopoldne FZV, potem Y amb', null),
   c('ne-podprto', 'U18', '2026-09', 'Ostalo pa velja kot sva se pogovarjali (15,20,22,27,29)', null),
+  // --- 8. phrases from a simulated schedule-maker (24. 12. 2026) ---
+  c('simulacija', 'S01', '2027-02', 'Ne me pisati dnevne: 1. 2. 5. 6. 7. 9. 10.', [['XD', '1,2,5,6,7,9,10']]),
+  c('simulacija', 'S02', '2027-02', 'Ne me pisati nočne: 1. 5. 6. 7. 8. 9.', [['XN', '1,5,6,7,8,9']]),
+  c('simulacija', 'S03', '2027-02', 'ne vikend nočnih', [['XN', 'w5,w6']]),
+  c('simulacija', 'S04', '2027-02', 'ne bi bil nočni ob torkih', [['XN', 'w1']]),
+  c('simulacija', 'S05', '2027-02', 'Prosta bi bila od 13. do 21. 2.', [['F', '13-21']]),
+  c('simulacija', 'S06', '2027-02', 'RLD 13.–21. feb., porabim 3 DNI', null),
+  c('simulacija', 'S07', '2027-02', 'LD med 8 in 14', [['LD', '9-13']]),
+  c('simulacija', 'S08', '2027-02', '12.2. prosim prosto · 14.–16.2. prosim prosto · 27.2. prosim prosto', [['F', '12,14-16,27']]),
+  c('simulacija', 'S09', '2027-02', 'proste dni 2. in 3. 2., dopust pa 18., 24.-26.', [['F', '2,3'], ['LD', '18,24-26']]),
+  c('simulacija', 'S10', '2027-02', 'dopust med 8. in 14.', [['LD', '9-13']]),
 ];
