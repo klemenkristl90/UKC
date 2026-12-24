@@ -1,6 +1,6 @@
 // API tests against the in-memory store: sign-in, registration with approval, access rights.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { handle, type SeedData } from './core';
+import { handle, runScheduledPublish, type SeedData } from './core';
 import { MemoryStore, PgStore } from './store';
 import seed from './seed.generated.json';
 import { PGlite } from '@electric-sql/pglite';
@@ -437,5 +437,33 @@ describe('findings of the independent review stay fixed', () => {
     expect(st.tables.persons).toHaveLength(1);
     expect(st.tables.shiftTypes.length).toBeGreaterThan(5);
     expect(st.tables.assignments).toHaveLength(0);
+  });
+});
+
+describe('planned publishing', () => {
+  it('publishes a due draft exactly once, even when two runs overlap', async () => {
+    const admin = client();
+    await admin.login('admin@urnik-uc.test');
+    const st = (await admin.call('/state')).data.tables;
+    const draft = st.versions.find((v: any) => v.status === 'draft' && v.unit === 'EZB');
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    const set = (at: string) => admin.call('/mutate', { ops: [{ table: 'versions', upsert: [{ ...draft, scheduledAt: at }] }] });
+    expect((await set(future)).status).toBe(200);
+    const env = { seed: () => structuredClone(seed) as unknown as SeedData, push: { publicKey: async () => 'P', send: async () => [] } };
+    expect(await runScheduledPublish(admin.store, env)).toEqual([]); // not due yet
+    expect((await set(new Date(Date.now() - 1000).toISOString())).status).toBe(200);
+    const sent = (await admin.store.get<any[]>('tbl:notifications'))!.value.length;
+    const runs = await Promise.all([runScheduledPublish(admin.store, env), runScheduledPublish(admin.store, env)]);
+    expect(runs.flat()).toEqual([draft.id]);
+    expect(await runScheduledPublish(admin.store, env)).toEqual([]);
+    const after = (await admin.call('/state')).data.tables;
+    const v = after.versions.find((x: any) => x.id === draft.id);
+    expect(v.status).toBe('published');
+    expect(v.scheduledAt).toBeUndefined();
+    const pub = after.notifications.filter((n: any) => n.id.startsWith(`ntf_pub_${draft.id}_`));
+    expect(pub.length).toBeGreaterThan(5);
+    expect(new Set(pub.map((n: any) => n.id)).size).toBe(pub.length);
+    expect(after.notifications.length).toBeGreaterThanOrEqual(sent);
+    expect(after.audit.filter((a: any) => a.id === `aud_pub_${draft.id}`)).toHaveLength(1);
   });
 });

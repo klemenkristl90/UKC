@@ -29,3 +29,11 @@ export function shareLinks(text: string) {
   const t = encodeURIComponent(text);
   return { viber: `viber://forward?text=${t}`, sms: `sms:?&body=${t}`, whatsapp: `https://wa.me/?text=${t}` };
 }
+
+/** Text of the in-app notification every person gets when a version is published (client and server use the same). */
+export function publishNotificationText(opts: { label: string; number: number; hadPrevious: boolean; touched: boolean }): string {
+  if (!opts.hadPrevious) return `Objavljen je urnik: ${opts.label}.`;
+  return opts.touched
+    ? `Urnik ${opts.label} je spremenjen (v${opts.number}). Spremenjene so tudi tvoje izmene, preveri Moj urnik.`
+    : `Urnik ${opts.label} je posodobljen (v${opts.number}). Tvoje izmene so ostale enake.`;
+}

@@ -3,7 +3,7 @@ import { audit, db, newId } from '@/data/db';
 import type { Assignment, AppNotification, Person, ScheduleVersion, WorkPost, YearMonth } from '@/domain/types';
 import { BOARDS, boardPersons, type Board, diffAssignments, diffPersons, latestPublished, nextVersionNumber } from '@/domain/schedule';
 import { formatDate, formatMonth } from '@/domain/dates';
-import { dueVersions } from '@/domain/publishShare';
+import { dueVersions, publishNotificationText } from '@/domain/publishShare';
 import { nowIso } from './today';
 
 /** One cell edit in grid terms. people: row = person, col = date, value = code. posts: row = date, col = post, value = personId. */
@@ -125,9 +125,7 @@ export function publishVersion(version: ScheduleVersion, board: Board, people: P
   const personName = new Map(db.list('persons').map((p) => [p.id, p.displayName]));
   const notes: AppNotification[] = people.map((p) => ({
     id: newId('ntf'), personId: p.id, kind: previous ? 'schedule.updated' : 'schedule.published', read: false, createdAt: at, link: 'moj-urnik',
-    text: !previous ? `Objavljen je urnik: ${label}.`
-      : touched.has(p.id) ? `Urnik ${label} je spremenjen (v${version.number}). Spremenjene so tudi tvoje izmene, preveri Moj urnik.`
-        : `Urnik ${label} je posodobljen (v${version.number}). Tvoje izmene so ostale enake.`,
+    text: publishNotificationText({ label, number: version.number, hadPrevious: !!previous, touched: touched.has(p.id) }),
   }));
   if (notes.length) db.upsert('notifications', ...notes);
 
