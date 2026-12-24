@@ -1243,3 +1243,7 @@ table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
 .sch-tl-person{display:flex;align-items:center;gap:10px;min-width:0}
 .sch-tl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .sch-tl-stage .note{margin:0}
+
+.sch-unmet { border: 1px solid var(--border, #ccc); border-radius: 12px; padding: 8px 12px; margin: 8px 0; max-height: 14rem; overflow: auto; }
+.sch-unmet ul { margin: 4px 0 0; padding-left: 1.1rem; }
+.sch-unmet li.red { color: var(--red-text); }

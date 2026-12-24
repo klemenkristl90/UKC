@@ -22,7 +22,7 @@ export function patchSubmission(personId: string, month: YearMonth, patch: Parti
   });
 }
 
-export type WishTemplate = Pick<Wish, 'type' | 'priority' | 'altGroup' | 'from' | 'to' | 'label'>;
+export type WishTemplate = Pick<Wish, 'type' | 'priority' | 'altGroup' | 'from' | 'to' | 'label'> & Partial<Pick<Wish, 'pick' | 'noConsecutive'>>;
 
 
 /** Leave (LD) is never entered on a weekend or holiday (decision 24. 12. 2026): those days are dropped; returns what was left out. */
@@ -36,7 +36,7 @@ export function setWishes(personId: string, allDates: ISODate[], t: WishTemplate
   if (!dates.length) return skipped;
   db.upsert('wishes', ...dates.map((date): Wish => {
     const w: Wish = { id: wishId(personId, date), personId, date, type: t.type, priority: t.priority };
-    if (t.altGroup) w.altGroup = t.altGroup;
+    if (t.altGroup) { w.altGroup = t.altGroup; if (t.pick && t.pick > 1) w.pick = t.pick; if (t.noConsecutive) w.noConsecutive = true; }
     if (t.type === 'EXT') {
       if (t.from) w.from = t.from;
       if (t.to) w.to = t.to;
@@ -105,7 +105,7 @@ export function setRecurring(personId: string, date: ISODate, on: boolean) {
 export function submit(person: Person, month: YearMonth) {
   const cur = findSubmission(db.list('wishSubmissions'), person.id, month);
   const before = cur?.unlockSnapshot;
-  patchSubmission(person.id, month, { status: 'submitted', submittedAt: nowIso(), unlockSnapshot: undefined, unlockedAt: undefined });
+  patchSubmission(person.id, month, { status: 'submitted', submittedAt: nowIso(), unlockSnapshot: undefined, unlockedAt: undefined, seenAt: undefined, seenBy: undefined, confirmedAt: undefined });
   carryRecurring(person.id, month);
   if (!before) {
     audit(person.id, 'wishes.submit', `Oddane želje za ${formatMonth(month)}`);
@@ -118,6 +118,16 @@ export function submit(person: Person, month: YearMonth) {
     notify(adminPersonIds(), KIND_WISH_CHANGED,
       `${person.displayName} je spremenil/-a želje za ${formatMonth(month)}: ${summary}.`, 'plosca');
   }
+}
+
+/** The scheduler has seen the submission ("videno"); the person gets a notice. Confirming also marks it seen. */
+export function markSeen(admin: Person, person: Person, month: YearMonth, confirmed = false) {
+  const at = nowIso();
+  const cur = findSubmission(db.list('wishSubmissions'), person.id, month);
+  patchSubmission(person.id, month, { seenAt: cur?.seenAt ?? at, seenBy: admin.id, ...(confirmed ? { confirmedAt: at } : {}) });
+  audit(admin.id, confirmed ? 'wishes.confirm' : 'wishes.seen', `${confirmed ? 'Potrjene' : 'Videne'} želje za ${formatMonth(month)}: ${person.displayName}`);
+  notify([person.id], KIND_WISH_SEEN,
+    confirmed ? `Admin urnika je potrdil tvoje želje za ${formatMonth(month)}.` : `Admin urnika je videl tvoje želje za ${formatMonth(month)}.`, 'moj-mesec');
 }
 
 /** "Odkleni in uredi": keeps a snapshot of the submitted wishes; not silent (audit + admin notice on resubmit). */
@@ -165,6 +175,7 @@ export function adminPersonIds(): string[] {
 
 export const KIND_REMINDER = 'wish_reminder';
 export const KIND_CHANGE_REQUEST = 'wish_change_request';
+export const KIND_WISH_SEEN = 'wish_seen';
 export const KIND_WISH_CHANGED = 'wish_changed';
 export const KIND_WISH_ADMIN_CHANGED = 'wish_admin_changed';
 /** Reminders carry the month at the start of the text so the board can count them per month. */

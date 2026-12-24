@@ -7,7 +7,7 @@ import { addMonths, dayOf, formatDate, formatMonth, isWeekend, WEEKDAYS_SHORT, w
 import { isHoliday } from '@/domain/holidays';
 import type { Person, YearMonth } from '@/domain/types';
 import { collectState, daySummary, daysUntil, submittedShare, wishInfo, type DaySummary } from '@/domain/wishes';
-import { findSubmission, KIND_CHANGE_REQUEST, KIND_REMINDER, remind, reminderPrefix, setCollecting } from './actions';
+import { findSubmission, KIND_CHANGE_REQUEST, KIND_REMINDER, markSeen, remind, reminderPrefix, setCollecting } from './actions';
 import { WishEditor } from './WishEditor';
 import { CalendarLegend, CounterPanel, defaultMonth, MonthSelect, SubmissionSummary, usePersonMonth, WishCalendar } from './parts';
 import { formatDateTime, today } from './today';
@@ -183,11 +183,15 @@ export function BoardPage() {
                           <td>
                             {done ? <span className="badge wi-ok">Oddano</span> : s ? <span className="badge">{s.submittedAt ? 'Ponovno ureja' : 'Osnutek'}</span> : <span className="badge red">Ni oddano</span>}
                             {done && s?.submittedAt && <span className="note"> {formatDateTime(s.submittedAt)}</span>}
+                            {done && s?.confirmedAt && <span className="badge wi-ok">Potrjeno</span>}
+                            {done && !s?.confirmedAt && s?.seenAt && <span className="badge">Videno</span>}
                           </td>
                           <td className="wi-num">{wishCount(p.id)}</td>
                           <td className="wi-num">{n ? <>{n}<br /><span className="note">{formatDateTime(lastReminder(p.id)!)}</span></> : '–'}</td>
                           <td className="wi-rowact">
-                            <button type="button" className="small" onClick={() => setOpenId(p.id)} aria-label={`Odpri oddajo: ${p.displayName}`}>Odpri</button>
+                            <button type="button" className="small" onClick={() => { if (done && !s?.seenAt) markSeen(me, p, month); setOpenId(p.id); }} aria-label={`Odpri oddajo: ${p.displayName}`}>Odpri</button>
+                            {done && !s?.confirmedAt && <button type="button" className="small" aria-label={`Potrdi želje: ${p.displayName}`}
+                              onClick={() => { markSeen(me, p, month, true); setFlash(`Potrjeno: ${p.displayName}. Oseba je dobila obvestilo.`); }}>Potrdi</button>}
                             {!done && <button type="button" className="small" disabled={!canRemind} aria-label={`Opomni: ${p.displayName}`}
                               onClick={() => { remind(me.id, [p], period!); setFlash(`Opomnik poslan: ${p.displayName}, ${formatDateTime(new Date().toISOString())}.`); }}>Opomni</button>}
                           </td>

@@ -14,6 +14,8 @@ export interface DayWish {
   from?: string;
   to?: string;
   altGroup?: string;
+  pick?: number;
+  noConsecutive?: boolean;
 }
 
 export const WISH_LABELS: Record<WishType, string> = {
@@ -41,7 +43,7 @@ export function wishesForPerson(
   };
   for (const w of wishes) {
     if (w.personId !== personId || !inRange.has(w.date) || !isValidWish(w)) continue;
-    push(w.date, { type: w.type, priority: w.priority, standing: false, label: w.label, note: opts.notes ? w.note : undefined, from: w.from, to: w.to, altGroup: w.altGroup });
+    push(w.date, { type: w.type, priority: w.priority, standing: false, label: w.label, note: opts.notes ? w.note : undefined, from: w.from, to: w.to, altGroup: w.altGroup, pick: w.pick, noConsecutive: w.noConsecutive });
   }
   const mine = standing.filter((s) => s.personId === personId && isValidWish({ type: s.type, date: '2000-01-01' }));
   if (mine.length) {
@@ -50,6 +52,17 @@ export function wishesForPerson(
     }
   }
   return out;
+}
+
+/**
+ * Does work elsewhere ("EHP do 13.00", "FZV 8-12") keep the person from this shift? Without times the whole day is taken.
+ * A day shift runs about 7:00-19:00 and a night shift from 19:00, so "do 13.00" blocks the day shift only.
+ * assumption: true (the shift hours of the unit are not read here; the usual 7:00 and 19:00 are used).
+ */
+export function extBlocks(w: Pick<DayWish, 'from' | 'to'>, night: boolean): boolean {
+  if (!w.from && !w.to) return true;
+  const from = w.from ?? '00:00', to = w.to ?? '24:00';
+  return night ? to > '19:00' : from < '19:00' && to > '07:00';
 }
 
 export type WishTone = 'no' | 'want' | 'free' | 'away';
@@ -82,6 +95,7 @@ export function wishViolation(list: DayWish[] | undefined, t: Pick<ShiftType, 'k
     switch (w.type) {
       case 'X': message = `ne more, vpisano ${t.code}`; break;
       case 'LD': case 'SI': case 'BS': case 'KU': message = `${WISH_LABELS[w.type]}, vpisano ${t.code}`; break;
+      case 'EXT': if (extBlocks(w, t.isNight)) message = `${w.label ? `${w.label}, ` : 'zunanja obveznost, '}vpisano ${t.code}`; break;
       case 'F': message = `prosi za prosto, vpisano ${t.code}`; forbids = false; break;
       case 'XD': if (!t.isNight) message = `ne dnevne, vpisano ${t.code}`; break;
       case 'XN': if (t.isNight) message = `ne nočne, vpisano ${t.code}`; break;
@@ -113,7 +127,65 @@ export function describeWish(w: DayWish): string {
   if (w.from || w.to) s += ` ${w.from ?? ''}–${w.to ?? ''}`;
   if (w.standing) s += ', trajna želja';
   else if (w.priority === 'nice') s += ', zaželeno';
-  if (w.altGroup) s += ', ena od alternativ';
+  if (w.altGroup) s += w.pick && w.pick > 1 ? `, ${w.pick} od alternativ${w.noConsecutive ? ', ne zaporedoma' : ''}` : ', ena od alternativ';
   if (w.note) s += `: ${w.note}`;
   return s;
+}
+
+export interface UnmetWish {
+  personId: string;
+  /** Day of the wish, or the first day of an alternative group. */
+  date: ISODate;
+  type: WishType;
+  hard: boolean;
+  /** What stands in the schedule instead (code), when something does. */
+  code?: string;
+  message: string;
+}
+
+/**
+ * Wishes the schedule does not meet, for the check before publishing: an entry that goes against a wish, a wanted
+ * day or night shift that was not given, and alternatives ("2 of these days") where fewer were given than asked.
+ * Only wishes of the people in `people` and only 'must' ones count as hard; soft ones are listed after them.
+ */
+export function unmetWishes(inp: {
+  dates: ISODate[];
+  people: string[];
+  wishes: Map<string, Map<ISODate, DayWish[]>>;
+  entries: { personId: string; date: ISODate; code: string }[];
+  types: Pick<ShiftType, 'code' | 'kind' | 'isNight'>[];
+}): UnmetWish[] {
+  const type = new Map(inp.types.map((t) => [t.code, t]));
+  const at = new Map(inp.entries.map((e) => [`${e.personId}|${e.date}`, e.code]));
+  const out: UnmetWish[] = [];
+  for (const personId of inp.people) {
+    const days = inp.wishes.get(personId);
+    if (!days) continue;
+    const groups = new Map<string, { dates: ISODate[]; w: DayWish }>();
+    for (const date of inp.dates) {
+      const list = days.get(date);
+      if (!list?.length) continue;
+      const code = at.get(`${personId}|${date}`);
+      const t = code ? type.get(code) : undefined;
+      for (const w of list) {
+        if (w.altGroup) { const g = groups.get(w.altGroup) ?? { dates: [], w }; g.dates.push(date); groups.set(w.altGroup, g); continue; }
+        const v = t ? wishViolation([w], t) : null;
+        if (v) { out.push({ personId, date, type: w.type, hard: v.hard, code, message: v.message }); continue; }
+        // A wanted shift (day or night) that was not given.
+        if ((w.type === 'WD' || w.type === 'WN') && !(t && t.kind === 'shift' && t.isNight === (w.type === 'WN'))) {
+          out.push({ personId, date, type: w.type, hard: false, code, message: `${WISH_LABELS[w.type]}, ${code ? `vpisano ${code}` : 'ni vpisano'}` });
+        }
+      }
+    }
+    for (const g of groups.values()) {
+      const night = g.w.type === 'WN';
+      const given = g.dates.filter((d) => { const t = type.get(at.get(`${personId}|${d}`) ?? ''); return t?.kind === 'shift' && t.isNight === night; });
+      const want = Math.min(g.w.pick ?? 1, g.dates.length);
+      if (given.length < want) out.push({ personId, date: g.dates[0], type: g.w.type, hard: false, message: `želi ${want} od ${g.dates.length} dni (${g.dates.map((d) => Number(d.slice(8))).join(', ')}.), dobil ${given.length}` });
+      else if (g.w.noConsecutive && given.some((d, i) => i > 0 && Date.parse(d) - Date.parse(given[i - 1]) === 86400000)) {
+        out.push({ personId, date: given[0], type: g.w.type, hard: false, message: 'želel je dni, ki niso zaporedni, dobil pa zaporedne' });
+      }
+    }
+  }
+  return out.sort((a, b) => Number(b.hard) - Number(a.hard) || a.date.localeCompare(b.date) || a.personId.localeCompare(b.personId));
 }

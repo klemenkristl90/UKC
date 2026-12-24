@@ -5,7 +5,7 @@ import { useSession } from '@/auth/session';
 import { useTable, audit } from '@/data/db';
 import { coverage } from '@/domain/coverage';
 import { proposalDates, proposeSchedule, type Proposal } from '@/domain/autoSchedule';
-import { describeWish, wishConflict, wishesForPerson } from '@/domain/scheduleWishes';
+import { describeWish, unmetWishes, type UnmetWish, wishConflict, wishesForPerson } from '@/domain/scheduleWishes';
 import { wishEntries, type WishEntriesResult } from '@/domain/wishEntries';
 import { scheduleTargets } from '@/domain/scheduleTargets';
 import { shiftTypeMap } from '@/domain/shiftTypes';
@@ -319,9 +319,10 @@ export function SchedulePage() {
     // Step 1: every absence from the submitted wishes goes in first, so it counts in the balance and blocks the day.
     const fromWishes = absencesFromWishes();
     const existing = [...assignments.map((a) => ({ personId: a.personId, date: a.date, code: a.code })), ...others.filter((o) => o.date.startsWith(month)).map((o) => ({ personId: o.personId, date: o.date, code: o.code })), ...fromWishes.entries];
+    const wanted = new Map(submissionsT.filter((s) => s.month === month && (s.wantedShiftsMin != null || s.wantedShiftsMax != null)).map((s) => [s.personId, { min: s.wantedShiftsMin, max: s.wantedShiftsMax }]));
     // Everybody as close to a balance of 0 as possible; who also works elsewhere keeps the usual number of shifts here.
     const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
-    const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT });
+    const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT, wanted });
     const targets = new Map(aims.map((t) => [t.personId, t.entries]));
     // The last days of the previous month (rest after a night on the 1st, runs across the boundary).
     const prevMonth = addMonths(month, -1);
@@ -689,6 +690,24 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
   const periods = useTable('periods');
   const submissions = useTable('wishSubmissions');
   const collecting = periods.some((p) => p.month === version.month && p.status === 'collecting');
+  const wishRows = useWishRows();
+  const standing = useTable('standingWishes');
+  const persons = useTable('persons');
+  const unmet = useMemo(() => {
+    if (board.layout !== 'people') return [];
+    const ids = [...new Set(assignments.map((a) => a.personId))];
+    const wishes = new Map(ids.map((id) => [id, wishesForPerson(id, dates, wishRows, standing, { notes: false })]));
+    const list: (UnmetWish & { text: string })[] = unmetWishes({ dates, people: ids, wishes, entries: assignments, types }).map((u) => ({ ...u, text: u.message }));
+    // A wish for a number of shifts in the month (from–to).
+    for (const sub of submissions) {
+      if (sub.month !== version.month || !ids.includes(sub.personId)) continue;
+      const n = assignments.filter((a) => a.personId === sub.personId && types.find((t) => t.code === a.code)?.kind === 'shift').length;
+      if (sub.wantedShiftsMin != null && n < sub.wantedShiftsMin) list.push({ personId: sub.personId, date: dates[0], type: 'WD', hard: false, code: undefined, message: '', text: `želi vsaj ${sub.wantedShiftsMin} izmen, dobil ${n}` });
+      if (sub.wantedShiftsMax != null && n > sub.wantedShiftsMax) list.push({ personId: sub.personId, date: dates[0], type: 'WD', hard: false, code: undefined, message: '', text: `želi največ ${sub.wantedShiftsMax} izmen, dobil ${n}` });
+    }
+    return list;
+  }, [board.layout, assignments, dates, wishRows, standing, types, submissions, version.month]);
+  const nameOf = (id: string) => persons.find((x) => x.id === id)?.displayName ?? id;
   const missing = Math.max(0, people - new Set(submissions.filter((s) => s.month === version.month).map((s) => s.personId)).size);
   return (
     <Dialog title="Objava urnika" onClose={onClose}>
@@ -699,6 +718,17 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
         <li>{assignments.length} vpisov, obvestilo dobi {people} oseb</li>
         {check.changes !== null && <li>Spremenjenih celic glede na objavljeno v{previous!.number}: {check.changes}. Vsaka gre v dnevnik sprememb.</li>}
       </ul>
+      {unmet.length > 0 && (
+        <div className="sch-unmet" role="note">
+          <p><b>Neizpolnjene želje: {unmet.length}</b>{unmet.some((u) => u.hard) ? ` (od tega ${unmet.filter((u) => u.hard).length} obveznih)` : ''}. Objava je še vedno mogoča.</p>
+          <ul>
+            {unmet.slice(0, 12).map((u, i) => (
+              <li key={i} className={u.hard ? 'red' : undefined}>{nameOf(u.personId)}, {formatDate(u.date)}: {u.text}</li>
+            ))}
+          </ul>
+          {unmet.length > 12 && <p className="note">… in še {unmet.length - 12}</p>}
+        </div>
+      )}
       {collecting && (
         <p className="note sch-warn" role="note">
           Zbiranje želja za {formatMonth(version.month)} je še odprto{missing > 0 ? `, ${missing} oseb še ni oddalo` : ''}. Objava zbiranje zapre: želje za ta mesec se potem oddajajo samo še kot prošnja po roku.

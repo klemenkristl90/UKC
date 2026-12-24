@@ -139,7 +139,7 @@ describe('parseWishText: how people really write (24. 12. 2026)', () => {
     expect(flat(m('Četrtki brez noči'))).toEqual(['XN:4,11,18,25']);
   });
   it('what it cannot hold is reported with a reason, not guessed', () => {
-    for (const t of ['lahko 2x X: 10, 13, 14', 'ne morem 4. ali 5.', 'vsaj 16x', 'delam 12 h tedensko', '13.3. dnevno: izpit', '13.3. dopoldne FZV']) {
+    for (const t of ['lahko 2x X: 10, 13, 14', 'ne morem 4. ali 5.', 'delam 12 h tedensko', '13.3. dnevno: izpit', '13.3. dopoldne FZV']) {
       const r = m(t);
       expect(r.items, t).toHaveLength(0);
       expect(r.unknown, t).toHaveLength(1);

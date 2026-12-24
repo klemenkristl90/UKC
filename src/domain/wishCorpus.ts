@@ -7,9 +7,9 @@
 // Saturdays and Sundays, as the app does. `e: null` means the sentence is NOT a day wish the app can hold
 // (counts, "N of these days", narrative, unknown codes): the right behaviour is to say "not understood", not to guess.
 
-export interface CorpusCase { id: string; month: string; text: string; e: Array<[string, string]> | null; group: string }
+export interface CorpusCase { id: string; month: string; text: string; e: Array<[string, string]> | null; group: string; /** Wanted number of shifts in the month [min, max]. */ w?: [number | null, number | null] }
 
-const c = (group: string, id: string, month: string, text: string, e: Array<[string, string]> | null): CorpusCase => ({ group, id, month, text, e });
+const c = (group: string, id: string, month: string, text: string, e: Array<[string, string]> | null, w?: [number | null, number | null]): CorpusCase => ({ group, id, month, text, e, ...(w ? { w } : {}) });
 
 export const WISH_CORPUS: CorpusCase[] = [
   // --- 1. one line per day with the shift written after it (the most common way of writing) ---
@@ -82,12 +82,21 @@ export const WISH_CORPUS: CorpusCase[] = [
   c('drugje', 'E08', '2027-05', '8.-12.maj: kongres v tujini', [['SI', '8-12']]),
   c('drugje', 'E09', '2027-06', '29.jun - 1jul: konferenca', [['SI', '29,30']]),
   // --- 7. what the app cannot hold (counts, "N of these days", hours, narrative): must be reported, not guessed ---
+  // --- 4. "N out of these days" and the number of shifts (supported since 24. 12. 2026) ---
+  c('izmed-dni', 'P01', '2027-02', 'Rada bi 2x nočno izmed 10., 13., 14.', [['WN*2', '10,13,14']]),
+  c('izmed-dni', 'P02', '2027-02', 'dve nočni izmed 10, 11, 17. Ne zaporedoma', [['WN*2n', '10,11,17']]),
+  c('izmed-dni', 'P03', '2027-02', 'nočno 10. ali 13.', [['WN*1', '10,13']]),
+  c('izmed-dni', 'P04', '2027-02', '1x dnevno izmed 3, 4, 5, 6', [['WD*1', '3-6']]),
+  c('st-izmen', 'P05', '2027-02', 'vsaj 12 izmen', [], [12, null]),
+  c('st-izmen', 'P06', '2027-02', 'Piši me 15x', [], [15, 15]),
+  c('st-izmen', 'P07', '2027-02', 'prosim 12-15 izmen', [], [12, 15]),
+  c('st-izmen', 'P08', '2027-02', 'največ 14 izmen', [], [null, 14]),
   c('ne-podprto', 'U01', '2027-02', 'Februar: lahko 2-3x dnevna', null),
   c('ne-podprto', 'U02', '2027-04', 'aprila lahko 2x X:10, 13, 14, 15, 16, 17.\nProsila bi samo, da nista zapored.', null),
   c('ne-podprto', 'U03', '2026-10', 'oktobra lahko X 13. ali 14.10.', null),
   c('ne-podprto', 'U04', '2027-01', 'za januar če gre vsaj 1x:\nX: 4. ali 5. 1 ali 25. ali 26. ali 29.1', null),
   c('ne-podprto', 'U05', '2027-01', 'mene lahko pišeš 1-2x v dnevno (nočnih se ne delam) na te datume:13, 19, 20, 30, 31.', null),
-  c('ne-podprto', 'U06', '2027-05', 'V maju me piši vsaj 16x, ostalo kot boš rabila', null),
+  c('ne-podprto', 'U06', '2027-05', 'V maju me piši vsaj 16x, ostalo kot boš rabila', [], [16, null]),
   c('ne-podprto', 'U07', '2026-11', 'KU se mi lahko piše na dneve: 11.11., 12.11., 13.11., 15.11., 25.11. ali 29.11.', null),
   c('ne-podprto', 'U08', '2026-11', 'Zato bi si ta mesec pisal 24 ur in KU 24 ur, skupaj 48 ur.', null),
   c('ne-podprto', 'U09', '2027-08', 'Avgusta imam delovno obvezo 110,4 h, to nanese 9 izmen.', null),
