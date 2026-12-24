@@ -167,6 +167,15 @@ export function proposeOpening(person: Person, leaveDays: number, hours: number)
   audit(person.id, 'user.opening_proposed', `${person.displayName}: dopust ${leaveDays} dni, ure ${hours}`);
 }
 
+/** The administrator sets their own opening balance directly: nobody else could confirm it. Audited. */
+export function setOwnOpening(person: Person, leaveDays: number, hours: number, annualLeaveDays?: number) {
+  const next: Person = { ...person, openingBalance: { month: OPENING_MONTH, leaveDays, hours } };
+  delete next.openingProposal;
+  if (annualLeaveDays !== undefined) next.annualLeaveDays = annualLeaveDays;
+  db.upsert('persons', next);
+  audit(person.id, 'user.opening_set_by_admin', `${person.displayName}: dopust ${leaveDays} dni, ure ${hours}${annualLeaveDays !== undefined ? `, kvota ${annualLeaveDays}` : ''} (admin sam sebi)`);
+}
+
 export function decideOpening(actorId: string, person: Person, confirm: boolean, reason = '') {
   const p = person.openingProposal;
   if (!p) return;
