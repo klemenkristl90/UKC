@@ -37,3 +37,4 @@ Klemen replaced the anonymised demo with REAL 2026 schedules (names, no e-mails/
 
 ## AI vnos želj (Moje želje)
 `src/domain/wishText.ts` (pravila, brez zunanje storitve, besedilo ostane v brskalniku, testi `wishText.test.ts`) + `src/modules/wishes/AiWishPanel.tsx` (»Napiši želje«, animiran vnos, Razveljavi vse). Če bo kdaj LLM, naj vrne isti `ParsedWishText`; ključ samo v Netlify nastavitvah.
+- Admin: `src/domain/adminText.ts` + `src/modules/schedule/AdminTextDialog.tsx` (»✦ Napiši v urnik«): oseba po mehkem ujemanju (tipkarske napake, brez velikih črk), vpraša ob dvoumnosti, »do konca meseca«; vpis prek `onEdit` (razveljavljivo, upošteva želje). Skupni bralnik: `parseClauses` v `wishText.ts`.

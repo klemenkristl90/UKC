@@ -23,6 +23,7 @@ import { JointView } from './JointView';
 import { PeopleGrid } from './PeopleGrid';
 import { PersonPanel } from './PersonPanel';
 import { PostsGrid } from './PostsGrid';
+import { AdminTextDialog } from './AdminTextDialog';
 import { Dialog, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today } from './today';
 import { isRostered } from '@/domain/persons';
@@ -33,7 +34,7 @@ const verLabel = (v: ScheduleVersion) => `v${v.number}${v.number === 1 ? ' (prvo
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
 interface WishHit { index: number; personId: string; date: string; value: string | null; hard: boolean; wish: string }
-type DialogKind = null | 'wish' | 'wishes' | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names';
+type DialogKind = null | 'wish' | 'wishes' | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names' | 'text';
 interface Toast { text: string; tone: 'err' | 'info'; n: number }
 
 export function SchedulePage() {
@@ -430,6 +431,7 @@ export function SchedulePage() {
             )}
             {editable && board.layout === 'people' && <button type="button" className="small" onClick={openWishes} title="Vpiše dopust, bolniško, izobraževanje in koriščenje ur iz oddanih želja v prazne celice">Vpiši želje</button>}
             {editable && board.layout === 'people' && <button type="button" className="small" onClick={makeProposal} title="Samodejno zapolni prazne celice glede na pokritost, želje, dopuste in pravila počitka">✨ Predlog po željah</button>}
+            {editable && board.layout === 'people' && <button type="button" className="small" onClick={() => setDialog('text')} title="Opiši z besedami, kaj naj se vpiše, npr. dopust od 24. do konca meseca">✦ Napiši v urnik</button>}
             {editable && assignments.length > 0 && <button type="button" className="small" onClick={() => setDialog('clear')}>Izprazni urnik</button>}
             {canEdit && <button type="button" className="small" onClick={() => setDialog('names')} title="Preveri, ali se imena v urniku ujemajo z osebami v bazi">Preveri imena</button>}
           </div>
@@ -511,6 +513,16 @@ export function SchedulePage() {
             <button type="button" onClick={() => { pending.current = null; setDialog(null); }}>Prekliči</button>
           </div>
         </Dialog>
+      )}
+      {dialog === 'text' && board && editable && (
+        <AdminTextDialog month={month} persons={persons.filter((p) => isRostered(p) && p.active)} assignments={assignments} types={types}
+          holidays={holidaysT} onClose={() => setDialog(null)}
+          onApply={(edits, ids) => {
+            setDialog(null);
+            setExtra((x) => ({ ...x, [key]: [...new Set([...(x[key] ?? []), ...ids])] }));
+            onEdit(edits);
+            notify(`Vpisanih celic: ${edits.length}. Razveljavi z Ctrl + Z.`);
+          }} />
       )}
       {dialog === 'clear' && board && (
         <Dialog title="Izprazni urnik" onClose={() => setDialog(null)}>

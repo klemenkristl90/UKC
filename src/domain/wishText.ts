@@ -30,9 +30,8 @@ export function fold(s: string): string {
   return s.toLowerCase().replace(/č/g, 'c').replace(/š/g, 's').replace(/ž/g, 'z').replace(/ć/g, 'c').replace(/đ/g, 'dj');
 }
 
-interface Keyword { re: RegExp; type: WishType; }
 // Order matters: the more specific phrases first. The text is folded (no diacritics) before matching.
-const KEYWORDS: Keyword[] = [
+const KEYWORDS: KeywordDef<WishType>[] = [
   { re: /(ne\s+(zelim|bi\s+hotel\w*|bi\s+rad\w*|morem|utegnem|bom)\s+(delat\w*\s+)?(nocn\w*|nocem|noc\w*|ponoci))|brez\s+noc\w*|ne\s+delam\s+ponoci/, type: 'XN' },
   { re: /(ne\s+(zelim|morem|utegnem|bom)\s+(delat\w*\s+)?(dnevn\w*|podnevi|dan\b))|brez\s+dnevn\w*/, type: 'XD' },
   { re: /(zelim|rad\s+bi|rada\s+bi|bi\s+hotel\w*|prosim)\s+(delat\w*\s+)?(nocn\w*|noc\b|nocem)/, type: 'WN' },
@@ -47,8 +46,8 @@ const KEYWORDS: Keyword[] = [
   { re: /zelim\s+(delat\w*\s+)?(dnevn\w*|dan)\b/, type: 'WD' },
 ];
 
-const NICE = /(ce\s+se\s+da|po\s+moznosti|raje|ni\s+nujno|ce\s+gre|ce\s+je\s+mogoce|zazeleno)/;
-const MUST = /(nujno|obvezno|res\s+ne|nikakor|absolutno)/;
+export const NICE = /(ce\s+se\s+da|po\s+moznosti|raje|ni\s+nujno|ce\s+gre|ce\s+je\s+mogoce|zazeleno)/;
+export const MUST = /(nujno|obvezno|res\s+ne|nikakor|absolutno)/;
 
 const MONTH_STEMS = ['januar', 'februar', 'marc', 'april', 'maj', 'junij', 'julij', 'avgust', 'september', 'oktober', 'november', 'december'];
 const WEEKDAY_STEMS: Array<[RegExp, number]> = [
@@ -56,11 +55,13 @@ const WEEKDAY_STEMS: Array<[RegExp, number]> = [
   [/cetrt\w*/, 3], [/petek|petk\w*/, 4], [/sobot\w*/, 5], [/nedelj\w*/, 6],
 ];
 
-interface Hit { index: number; end: number; type: WishType; }
+interface Hit<T = WishType> { index: number; end: number; type: T; }
 
-function keywordHits(text: string): Hit[] {
-  const hits: Hit[] = [];
-  for (const k of KEYWORDS) {
+export interface KeywordDef<T> { re: RegExp; type: T; }
+
+export function keywordHits<T = WishType>(text: string, defs: KeywordDef<T>[] = KEYWORDS as unknown as KeywordDef<T>[]): Hit<T>[] {
+  const hits: Hit<T>[] = [];
+  for (const k of defs) {
     const re = new RegExp(k.re.source, 'g');
     for (let m = re.exec(text); m; m = re.exec(text)) {
       const index = m.index, end = index + m[0].length;
@@ -75,7 +76,7 @@ function keywordHits(text: string): Hit[] {
 interface DateRef { from: number; to: number; start: number; end: number; month?: number; }
 
 /** Day numbers (with optional month) and ranges in a piece of folded text. */
-function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, number]> } {
+export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, number]> } {
   const tokenRe = /(?<![\d:])(\d{1,2})(?![\d:])(?:\s*\.\s*(\d{1,2})\s*\.(?!\d)|\s*\.?\s*(januar\w*|februar\w*|marc\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|september\w*|oktober\w*|november\w*|december\w*)|(\.)(?!\d))?/g;
   interface Tok { day: number; month?: number; start: number; end: number; hasDot: boolean; }
   const toks: Tok[] = [];
@@ -111,7 +112,7 @@ function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, number]
   return { refs, used };
 }
 
-function weekdaysIn(text: string): { days: number[]; label: string; spans: Array<[number, number]> } {
+export function weekdaysIn(text: string): { days: number[]; label: string; spans: Array<[number, number]> } {
   const days = new Set<number>();
   const spans: Array<[number, number]> = [];
   const labels: string[] = [];
@@ -131,16 +132,36 @@ function weekdaysIn(text: string): { days: number[]; label: string; spans: Array
 
 const dayLabel = (n: number) => `${n}.`;
 
-/** Parse the whole text for a month. Never throws; what is not understood goes to `unknown`. */
-export function parseWishText(input: string, month: YearMonth, holidays: Holiday[] = []): ParsedWishText {
-  const result: ParsedWishText = { items: [], unknown: [], otherMonth: [] };
+export interface ClauseItem<T> {
+  dates: ISODate[];
+  type: T;
+  priority: 'must' | 'nice';
+  /** The clause this came from (original spelling). */
+  source: string;
+  index: number;
+  daysLabel: string;
+  /** More than one day, or a weekday rule: not a single explicit date. */
+  expanded: boolean;
+}
+export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; otherMonth: string[]; }
+
+/** Split free text into clauses: new line, ";" or a sentence end (a period before a capital letter). */
+export function splitClauses(input: string): string[] {
+  return input.split(/\n+|;|[!?]+|\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
+}
+
+/** Generic reader: keywords (what), dates / weekdays (when). `clauses` may be given already pre-processed. */
+export function parseClauses<T>(
+  clauses: string[], month: YearMonth, holidays: Holiday[], defs: KeywordDef<T>[],
+  defaultPriority: (t: T) => 'must' | 'nice', skipHolidays: (t: T) => boolean,
+): ClauseResult<T> {
+  const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [] };
   const monthNo = Number(month.slice(5, 7));
   const all = monthDates(month);
-  const clauses = input.split(/\n+|;|[!?]+|\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
-  for (const clause of clauses) {
-    const text = fold(clause);
-    const hits = keywordHits(text);
-    if (!hits.length) { result.unknown.push(clause); continue; }
+  clauses.forEach((clause, index) => {
+    const text = fold(clause).replace(/do\s+konca\s+mesec\w*/g, 'do 31.');
+    const hits = keywordHits<T>(text, defs);
+    if (!hits.length) { result.unknown.push(clause); return; }
     const { refs } = dateRefs(text);
     const wd = weekdaysIn(text);
     const refTaken = new Set<DateRef>();
@@ -150,31 +171,32 @@ export function parseWishText(input: string, month: YearMonth, holidays: Holiday
       const nextStart = i + 1 < hits.length ? hits[i + 1].index : text.length;
       const pick = (lo: number, hi: number) => ({
         r: refs.filter((r) => r.start >= lo && r.end <= hi && !refTaken.has(r)),
-        w: wd.spans.map((s, si) => ({ s, si })).filter(({ s, si }) => s[0] >= lo && s[1] <= hi && !wdTaken.has(si)),
+        w: wd.spans.map((sp, si) => ({ sp, si })).filter(({ sp, si }) => sp[0] >= lo && sp[1] <= hi && !wdTaken.has(si)),
       });
       let { r, w } = pick(h.end, nextStart);
       if (!r.length && !w.length) ({ r, w } = pick(prevEnd, h.index));
       r.forEach((x) => refTaken.add(x));
       w.forEach(({ si }) => wdTaken.add(si));
       const scope = text.slice(prevEnd, nextStart);
-      const priority = NICE.test(scope) ? 'nice' : MUST.test(scope) ? 'must' : wishInfo(h.type).defaultPriority;
+      const priority = NICE.test(scope) ? 'nice' : MUST.test(scope) ? 'must' : defaultPriority(h.type);
       const dates = new Set<ISODate>();
       const labels: string[] = [];
       for (const x of r) {
         if (x.month !== undefined && x.month !== monthNo) {
-          result.otherMonth.push(clause.slice(x.start, x.end).trim() || `${x.from}.`);
+          result.otherMonth.push(text.slice(x.start, x.end).trim() || `${x.from}.`);
           continue;
         }
         const lo = Math.min(x.from, x.to), hi = Math.max(x.from, x.to);
-        const inRange = all.filter((d) => Number(d.slice(8)) >= lo && Number(d.slice(8)) <= hi);
-        if (!inRange.length || hi > all.length) { result.unknown.push(`${x.from}.${x.to !== x.from ? `–${x.to}.` : ''} (ni v tem mesecu)`); if (!inRange.length) continue; }
-        inRange.forEach((d) => dates.add(d));
-        labels.push(lo === hi ? dayLabel(lo) : `${lo}.–${hi}.`);
+        if (lo > all.length) { result.unknown.push(`${lo}. (ni v tem mesecu)`); continue; }
+        // A range that runs past the end of the month ends with the month ("do konca meseca").
+        all.filter((d) => Number(d.slice(8)) >= lo && Number(d.slice(8)) <= hi).forEach((d) => dates.add(d));
+        labels.push(lo === hi ? dayLabel(lo) : hi >= all.length ? `${lo}. do konca meseca` : `${lo}.–${hi}.`);
       }
+      let expanded = r.some((x) => x.from !== x.to);
       if (w.length) {
+        expanded = true;
         const set = new Set(w.map(({ si }) => {
-          const [a] = wd.spans[si];
-          const part = text.slice(a, wd.spans[si][1]);
+          const part = text.slice(wd.spans[si][0], wd.spans[si][1]);
           return /vikend|konec/.test(part) ? [5, 6] : WEEKDAY_STEMS.filter(([re]) => re.test(part)).map(([, n]) => n);
         }).flat());
         // "ob sobotah 5. in 12." means only those listed dates, so a weekday filter only adds days when no date is given.
@@ -187,15 +209,17 @@ export function parseWishText(input: string, month: YearMonth, holidays: Holiday
       }
       if (!dates.size) { if (!r.length || !labels.length) result.unknown.push(clause); return; }
       let list = [...dates].sort();
-      // Leave and education never land on public holidays by themselves.
-      if (h.type === 'LD' && list.length > 1) list = list.filter((d) => !isHoliday(d, holidays) || r.some((x) => x.from === x.to));
-      result.items.push({
-        dates: list, type: h.type, priority,
-        source: clause, daysLabel: labels.join(', ') || `${list.length} dni`,
-      });
+      if (skipHolidays(h.type) && list.length > 1) list = list.filter((d) => !isHoliday(d, holidays) || r.some((x) => x.from === x.to));
+      result.items.push({ dates: list, type: h.type, priority, source: clause, index, daysLabel: labels.join(', ') || `${list.length} dni`, expanded });
     });
-  }
+  });
   return result;
+}
+
+/** Parse the whole text for a month. Never throws; what is not understood goes to `unknown`. */
+export function parseWishText(input: string, month: YearMonth, holidays: Holiday[] = []): ParsedWishText {
+  const r = parseClauses<WishType>(splitClauses(input), month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD');
+  return { items: r.items.map(({ dates, type, priority, source, daysLabel }) => ({ dates, type, priority, source, daysLabel })), unknown: r.unknown, otherMonth: r.otherMonth };
 }
 
 /** Merge items so that a day appears only once; later items win (the text is read from left to right). */
