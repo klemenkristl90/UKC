@@ -459,7 +459,7 @@ export function SchedulePage() {
             if (plannedAt) {
               schedulePublish(version, plannedAt, me);
               setDialog(null);
-              notify(`Objava je načrtovana za ${new Date(plannedAt).toLocaleString('sl-SI')}. Izvede se, ko je urnik odprt pri skrbniku.`);
+              notify(`Objava je načrtovana za ${new Date(plannedAt).toLocaleString('sl-SI')}. Izvede strežnik, do 5 minut po izbranem času.`);
               return;
             }
             const res = publishVersion(version, board, rowPersons, valueLabel, me);
@@ -628,7 +628,7 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
         {later && (
           <div>
             <input type="datetime-local" name="publish-at" aria-label="Čas objave" value={when} onChange={(e) => setWhen(e.target.value)} />
-            <p className="note">Objava se izvede, ko ima skrbnik ali vodja urnika aplikacijo odprto. Če je ob izbranem času zaprta, se izvede ob naslednjem odprtju.</p>
+            <p className="note">Strežnik objavi urnik in pošlje obvestila ob izbranem času (preverja vsakih 5 minut, zato lahko traja do 5 minut dlje). Aplikacije ni treba imeti odprte.</p>
           </div>
         )}
       </fieldset>
