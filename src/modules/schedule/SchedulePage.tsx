@@ -17,7 +17,7 @@ import { crossUnitConflicts, uniqueAssignments, type UnitAssignment } from '@/do
 import type { Assignment, ScheduleVersion } from '@/domain/types';
 import { emptyStack, pushChange, redo, undo, type UndoStack } from '@/domain/undoStack';
 import {
-  applyBatch, buildBatch, buildLockBatch, createDraft, deleteDraft, publishVersion, setVersionStatus, type Batch, type CellEdit,
+  applyBatch, buildBatch, buildLockBatch, createDraft, deleteDraft, publishVersion, schedulePublish, setVersionStatus, type Batch, type CellEdit,
 } from './editor';
 import { JointView } from './JointView';
 import { PeopleGrid } from './PeopleGrid';
@@ -26,6 +26,8 @@ import { PostsGrid } from './PostsGrid';
 import { AdminTextDialog } from './AdminTextDialog';
 import { Dialog, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today } from './today';
+import { parsePlannedTime, shareLinks, shareMessage } from '@/domain/publishShare';
+import { appLink } from '@/ui/ShareButton';
 import { isRostered } from '@/domain/persons';
 import { canSeeBalance } from '@/domain/permissions';
 
@@ -34,7 +36,7 @@ const verLabel = (v: ScheduleVersion) => `v${v.number}${v.number === 1 ? ' (prvo
 const STATUS = { draft: 'osnutek', review: 'v pregledu', published: 'objavljen' } as const;
 type View = BoardId | 'ALL';
 interface WishHit { index: number; personId: string; date: string; value: string | null; hard: boolean; wish: string }
-type DialogKind = null | 'wish' | 'wishes' | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names' | 'text';
+type DialogKind = null | 'share' | 'wish' | 'wishes' | 'new' | 'publish' | 'compare' | 'delete' | 'clear' | 'past' | 'auto' | 'names' | 'text';
 interface Toast { text: string; tone: 'err' | 'info'; n: number }
 
 export function SchedulePage() {
@@ -373,6 +375,9 @@ export function SchedulePage() {
             )}
             {version && <span className={`badge ${version.status === 'published' ? '' : 'red'}`}>{STATUS[version.status]}</span>}
             {version?.publishedAt && <span className="note">objavljeno {formatDate(version.publishedAt.slice(0, 10))}</span>}
+            {version?.scheduledAt && version.status !== 'published' && (
+              <span className="note">načrtovana objava: {new Date(version.scheduledAt).toLocaleString('sl-SI')}{canEdit && <> <button type="button" className="small" onClick={() => { schedulePublish(version, null, me); notify('Načrtovana objava je preklicana.'); }}>Prekliči</button></>}</span>
+            )}
             {!canEdit && <span className="note">Samo za branje (objavljene različice).</span>}
             {canEdit && version && !isLatest && <span className="note">Starejša različica, samo za branje.</span>}
           </div>
@@ -381,6 +386,7 @@ export function SchedulePage() {
               {version && version.status === 'draft' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'review', me); notify('Osnutek je poslan v pregled.'); }}>Pošlji v pregled</button>}
               {version && version.status === 'review' && isLatest && <button type="button" className="small" onClick={() => { setVersionStatus(version, 'draft', me); notify('Vrnjeno v osnutek.'); }}>Vrni v osnutek</button>}
               {version && version.status !== 'published' && isLatest && <button type="button" className="small pri" onClick={() => setDialog('publish')}>Objavi</button>}
+              {version?.status === 'published' && <button type="button" className="small" onClick={() => setDialog('share')}>Deli urnik</button>}
               {visible.length > 1 && <button type="button" className="small" onClick={() => setDialog('compare')}>Primerjaj različici</button>}
               {(!latest || latest.status === 'published') && <button type="button" className="small" onClick={() => setDialog('new')}>Nov osnutek</button>}
               {version && version.status !== 'published' && isLatest && <button type="button" className="small" onClick={() => setDialog('delete')}>Izbriši osnutek</button>}
@@ -474,12 +480,21 @@ export function SchedulePage() {
       {dialog === 'publish' && board && version && (
         <PublishDialog board={board} version={version} previous={published} assignments={assignments} others={others}
           people={rowPersons.length} dates={dates} onClose={() => setDialog(null)}
-          onPublish={(ackNote) => {
+          onPublish={(ackNote, plannedAt) => {
             if (ackNote) audit(me, 'schedule.published_with_violations', `${version.unit} ${version.month} v${version.number}: ${ackNote}`);
+            if (plannedAt) {
+              schedulePublish(version, plannedAt, me);
+              setDialog(null);
+              notify(`Objava je načrtovana za ${new Date(plannedAt).toLocaleString('sl-SI')}. Izvede strežnik, do 5 minut po izbranem času.`);
+              return;
+            }
             const res = publishVersion(version, board, rowPersons, valueLabel, me);
-            setDialog(null);
+            setDialog('share');
             notify(`Objavljeno: v${version.number}. Obveščenih ${res.notified} oseb${res.changes ? `, sprememb v dnevniku: ${res.changes}` : ''}.`);
           }} />
+      )}
+      {dialog === 'share' && board && version && (
+        <ShareDialog text={shareMessage({ boardLabel: board.label, month: version.month, number: version.number, updated: version.number > 1, link: appLink('moj-urnik') })} onClose={() => setDialog(null)} />
       )}
       {dialog === 'compare' && board && (
         <CompareDialog board={board} versions={visible} current={version} all={all} label={valueLabel} names={nameOf}
@@ -620,7 +635,7 @@ function NewDraftDialog({ board, month, published, onClose, onCreate }: {
 
 function PublishDialog({ board, version, previous, assignments, others, people, dates, onClose, onPublish }: {
   board: Board; version: ScheduleVersion; previous: ScheduleVersion | undefined; assignments: Assignment[]; others: UnitAssignment[];
-  people: number; dates: string[]; onClose: () => void; onPublish: (ack: string | null) => void;
+  people: number; dates: string[]; onClose: () => void; onPublish: (ack: string | null, plannedAt: string | null) => void;
 }) {
   const types = useTable('shiftTypes');
   const rules = useTable('coverageRules');
@@ -639,6 +654,9 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
   }, [assignments, others, types, rules, holidays, all, board, dates, previous, version.month]);
   const critical = check.hard > 0 || check.gaps > 0;
   const [ack, setAck] = useState(false);
+  const [later, setLater] = useState(false);
+  const [when, setWhen] = useState('');
+  const planned = later ? parsePlannedTime(when, Date.now()) : null;
   const periods = useTable('periods');
   const submissions = useTable('wishSubmissions');
   const collecting = periods.some((p) => p.month === version.month && p.status === 'collecting');
@@ -663,8 +681,20 @@ function PublishDialog({ board, version, previous, assignments, others, people, 
           <span>Kršitve sem pregledal(a) in vseeno potrjujem objavo. Potrditev se zapiše v dnevnik.</span>
         </label>
       )}
+      <p className="note">Ob objavi urnik vidijo vsi zaposleni, v aplikaciji pa dobijo obvestilo (potisno, če so ga vklopili). Nato lahko urnik deliš na Viber.</p>
+      <fieldset className="sch-when">
+        <legend className="sch-vh">Kdaj objaviti</legend>
+        <label><input type="radio" name="publish-when" checked={!later} onChange={() => setLater(false)} /> Objavi zdaj</label>{' '}
+        <label><input type="radio" name="publish-when" checked={later} onChange={() => setLater(true)} /> Objavi ob izbranem času</label>
+        {later && (
+          <div>
+            <input type="datetime-local" name="publish-at" aria-label="Čas objave" value={when} onChange={(e) => setWhen(e.target.value)} />
+            <p className="note">Strežnik objavi urnik in pošlje obvestila ob izbranem času (preverja vsakih 5 minut, zato lahko traja do 5 minut dlje). Aplikacije ni treba imeti odprte.</p>
+          </div>
+        )}
+      </fieldset>
       <div className="row">
-        <button type="button" className="pri" disabled={critical && !ack} onClick={() => onPublish(critical ? `kršitve pravil: ${check.hard}, vrzeli pokritosti: ${check.gaps}` : null)}>Objavi v{version.number}</button>
+        <button type="button" className="pri" disabled={(critical && !ack) || (later && !planned)} onClick={() => onPublish(critical ? `kršitve pravil: ${check.hard}, vrzeli pokritosti: ${check.gaps}` : null, planned)}>{later ? `Načrtuj objavo v${version.number}` : `Objavi v${version.number}`}</button>
         <button type="button" onClick={onClose}>Prekliči</button>
       </div>
     </Dialog>
@@ -711,6 +741,32 @@ function CompareDialog({ board, versions, current, all, label, names, postLabel,
           </table>
         </div>
       )}
+    </Dialog>
+  );
+}
+
+/** After publishing (or on demand): the message for colleagues, sent from the admin's own device. */
+function ShareDialog({ text: initial, onClose }: { text: string; onClose: () => void }) {
+  const [text, setText] = useState(initial);
+  const [copied, setCopied] = useState(false);
+  const links = shareLinks(text);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); }
+    catch { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    setCopied(true); setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <Dialog title="Deli urnik" onClose={onClose}>
+      <p className="note">Aplikacija sama ne pošilja v Viber skupino: Viber tega ne dovoli brez plačljivega poslovnega računa. Pritisneš gumb, Viber se odpre z besedilom, ti pa izbereš skupino.</p>
+      <label htmlFor="sch-share-text" className="note">Besedilo sporočila</label>
+      <textarea id="sch-share-text" name="share-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} style={{ width: '100%' }} />
+      <div className="row">
+        <a className="btn pri" href={links.viber}>Odpri v Viberju</a>
+        <a className="btn" href={links.sms}>Sporočilo (SMS)</a>
+        <a className="btn" href={links.whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>
+        <button type="button" onClick={() => { void copy(); }}>{copied ? 'Kopirano ✓' : 'Kopiraj'}</button>
+        <button type="button" onClick={onClose}>Zapri</button>
+      </div>
     </Dialog>
   );
 }

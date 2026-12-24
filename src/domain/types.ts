@@ -227,6 +227,8 @@ export interface ScheduleVersion {
   createdBy: Id;
   createdAt: string;
   publishedAt?: string;
+  /** ISO time at which the admin's app publishes this version by itself (set from the publish dialog). */
+  scheduledAt?: string;
 }
 
 export interface Assignment {
