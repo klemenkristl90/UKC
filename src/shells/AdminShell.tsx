@@ -17,6 +17,7 @@ import type { AppRoute } from '@/ui/routes';
 import { Avatar } from '@/ui/Avatar';
 import { StatusChips } from '@/modules/other/StatusPanel';
 import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
+import { useScheduledPublish } from '@/modules/schedule/useScheduledPublish';
 import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
@@ -55,6 +56,7 @@ function useCounters(): Record<string, number> {
 export function AdminShell() {
   const { person, isAdmin, signInAs, hasRole } = useSession();
   const isEditor = !isAdmin && hasRole('unit_editor');
+  useScheduledPublish(isAdmin || isEditor);
   const route = useRoute();
   const persons = useTable('persons');
   const accounts = useTable('accounts');

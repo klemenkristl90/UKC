@@ -1,8 +1,9 @@
 // Writes of the schedule editor: cell edits as undoable batches, version workflow, publishing.
 import { audit, db, newId } from '@/data/db';
 import type { Assignment, AppNotification, Person, ScheduleVersion, WorkPost, YearMonth } from '@/domain/types';
-import { type Board, diffAssignments, diffPersons, latestPublished, nextVersionNumber } from '@/domain/schedule';
+import { BOARDS, boardPersons, type Board, diffAssignments, diffPersons, latestPublished, nextVersionNumber } from '@/domain/schedule';
 import { formatDate, formatMonth } from '@/domain/dates';
+import { dueVersions } from '@/domain/publishShare';
 import { nowIso } from './today';
 
 /** One cell edit in grid terms. people: row = person, col = date, value = code. posts: row = date, col = post, value = personId. */
@@ -116,7 +117,7 @@ export function publishVersion(version: ScheduleVersion, board: Board, people: P
   const versions = db.list('versions');
   const previous = latestPublished(versions, version.month, version.unit);
   const at = nowIso();
-  db.upsert('versions', { ...version, status: 'published', publishedAt: at });
+  db.upsert('versions', { ...version, status: 'published', publishedAt: at, scheduledAt: undefined });
 
   const label = `${board.label}, ${formatMonth(version.month)}`;
   const diff = previous ? diffAssignments(versionAssignments(previous.id), versionAssignments(version.id), board.layout) : [];
@@ -149,4 +150,30 @@ export function publishVersion(version: ScheduleVersion, board: Board, people: P
     }));
   }
   return { notified: notes.length, changes: diff.length };
+}
+
+/** Plan publishing of a draft for a later time (or cancel the plan with `null`). */
+export function schedulePublish(version: ScheduleVersion, at: string | null, actorId: string) {
+  if (version.status === 'published') return;
+  db.upsert('versions', { ...version, scheduledAt: at ?? undefined });
+  audit(actorId, at ? 'schedule.publish_scheduled' : 'schedule.publish_unscheduled', `${version.unit} ${version.month} v${version.number}${at ? `, ob ${at}` : ''}`);
+}
+
+/**
+ * Publish every version whose planned time has passed. Runs in an open admin session (see useScheduledPublish);
+ * nothing runs on the server while no admin has the app open.
+ */
+export function publishDue(actorId: string, nowMs: number = Date.now()): number {
+  const due = dueVersions(db.list('versions'), nowMs);
+  if (!due.length) return 0;
+  const persons = db.list('persons');
+  const assignments = db.list('assignments');
+  for (const v of due) {
+    const board = BOARDS.find((b) => b.unit === v.unit);
+    if (!board) continue;
+    const people = boardPersons(persons, board, assignments.filter((a) => a.versionId === v.id).map((a) => a.personId));
+    const names = new Map(persons.map((p) => [p.id, p.displayName]));
+    publishVersion(v, board, people, (x) => (x === null ? 'prazno' : board.layout === 'posts' ? names.get(x) ?? x : x), actorId);
+  }
+  return due.length;
 }
