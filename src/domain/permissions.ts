@@ -48,6 +48,7 @@ const EMPLOYEE: Grants = {
   'stats.read': 'own',
   'payslip.read': 'own',
   'profile.edit_contact': 'own',
+  'rotation_profile.edit': 'own', // rotating staff are ordinary employees now (decision 24. 12. 2026)
 };
 
 export const ROLE_GRANTS: Record<Role, Grants> = {
@@ -84,14 +85,16 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'wishes.read': 'unit',
     'absence_reason.read': 'unit',
   },
+  // Vodja UC: read-only insight into schedules, wishes and statistics; edits nothing (decision 24. 12. 2026).
   head: {
     'schedule.read_published': 'all',
     'schedule.read_draft': 'all',
+    'wishes.read': 'all',
     'stats.read': 'all',
-    'exceptions.approve': 'all',
   },
   employee: EMPLOYEE,
-  rotating: { ...EMPLOYEE, 'rotation_profile.edit': 'own' },
+  // Legacy role: no longer assignable, kept so existing accounts keep working. Same rights as employee.
+  rotating: EMPLOYEE,
 };
 
 export interface Subject {
@@ -176,10 +179,16 @@ export const canSeeContact = (isSuperadmin: boolean, meId: string | null | undef
 export const canSeePayslip = (s: Subject | null | undefined, ownerId: Id) => can(s, 'payslip.read', { ownerId });
 export const canEditSchedule = (s: Subject | null | undefined, unit: UnitId) => can(s, 'schedule.edit', { unit });
 
+/** Every role the code still understands (stored accounts may carry the legacy ones). */
 export const ALL_ROLES: Role[] = ['superadmin', 'unit_editor', 'head', 'employee', 'rotating'];
+/** Roles that can be given to somebody now: Vodja urnika, Vodja UC, Zaposleni. */
+export const ASSIGNABLE_ROLES: Role[] = ['superadmin', 'head', 'employee'];
+/** Legacy roles an existing account may still hold until the admin changes it (unit_editor is undecided: nobody loses editing rights silently). */
+export const LEGACY_ROLES: Role[] = ['unit_editor'];
 
-/** Role sets must stay sane: unit_editor needs units, others must not keep them. */
+/** Role sets must stay sane. 'rotating' becomes 'employee'; unit_editor survives only where it already exists and needs units. */
 export function normalizeRoles(roles: Role[], editorOf: UnitId[]): { roles: Role[]; editorOf: UnitId[] } {
-  const unique = ALL_ROLES.filter((r) => roles.includes(r));
+  const wanted = roles.map((r) => (r === 'rotating' ? 'employee' : r));
+  const unique = ALL_ROLES.filter((r) => r !== 'rotating' && wanted.includes(r));
   return { roles: unique, editorOf: unique.includes('unit_editor') ? [...new Set(editorOf)] : [] };
 }

@@ -39,10 +39,16 @@ describe('permission matrix', () => {
     expect(can(editor, 'schedule.edit')).toBe(true); // capability check for showing the editor
     expect(can({ ...editor, editorOf: [] }, 'schedule.edit')).toBe(false);
   });
-  it('head reads everything and approves exceptions, but edits nothing', () => {
+  it('Vodja UC reads schedules, wishes and statistics, but edits nothing', () => {
     expect(can(head, 'schedule.read_draft', { unit: 'EZB' })).toBe(true);
     expect(can(head, 'stats.read', { ownerId: 'X1' })).toBe(true);
-    expect(can(head, 'exceptions.approve')).toBe(true);
+    expect(can(head, 'wishes.read', { ownerId: 'X1' })).toBe(true);
+    expect(can(head, 'wishes.write', { ownerId: 'X1' })).toBe(false);
+    expect(can(head, 'schedule.edit', { unit: 'EZB' })).toBe(false);
+    expect(can(head, 'schedule.publish', { unit: 'EZB' })).toBe(false);
+    expect(can(head, 'exceptions.approve')).toBe(false);
+    expect(can(head, 'users.manage')).toBe(false);
+    expect(can(head, 'settings.manage')).toBe(false);
     expect(canEditSchedule(head, 'EZB')).toBe(false);
     expect(can(head, 'swaps.approve')).toBe(false);
   });
@@ -62,18 +68,20 @@ describe('permission matrix', () => {
     expect(can(employee, 'profile.edit_contact', { ownerId: 'B' })).toBe(true);
     expect(can(employee, 'profile.edit_contact', { ownerId: 'X1' })).toBe(false);
     expect(can(employee, 'profile.edit_employment', { ownerId: 'B' })).toBe(false);
-    expect(can(employee, 'rotation_profile.edit', { ownerId: 'B' })).toBe(false);
+    expect(can(employee, 'rotation_profile.edit', { ownerId: 'B' })).toBe(true);
+    expect(can(employee, 'rotation_profile.edit', { ownerId: 'X1' })).toBe(false);
   });
-  it('rotating = employee + rotation profile', () => {
+  it('legacy rotating = employee', () => {
     expect(can(rotating, 'wishes.write', { ownerId: 'R' })).toBe(true);
     expect(can(rotating, 'rotation_profile.edit', { ownerId: 'R' })).toBe(true);
     expect(can(rotating, 'rotation_profile.edit', { ownerId: 'B' })).toBe(false);
+    expect(scopeOf(rotating, 'wishes.read')).toBe(scopeOf(employee, 'wishes.read'));
   });
   it('roles add up to the widest scope', () => {
     expect(scopeOf(admin, 'wishes.read')).toBe('all');
     expect(scopeOf(editor, 'wishes.read')).toBe('unit');
     expect(scopeOf(employee, 'wishes.read')).toBe('own');
-    expect(scopeOf({ personId: 'H', roles: ['head'], editorOf: [] }, 'wishes.read')).toBe(null);
+    expect(scopeOf({ personId: 'H', roles: ['head'], editorOf: [] }, 'wishes.read')).toBe('all');
     expect(canSeeWishes(editor, { id: 'E', units: ['EZB'] })).toBe(true); // own wishes through the employee role
   });
 });
@@ -89,7 +97,7 @@ describe('privacy', () => {
       expect(check(admin, ownerEzb)).toBe(true);
       expect(check(editor, ownerEzp)).toBe(true);
       expect(check(editor, ownerEzb)).toBe(false);
-      expect(check(head, ownerEzb)).toBe(false);
+      expect(check(head, ownerEzb)).toBe(check === canSeeWishes); // Vodja UC sees wishes, not absence reasons
     }
   });
   it('health reasons: owner and admin only', () => {
@@ -108,6 +116,7 @@ describe('privacy', () => {
 describe('roles', () => {
   it('normalizes role sets', () => {
     expect(normalizeRoles(['employee', 'superadmin', 'employee'], ['EZP'])).toEqual({ roles: ['superadmin', 'employee'], editorOf: [] });
+    expect(normalizeRoles(['rotating'], [])).toEqual({ roles: ['employee'], editorOf: [] });
     expect(normalizeRoles(['unit_editor'], ['EZP', 'EZP'])).toEqual({ roles: ['unit_editor'], editorOf: ['EZP'] });
   });
   it('detects the last active superadmin', () => {

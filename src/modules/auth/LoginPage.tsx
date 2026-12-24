@@ -98,7 +98,7 @@ export function LoginPage({ embedded }: { embedded?: boolean }) {
               return (
                 <button key={pid} type="button" className="auth-quick-btn" onClick={() => { signInAs(a.personId, remember); if (['#prijava', '#registracija'].includes(window.location.hash)) navigate('urnik'); }}>
                   <Avatar person={p} size={44} />
-                  <span><b>{p.displayName}</b><span className="note">{a.roles.includes('superadmin') ? 'Admin urnika (pripravlja urnik)' : 'Zaposlena (pogled zaposlenega)'}</span></span>
+                  <span><b>{p.displayName}</b><span className="note">{a.roles.includes('superadmin') ? 'Vodja urnika (pripravlja urnik)' : 'Zaposlena (pogled zaposlenega)'}</span></span>
                   <span className="auth-quick-go" aria-hidden="true">›</span>
                 </button>
               );

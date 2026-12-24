@@ -271,7 +271,7 @@ export function scheduleSeed(): ModuleSeed {
   const accounts: UserAccount[] = newPersons.map((p) => {
     if (p.id === 'sch_KIR01') return account(p, ['unit_editor', 'employee'], ['EZP', 'MK']);
     if (p.id === 'sch_KOORD01') return account(p, ['unit_editor', 'employee'], ['PRIP']);
-    return account(p, [p.category === 'specialist' || p.category === 'specializant' ? 'employee' : 'rotating']);
+    return account(p, ['employee']);
   });
   const versions: ScheduleVersion[] = [
     { id: EZP_JAN_VERSION, month: '2027-01', unit: 'EZP', status: 'published', number: 1, createdBy: 'sch_KIR01', createdAt: '2026-12-19T09:00:00Z', publishedAt: '2026-12-23T09:00:00Z' },

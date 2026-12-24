@@ -44,9 +44,9 @@ export function seed(): ModuleSeed {
     accounts: [
       account('PRED01', 'active', ['head', 'employee']),
       account('UREJ01', 'active', ['unit_editor', 'employee'], { editorOf: ['EZP', 'MK'] }),
-      account('KROZ01', 'active', ['rotating']),
+      account('KROZ01', 'active', ['employee']),
       account('CAKA01', 'pending_approval', ['employee'], { createdAt: '2026-12-18T19:42:00Z' }),
-      account('POV01', 'invited', ['rotating'], { invitedBy: 'SPEC01', createdAt: '2026-12-19T09:15:00Z' }),
+      account('POV01', 'invited', ['employee'], { invitedBy: 'SPEC01', createdAt: '2026-12-19T09:15:00Z' }),
     ],
   };
 }
@@ -92,7 +92,7 @@ export function HeaderUser() {
     <div className="auth-header">
       <a className="auth-me" href="#profil" title="Moj profil">
         <b>{person.displayName}</b>
-        {role && <span className={`badge ${role === 'superadmin' ? 'red' : ''}`}>{role === 'superadmin' ? 'admin' : ROLE_LABELS[role]}</span>}
+        {role && <span className={`badge ${role === 'superadmin' ? 'red' : ''}`}>{ROLE_LABELS[role]}</span>}
       </a>
       <label className="note auth-switch-label" htmlFor="auth-switch">Demo: preklopi osebo</label>
       {switcher}

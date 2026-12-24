@@ -1,5 +1,6 @@
 // Who may read and write what. Enforced on the server for every request; the screens only mirror it.
-// Roles: superadmin (administrator), unit_editor (vodja / izdelovalec urnika), head, employee, rotating.
+// Roles: superadmin (Vodja urnika: everything), head (Vodja UC: read-only insight into wishes, schedules, statistics), employee.
+// Legacy: unit_editor keeps working for accounts that already have it; rotating counts as employee.
 type Row = Record<string, any>;
 export interface Me { personId: string; accountId: string; roles: string[]; editorOf: string[] }
 export type Tables = Record<string, Row[]>;
@@ -54,7 +55,9 @@ export function readable(t: Tables, me: Me): Tables {
     else if (name === 'audit') out[name] = admin(me) ? rows : rows.filter((a) => a.actorId === me.personId);
     else if (name === 'swaps') out[name] = admin(me) ? rows : rows.filter((s) => s.requesterId === me.personId || s.counterpartId === me.personId || (s.type === 'market' && s.status === 'waiting_counterpart'));
     else if (OWNED.has(name)) {
-      const all = admin(me) || (editor(me) && ['wishes', 'standingWishes', 'wishSubmissions', 'absences'].includes(name));
+      // Vodja UC reads wishes (not absences, which can carry health reasons, and not the private notes: stripped below).
+      const all = admin(me) || (editor(me) && ['wishes', 'standingWishes', 'wishSubmissions', 'absences'].includes(name))
+        || (head(me) && ['wishes', 'standingWishes', 'wishSubmissions'].includes(name));
       let list = all ? rows : rows.filter((r) => r.personId === me.personId);
       // The private note of a wish submission is for its owner and the administrator only.
       if (!admin(me)) list = list.map((r) => (r.personId === me.personId ? r : { ...r, freeText: undefined, note: undefined, decisionNote: undefined }));
