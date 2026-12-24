@@ -147,6 +147,7 @@ export function PersonPanel({ personId, month, assignments, versionLabel, showWi
             <p className="note">
               {sub.status === 'submitted' ? 'Oddano' : 'Osnutek, še ni oddano'}
               {sub.awayWholeMonth ? '. Ta mesec je odsoten/-na.' : ''}
+              {sub.wantedShiftsMin != null || sub.wantedShiftsMax != null ? ` Želi ${sub.wantedShiftsMin ?? 0} do ${sub.wantedShiftsMax ?? '∞'} izmen.` : ''}
               {sub.wantedDayShifts != null || sub.wantedNightShifts != null ? `. Želi ${sub.wantedDayShifts ?? 0} dnevnih in ${sub.wantedNightShifts ?? 0} nočnih.` : ''}
               {sub.noOvertime ? ' Ne želi nadur.' : ''}
             </p>

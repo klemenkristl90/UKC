@@ -86,7 +86,7 @@ export function carryRecurring(personId: string, month: YearMonth) {
     if (w.personId !== personId || !w.recurring || !w.date.startsWith(month)) continue;
     const date = `${next}-${w.date.slice(8, 10)}`;
     if (!nextDays.has(date) || have.has(date)) continue;
-    copies.push({ ...w, id: wishId(personId, date), date, recurring: true, carried: true, note: undefined, altGroup: undefined });
+    copies.push({ ...w, id: wishId(personId, date), date, recurring: true, carried: true, note: undefined, altGroup: undefined, pick: undefined, noConsecutive: undefined });
   }
   if (copies.length) {
     db.upsert('wishes', ...copies);
