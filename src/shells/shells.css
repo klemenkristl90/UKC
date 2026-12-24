@@ -127,15 +127,6 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .emp-main .sch-next{background:linear-gradient(135deg,var(--brand-soft),var(--bg));border-color:var(--brand)}
 .emp-main .sch-next .big{color:var(--brand);font-size:2.4rem;line-height:1.1}
 .emp-main .sch-today{border-left:4px solid var(--brand-bg)}
-.emp-main .sch-handover{grid-template-columns:1fr;gap:2px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.emp-main .sch-handover dt{margin-top:10px;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-.emp-main .sch-handover dd{display:block}
-.emp-main .sch-people{display:flex;flex-wrap:wrap;gap:6px 14px}
-.emp-main .sch-person{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-@media(min-width:720px){
-  .emp-main .sch-handover{grid-template-columns:200px 1fr;gap:10px 16px}
-  .emp-main .sch-handover dt{margin-top:0}
-}
 .emp-bar .active{background:var(--brand-soft)}
 .emp-bar .active::before{display:none}
 .emp-bar a,.emp-bar button{border-radius:12px;margin:4px 2px;min-height:52px}

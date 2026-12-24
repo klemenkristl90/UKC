@@ -65,22 +65,27 @@ export function MySchedulePage() {
     const ids = new Set(published.map((v) => v.id));
     return assignments.filter((a) => ids.has(a.versionId));
   }, [published, assignments]);
-  const People = ({ ids }: { ids: string[] }) => ids.length ? (
-    <span className="sch-people">{ids.map((id) => {
-      const p = byId.get(id);
-      return <span key={id} className="sch-person"><Avatar person={p ?? { displayName: id }} size={26} />{p?.displayName ?? id}</span>;
-    })}</span>
-  ) : <span className="note">ni podatka</span>;
+  const Row = ({ id }: { id: string }) => {
+    const p = byId.get(id);
+    return <li className="sch-tl-person"><Avatar person={p ?? { displayName: id }} size={30} /><span className="sch-tl-name">{p?.displayName ?? id}</span></li>;
+  };
   const Handover = ({ s }: { s: MyShift }) => {
     // Sick leave, leave and days off: none of these properties (decision of 21. 12. 2026).
     if (s.kind !== 'shift') return null;
     const h = handoverFor(s, person?.id ?? '', allPublished, types, holidays);
+    const stage = (cls: string, title: string, ids: string[], empty: string) => (
+      <li className={`sch-tl-stage ${cls}`}>
+        <span className="sch-tl-dot" aria-hidden="true" />
+        <h4>{title}</h4>
+        {ids.length ? <ul className="sch-tl-people">{ids.map((id) => <Row key={id} id={id} />)}</ul> : <p className="note">{empty}</p>}
+      </li>
+    );
     return (
-      <dl className="sch-handover">
-        <dt>Kdo dela z mano</dt><dd>{h.with.length ? <People ids={h.with} /> : <span className="note">sam(a) v izmeni</span>}</dd>
-        <dt>Od koga prevzamem</dt><dd><People ids={h.from} /></dd>
-        <dt>Komu predam</dt><dd><People ids={h.to} /></dd>
-      </dl>
+      <ol className="sch-tl" aria-label="Prej, zdaj, potem">
+        {stage('before', 'Prevzamem od', h.from, 'ni podatka')}
+        {stage('now', 'Delam z', h.with, 'sam(a) v izmeni')}
+        {stage('after', 'Predam', h.to, 'ni podatka')}
+      </ol>
     );
   };
   const [calMsg, setCalMsg] = useState('');
