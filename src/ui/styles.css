@@ -1205,3 +1205,11 @@ table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
   .app-header .status-chips{flex-wrap:wrap;gap:6px}
   .app-header .status-chips .chip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* Imenik: 44 px touch targets, filter, empty state */
+.dir-filter select{min-height:44px}
+.dir-search input{min-height:44px}
+.dir-bar .seg button{min-height:44px}
+.dir-line a,.dir-line button{min-height:44px;display:inline-flex;align-items:center}
+.dir-empty{display:grid;gap:8px;justify-items:center}
+.dir-empty button{min-height:44px}

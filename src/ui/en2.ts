@@ -565,4 +565,12 @@ export const EN_MORE: Record<string, string> = {
   "Nočna izmena": "Night shift",
   "Predpostavka (ni potrjeno)": "Assumption (not confirmed)",
   "Te podatke urejaš na zavihku": "You edit this data on the tab",
+  "Vodja UC": "Head of the emergency centre",
+  "Pomočnik vodje UC": "Deputy head",
+  "Vodja urnika": "Schedule manager",
+  "Po skupinah": "By group",
+  "Počisti iskanje": "Clear search",
+  "V imeniku še ni oseb.": "The directory has no people yet.",
+  "Ni zadetkov za izbrani iskalni niz ali kategorijo.": "No results for this search or category.",
+  "Mentor:": "Mentor:",
 };
