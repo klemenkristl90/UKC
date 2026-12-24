@@ -2,6 +2,7 @@
 // Generators are pure functions in ./lib and src/domain/ical.ts; this file only wires them to the UI.
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
+import { api, ApiError } from '@/data/remote';
 import { useTable } from '@/data/db';
 import { formatMonth } from '@/domain/dates';
 import type { ScheduleVersion, UnitId, YearMonth } from '@/domain/types';
@@ -109,6 +110,27 @@ function XlsxPanel({ data, tables }: { data: ScheduleExport; tables: ScheduleTab
       setResult({ ok: false, message: `Excela ni bilo mogoče pripraviti: ${e instanceof Error ? e.message : String(e)}` });
     }
   };
+  // Google Sheet in the shared Drive folder: the server holds the Google key; the page only sends the finished workbook.
+  const [google, setGoogle] = useState<{ ready: boolean; missing: string | null } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  useEffect(() => { api<{ ready: boolean; missing: string | null }>('/google-sheet').then(setGoogle, () => setGoogle(null)); }, []);
+  const createSheet = async () => {
+    if (!lib || !built) return;
+    setBusy(true); setConfirming(false); setSheetUrl(null);
+    try {
+      const bytes = lib.writeXlsx(built.workbook, new Date());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const name = lib.xlsxFileName(data).replace(/\.xlsx$/, '');
+      const res = await api<{ url: string }>('/google-sheet', { name, xlsx: btoa(bin) });
+      setSheetUrl(res.url);
+      setResult({ ok: true, message: `Google Sheet »${name}« je ustvarjen v skupni mapi.` });
+    } catch (e) {
+      setResult({ ok: false, message: e instanceof ApiError ? e.message : `Google Sheeta ni bilo mogoče ustvariti: ${e instanceof Error ? e.message : String(e)}` });
+    } finally { setBusy(false); }
+  };
   const copy = async (mode: 'values' | 'formulas') => {
     if (!lib || !sheet) return;
     setResult(await copyText(lib.sheetTsv(sheet, mode, separator), `list ${sheet.name} ${mode === 'formulas' ? 's formulami (prilepi v celico A1)' : '(vrednosti)'}`));
@@ -120,6 +142,19 @@ function XlsxPanel({ data, tables }: { data: ScheduleExport; tables: ScheduleTab
         <button className="pri" onClick={save} disabled={!built}>Prenesi Excel (.xlsx)</button>
         <button onClick={() => copy('values')} disabled={!sheet}>Kopiraj list (vrednosti)</button>
         <button onClick={() => copy('formulas')} disabled={!sheet}>Kopiraj list s formulami</button>
+        {google && (
+          confirming ? (
+            <>
+              <span className="note">Ustvarim Google Sheet z imeni zaposlenih v skupni mapi?</span>
+              <button className="pri" onClick={createSheet} disabled={busy}>Da, ustvari</button>
+              <button onClick={() => setConfirming(false)}>Prekliči</button>
+            </>
+          ) : (
+            <button onClick={() => setConfirming(true)} disabled={!built || busy || !google.ready} title={google.ready ? undefined : 'Povezava z Googlom še ni nastavljena (glej docs/google-sheet.md).'}>
+              {busy ? 'Ustvarjam …' : 'Ustvari Google Sheet'}
+            </button>
+          )
+        )}
         <Field label="Ločilo v formulah">
           {(id) => (
             <select id={id} value={separator} onChange={(e) => setSeparator(e.target.value as ',' | ';')}>
@@ -134,6 +169,8 @@ function XlsxPanel({ data, tables }: { data: ScheduleExport; tables: ScheduleTab
         Formule so zapisane v datoteki; razponi se ustvarijo samodejno, zato ni zamaknjenih razponov ali #REF!. Barve so pogojno oblikovanje po kodi.
       </p>
       <Status result={result} />
+      {sheetUrl && <p><a href={sheetUrl} target="_blank" rel="noopener noreferrer">Odpri Google Sheet</a></p>}
+      {google && !google.ready && <p className="note">Google Sheet: povezava še ni nastavljena, manjka {google.missing}.</p>}
       {error && <p className="exports-status warn">Modula za Excel ni bilo mogoče naložiti: {error}</p>}
       {built && sheet && grid && (
         <>

@@ -2,6 +2,7 @@
 // Storage: Postgres when DATABASE_URL is set, otherwise Netlify Blobs (no configuration). No secret lives in the source code.
 import { getStore } from '@netlify/blobs';
 import type { Env, Mail, SeedData } from '../../server/core';
+import { makeSheets } from '../../server/googleDrive';
 import { makePush } from '../../server/push';
 import { BlobsStore, PgStore, type Store } from '../../server/store';
 import seed from '../../server/seed.generated.json';
@@ -63,6 +64,7 @@ export function makeEnv(extra: Partial<Env> = {}): Env {
     seed: () => seed as unknown as SeedData, secure: true, mail: mailer(), origin: process.env.URL, push,
     // UC_DEMO=0 in the site's environment variables = real use: no demo people, first administrator from ADMIN_EMAIL / ADMIN_PASSWORD.
     demo: process.env.UC_DEMO !== '0',
+    sheets: makeSheets({ keyJson: process.env.GOOGLE_SERVICE_ACCOUNT_JSON, oauth: { clientId: process.env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET, refreshToken: process.env.GOOGLE_OAUTH_REFRESH_TOKEN }, folderId: process.env.GOOGLE_DRIVE_FOLDER_ID }),
     firstAdmin: process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD ? { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD } : undefined,
     ...extra,
   };
