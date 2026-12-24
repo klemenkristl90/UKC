@@ -85,6 +85,9 @@ test.describe('C. Urnik', () => {
     await expect(publish).toBeDisabled();
     await dialog(admin).locator('input[name=publish-ack]').check();
     await publish.click();
+    // After publishing the share dialog offers the message for Viber; nothing is sent from here.
+    await expect(dialog(admin)).toContainText('Deli urnik');
+    await admin.keyboard.press('Escape');
     await expect(dialog(admin)).toHaveCount(0);
     await saved(admin);
 
