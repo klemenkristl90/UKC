@@ -35,6 +35,15 @@ export const WISH_TYPES: WishTypeInfo[] = [
   { type: 'MENTOR', code: 'MD', label: 'Mentorski dan', tone: 'ext', defaultPriority: 'must' },
 ];
 const INFO = new Map(WISH_TYPES.map((t) => [t.type, t]));
+/** A stored wish row that the screens can show: known type and a real calendar date. Anything else is ignored. */
+export function isValidWish(w: { type?: unknown; date?: unknown } | null | undefined): boolean {
+  if (!w || typeof w.type !== 'string' || !INFO.has(w.type as WishType) || typeof w.date !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w.date);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
 export function wishInfo(type: WishType): WishTypeInfo {
   return INFO.get(type) ?? WISH_TYPES[0];
 }

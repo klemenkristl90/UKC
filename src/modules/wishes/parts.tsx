@@ -1,4 +1,5 @@
 // Shared pieces of the wishes module: calendar, obligation counter, read-only submission summary.
+import { useWishRows } from './validWishes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTable } from '@/data/db';
 import { today } from './today';
@@ -15,7 +16,7 @@ export const shortDate = (d: ISODate) => `${dayOf(d)}. ${Number(d.slice(5, 7))}.
 
 /** Everything the calendar needs for one person and month, read from the tables. */
 export function usePersonMonth(personId: string, month: YearMonth) {
-  const wishes = useTable('wishes');
+  const wishes = useWishRows();
   const standingWishes = useTable('standingWishes');
   const holidays = useTable('holidays');
   return useMemo(() => {

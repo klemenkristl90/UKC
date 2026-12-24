@@ -14,6 +14,7 @@ import {
   CalendarLegend, CounterPanel, MonthSelect, SubmissionSummary, useCounter, usePersonMonth, WEEKDAYS_LONG, WishCalendar, wishText,
 } from './parts';
 import { formatDateTime, today } from './today';
+import { CommitField } from './CommitField';
 import { AiWishPanel } from './AiWishPanel';
 
 export type EditorMode = 'self' | 'admin';
@@ -257,8 +258,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
               ))}
               {selManual?.wishId && (editable || selManual.note) && (
                 <label className="wi-field"><span>Opomba k temu dnevu (vidi jo samo admin urnika)</span>
-                  <input value={selManual.note ?? ''} maxLength={120} disabled={!editable} placeholder="neobvezno"
-                    onChange={(e) => patchWish(selManual.wishId!, { note: e.target.value || undefined })} /></label>
+                  <CommitField key={selManual.wishId} value={selManual.note ?? ''} maxLength={120} disabled={!editable} placeholder="neobvezno"
+                    onCommit={(v) => patchWish(selManual.wishId!, { note: v || undefined })} /></label>
               )}
               {selCancelled.map((o) => {
                 const sw = myStanding.find((s) => s.id === o.standingId);
@@ -279,8 +280,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
                 <fieldset className="wi-form" disabled={!editable}>
                   <legend className="wi-vh">Opomba za admina</legend>
                   <label className="wi-field"><span>Opomba za admina (vidi jo samo admin urnika)</span>
-                    <textarea rows={3} value={submission?.freeText ?? ''} maxLength={600} placeholder="Kar ne gre v koledar."
-                      onChange={(e) => patchSubmission(person.id, month, { freeText: e.target.value })} /></label>
+                    <CommitField multiline rows={3} key={`${person.id}${month}`} value={submission?.freeText ?? ''} maxLength={600} placeholder="Kar ne gre v koledar."
+                      onCommit={(v) => patchSubmission(person.id, month, { freeText: v })} /></label>
                 </fieldset>
               ) : (
                 <SubmissionSummary submission={submission} showNote />

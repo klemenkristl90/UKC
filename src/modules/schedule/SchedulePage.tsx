@@ -1,9 +1,10 @@
 // Schedule editor page: month / unit / version pickers, version workflow and the grid of the chosen unit.
+import { useWishRows } from '@/modules/wishes/validWishes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable, audit } from '@/data/db';
 import { coverage } from '@/domain/coverage';
-import { proposeSchedule, type Proposal } from '@/domain/autoSchedule';
+import { proposalDates, proposeSchedule, type Proposal } from '@/domain/autoSchedule';
 import { describeWish, wishConflict, wishesForPerson } from '@/domain/scheduleWishes';
 import { wishEntries, type WishEntriesResult } from '@/domain/wishEntries';
 import { scheduleTargets } from '@/domain/scheduleTargets';
@@ -50,7 +51,7 @@ export function SchedulePage() {
   const posts = useTable('posts');
   const types = useTable('shiftTypes');
   const periods = useTable('periods');
-  const wishesT = useTable('wishes');
+  const wishesT = useWishRows();
   const standingT = useTable('standingWishes');
   const submissionsT = useTable('wishSubmissions');
   const rulesT = useTable('coverageRules');
@@ -310,7 +311,7 @@ export function SchedulePage() {
     const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
     const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT });
     const targets = new Map(aims.map((t) => [t.personId, t.entries]));
-    const res = proposeSchedule({ month, dates, people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
+    const res = proposeSchedule({ month, dates: proposalDates(dates, today()), people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
     const edits = [...fromWishes.entries.map((e) => ({ rowId: e.personId, colId: e.date, value: e.code })), ...res.edits];
     setProposal({ ...res, edits, fromWishes: fromWishes.entries.length, occupied: fromWishes.occupied, who: [...new Set(edits.map((e) => e.rowId))], elsewhere: aims.filter((t) => t.basis === 'history').map((t) => t.personId) });
     setDialog('auto');

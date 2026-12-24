@@ -296,3 +296,32 @@ describe('wish change summary', () => {
     expect(summarizeWishDiff(diffWishes([], [1, 2, 3, 4, 5, 6, 7].map((d) => item(d, 'X'))))).toMatch(/in še 1 sprememba$/);
   });
 });
+
+describe('isValidWish (invalid rows must not break pages)', () => {
+  it('rejects unknown type, impossible dates and non-strings', async () => {
+    const { isValidWish } = await import('./wishes');
+    expect(isValidWish({ type: 'LD', date: '2027-02-10' })).toBe(true);
+    expect(isValidWish({ type: 'ZZZ', date: '2027-02-10' })).toBe(false);
+    expect(isValidWish({ type: 'X', date: '2027-02-31' })).toBe(false);
+    expect(isValidWish({ type: 'X', date: '<img>' })).toBe(false);
+    expect(isValidWish({ type: 'X', date: undefined })).toBe(false);
+  });
+  it('wishesForPerson ignores bad rows', async () => {
+    const { wishesForPerson } = await import('./scheduleWishes');
+    const rows = [
+      { id: '1', personId: 'p', date: '2027-02-10', type: 'ZZZ', priority: 'must' },
+      { id: '2', personId: 'p', date: '2027-02-11', type: 'X', priority: 'must' },
+    ] as never;
+    const m = wishesForPerson('p', ['2027-02-10', '2027-02-11'], rows, []);
+    expect([...m.keys()]).toEqual(['2027-02-11']);
+  });
+});
+
+describe('formatDate with a bad value', () => {
+  it('does not print undefined / NaN', async () => {
+    const { formatDate } = await import('./dates');
+    expect(formatDate('a' as never)).toBe('neveljaven datum');
+    expect(formatDate(undefined as never)).toBe('neveljaven datum');
+    expect(formatDate('2027-02-05')).toBe('5. 2. 2027');
+  });
+});

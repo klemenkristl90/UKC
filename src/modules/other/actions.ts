@@ -5,7 +5,7 @@ import type { Absence, Assignment, ISODate, OpenShift, Role, SickReport, SwapReq
 import { formatDate } from '@/domain/dates';
 import { evaluateSwap, simulateSwap, type SwapContext, type SwapOp } from '@/domain/swaps';
 import { absenceImpact } from '@/domain/absences';
-import { overlappingReport, shiftKey } from '@/domain/sick';
+import { earliestSickDate, overlappingReport, shiftKey } from '@/domain/sick';
 import { rankReplacements, type ReplacementCandidate } from '@/domain/replacements';
 import { latestPublished, nowIso, publishedAssignments, today, versionForDate } from './published';
 
@@ -242,10 +242,15 @@ const periodLabel = (from: ISODate, to: ISODate) => (from === to ? formatDate(fr
  * Unannounced sick leave goes to the admin at once. The schedule of the person stays as it is until the admin
  * confirms. The reason is never asked for, and nothing about health goes into the audit or notifications.
  */
+/** Today, or yesterday for a person on a night shift that started yesterday. */
+export function sickEarliest(personId: string): ISODate {
+  return earliestSickDate(personId, today(), publishedAssignments(db.list('versions'), db.list('assignments')), db.list('shiftTypes'));
+}
+
 export function reportSick(actorId: string, personId: string, from: ISODate, to: ISODate): Result {
   if (!from || !to) return err('Izberi dan ali obdobje.');
   if (to < from) return err('Datum "do" je pred datumom "od".');
-  if (from < today()) return err('Bolniško lahko prijaviš od danes naprej. Za pretekle dni se obrni na admina.');
+  if (from < sickEarliest(personId)) return err('Bolniško lahko prijaviš od danes naprej (po nočni izmeni od včeraj). Za pretekle dni se obrni na admina.');
   if (to > addDaysIso(from, 60)) return err('Obdobje je predolgo (največ 60 dni).');
   if (overlappingReport(db.list('sickReports'), personId, from, to)) return err('Za te dni je prijava že oddana in čaka na admina.');
   const shifts = shiftsInPeriod(personId, from, to);

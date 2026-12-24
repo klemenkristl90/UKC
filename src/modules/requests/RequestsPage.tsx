@@ -120,6 +120,9 @@ function RequestCard({ r, name, own, admin, adminId, onEdit, onResult, deciderNa
           {r.status === 'submitted' && <ShareButton route="odsotnosti" text={shareText(r)} />}
         </div>
       )}
+      {admin && own && isOpen(r) && r.status !== 'draft' && (
+        <p className="note req-warn" role="note">Svoje zahteve ne moreš potrditi sam(a): počakaj na drugega administratorja ali vodjo UC.</p>
+      )}
       {canDecide && (
         <div className="req-decide">
           {(() => { const hit = shiftsInPeriod(r); return hit.length ? <p className="note req-warn" role="note">V tem času ima že objavljene izmene: {hit.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ')}. Ob potrditvi se sprostijo in čakajo na zamenjavo.</p> : null; })()}
