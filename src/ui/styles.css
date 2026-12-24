@@ -1111,3 +1111,26 @@ div.auth-screen.auth-split{background:radial-gradient(90% 70% at 12% 8%,color-mi
 button.auth-quick-btn>span.auth-quick-go{flex:0 0 auto;display:block;margin-left:auto}
 button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
 .auth-split .auth-brand-mobile .app-mark{background:#fff;color:var(--brand-bg)}
+
+/* AI vnos želja ("Napiši želje") */
+.ai-panel{margin:14px 0;border-left:4px solid var(--brand)}
+.ai-title{margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.ai-spark{color:var(--brand);display:inline-block;animation:ai-twinkle 2.4s ease-in-out infinite}
+.ai-examples{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.ai-run.ai-busy{position:relative;overflow:hidden}
+.ai-run.ai-busy::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);animation:ai-sweep 1.1s linear infinite}
+.ai-reading{margin:8px 0;font-weight:600}
+.ai-dots::after{content:"";animation:ai-dots 1.2s steps(4,end) infinite}
+.ai-steps{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.ai-step{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;opacity:.55;transition:opacity .25s,background .25s}
+.ai-step.ai-busy{opacity:1;background:var(--soft)}
+.ai-step.ai-ok{opacity:1;animation:ai-pop .35s ease-out}
+.ai-mark{width:1.2em;text-align:center;font-weight:800}
+.ai-step.ai-ok .ai-mark{color:var(--ok)}
+.wi-day.wi-pulse{animation:ai-pulse 1.1s ease-out 2}
+@keyframes ai-twinkle{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.25) rotate(20deg)}}
+@keyframes ai-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes ai-dots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+@keyframes ai-pop{0%{transform:translateY(4px) scale(.98)}100%{transform:none}}
+@keyframes ai-pulse{0%{box-shadow:0 0 0 0 var(--brand)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.ai-spark,.ai-run.ai-busy::after,.ai-dots::after,.ai-step.ai-ok,.wi-day.wi-pulse{animation:none}}
