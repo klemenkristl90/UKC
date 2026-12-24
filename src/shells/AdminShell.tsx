@@ -36,7 +36,7 @@ const PERSON_NAV: [path: string, label: string][] = [
   ['uradni-urnik', 'Uradni urnik'], ['statistika', 'Statistika'], ['placa', 'Plača'], ['imenik', 'Imenik'], ['profil', 'Profil'],
 ];
 
-const BAR_LABEL: Record<string, string> = { menjave: 'Menjave', urnik: 'Urnik', 'moj-mesec': 'Moje želje' };
+const BAR_LABEL: Record<string, string> = { menjave: 'Menjave', urnik: 'Urnik', 'uradni-urnik': 'Urnik', 'moj-mesec': 'Moje želje' };
 
 /** Schedule editor (vodja urnika): the editor plus their own personal pages. */
 const EDITOR_NAV: [path: string, label: string][] = [['urnik', 'Urnik (urejanje)'], ...PERSON_NAV];
@@ -74,7 +74,7 @@ export function AdminShell() {
     .map(([path, label]) => ({ route: ROUTES.find((r) => r.path === path), label }))
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
   // Phone: the same bottom bar as the employee app (three places and "Več", which opens the full menu).
-  const bar = isEditor || isHead ? ['urnik', 'moj-urnik', 'menjave'] : asPerson ? ['moj-urnik', 'moj-mesec', 'menjave'] : ['plosca', 'urnik', 'menjave'];
+  const bar = isEditor || isHead ? ['urnik', 'moj-urnik', 'menjave'] : asPerson ? ['moj-urnik', 'moj-mesec', 'menjave', 'uradni-urnik'] : ['plosca', 'urnik', 'menjave'];
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
   // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
   const current = pickRoute(allowed, tabRoute(route), isEditor || isHead ? 'urnik' : asPerson ? START_AS_PERSON : START);

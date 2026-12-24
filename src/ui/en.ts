@@ -11,7 +11,7 @@ export const EN: Record<string, string> = {
   'Podatki so anonimizirani. Ponastavitev povrne začetno stanje demo podatkov.': 'Data are anonymised. Reset restores the initial demo data.',
   'Ponastavi demo': 'Reset demo',
   // my schedule
-  'ni podatka': 'no data', 'Kdo dela z mano': 'Who works with me', 'sam(a) v izmeni': 'alone on the shift', 'Od koga prevzamem': 'I take over from', 'Komu predam': 'I hand over to',
+  'ni podatka': 'no data', 'Kdo dela z mano': 'Who works with me', 'sam(a) v izmeni': 'alone on the shift', 'Prevzamem od': 'I take over from', 'Delam z': 'I work with', 'Predam': 'I hand over to', 'Prej, zdaj, potem': 'Before, now, after',
   'Ni prijavljene osebe.': 'Nobody is signed in.', 'vikend / praznik': 'weekend / holiday', 'Danes': 'Today', 'Danes nimaš izmene.': 'No shift today.',
   'Naslednja izmena': 'Next shift', 'V objavljenih urnikih nimaš prihodnjih izmen.': 'No upcoming shifts in the published schedules.', 'Prihajajoče': 'Upcoming',
   'Nimaš prihajajočih izmen v objavljenih urnikih.': 'No upcoming shifts in the published schedules.', 'Prejšnji mesec': 'Previous month', 'Naslednji mesec': 'Next month',
