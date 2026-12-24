@@ -143,7 +143,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
         {phase === 'done' && steps.length > 0 && <p className="wi-flash">Vpisano: {total === 1 ? '1 dan' : `${total} dni`}. Preveri koledar in na koncu pritisni Oddaj želje.</p>}
         {phase === 'done' && steps.length === 0 && <p className="wi-banner">Nisem našel nobene želje, ki bi jo lahko vpisal. Poskusi z datumom ali dnevom v tednu, npr. »prosto 8.« ali »ob sobotah ne morem«.</p>}
         {phase === 'done' && extras.wanted && <p className="wi-flash">Želeno število izmen: {extras.wanted.min != null && extras.wanted.max != null ? (extras.wanted.min === extras.wanted.max ? `${extras.wanted.min}` : `${extras.wanted.min} do ${extras.wanted.max}`) : extras.wanted.min != null ? `vsaj ${extras.wanted.min}` : `največ ${extras.wanted.max}`}. Vpisano pod »Število izmen«.</p>}
-        {notes.otherMonth.length > 0 && phase === 'done' && <p className="wi-banner">Ni vpisano v {formatMonth(month)} (drug mesec): {notes.otherMonth.join(', ')}.</p>}
+        {notes.otherMonth.length > 0 && phase === 'done' && <p className="wi-banner">Ni vpisano za {formatMonth(month)} (drug mesec): {notes.otherMonth.join(', ')}.</p>}
         {phase === 'done' && extras.other.map((o) => (
           <p key={o.month} className="wi-banner">
             {saved.includes(o.month)
