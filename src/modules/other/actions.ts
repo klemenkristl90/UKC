@@ -373,7 +373,7 @@ export function withdrawSick(actorId: string, id: string): Result {
 
 export function candidatesFor(o: Pick<OpenShift, 'date' | 'code' | 'fromPersonId'>): ReplacementCandidate[] {
   const ctx = context();
-  return rankReplacements({ date: o.date, code: o.code, absentPersonId: o.fromPersonId }, ctx.persons, ctx.assignments, ctx.types, ctx.holidays);
+  return rankReplacements({ date: o.date, code: o.code, absentPersonId: o.fromPersonId }, ctx.persons, ctx.assignments, ctx.types, ctx.holidays, db.list('wishes'));
 }
 
 export function sendOffers(actorId: string, openId: string, personIds: string[]): Result {

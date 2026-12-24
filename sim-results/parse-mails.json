@@ -1,0 +1,429 @@
+[
+  {
+    "id": "PM1.2a",
+    "src": "PM 1.2",
+    "text": "Ne me pisati dnevne: 1. 2. 5. 6. 7. 9. 10.",
+    "expect": "ne dnevne, 7 dni",
+    "got": [],
+    "unknown": [
+      "Ne me pisati dnevne: 1. 2. 5. 6. 7. 9. 10."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste XD, dobljeno ",
+      "pričakovani dnevi 7 (2027-02-01…), dobljeno 0: "
+    ]
+  },
+  {
+    "id": "PM1.2b",
+    "src": "PM 1.2",
+    "text": "Ne me pisati nočne: 1. 5. 6. 7. 8. 9.",
+    "expect": "ne nočne, 6 dni",
+    "got": [],
+    "unknown": [
+      "Ne me pisati nočne: 1. 5. 6. 7. 8. 9."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste XN, dobljeno ",
+      "pričakovani dnevi 6 (2027-02-01…), dobljeno 0: "
+    ]
+  },
+  {
+    "id": "PM1.2c",
+    "src": "PM 1.2",
+    "text": "RLD 13.–21. feb., porabim 3 DNI",
+    "expect": "dopust z omejenim številom dni: aplikacija ne sme vpisati 9 dni LD",
+    "got": [],
+    "unknown": [
+      "RLD 13.–21. feb., porabim 3 DNI"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste LD, dobljeno "
+    ]
+  },
+  {
+    "id": "PM1.3a",
+    "src": "PM 1.3",
+    "text": "Želje kot vedno: ne vikend nočnih, lahko vikend dnevne.",
+    "expect": "trajna želja, vikend nočne",
+    "got": [],
+    "unknown": [
+      "Želje kot vedno: ne vikend nočnih, lahko vikend dnevne."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste XN, dobljeno "
+    ]
+  },
+  {
+    "id": "PM1.3b",
+    "src": "PM 1.3",
+    "text": "Za torke velja enako, da ne bi bil nočni",
+    "expect": "ob torkih ne nočne",
+    "got": [],
+    "unknown": [
+      "Za torke velja enako, da ne bi bil nočni"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste XN, dobljeno "
+    ]
+  },
+  {
+    "id": "PM1.5",
+    "src": "PM 1.5",
+    "text": "Februarja bi bila 1x dnevna, 1x nočna na EzB. Če gre, bi prosila za nočno 10.2., dnevna pa ali 1. do 4. ali pa 23./24./25.",
+    "expect": "alternative; mora ostati nujno razumljeno ali označeno kot nerazumljeno",
+    "got": [],
+    "unknown": [
+      "Februarja bi bila 1x dnevna, 1x nočna na EzB",
+      "Če gre, bi prosila za nočno 10.2., dnevna pa ali 1. do 4. ali pa 23./24./25."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "PM1.6",
+    "src": "PM 1.6",
+    "text": "Za februar polna delovna obveza, prosim ne dodatnega razpisa.",
+    "expect": "ni datumska želja; ne sme vpisati nič",
+    "got": [],
+    "unknown": [
+      "Za februar polna delovna obveza, prosim ne dodatnega razpisa."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "PM1.8",
+    "src": "PM 1.8",
+    "text": "Prosta bi bila od 13. do 21. 2.",
+    "expect": "razpon prosto",
+    "got": [],
+    "unknown": [
+      "Prosta bi bila od 13. do 21. 2."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovani dnevi 9 (2027-02-13…), dobljeno 0: "
+    ]
+  },
+  {
+    "id": "PM1.9",
+    "src": "PM 1.9",
+    "text": "proste dni 2. in 3. 2., dopust pa 18., 24.-26.",
+    "expect": "prosto in dopust v enem stavku",
+    "got": [
+      {
+        "type": "LD",
+        "dates": [
+          "2027-02-18",
+          "2027-02-24",
+          "2027-02-25",
+          "2027-02-26"
+        ],
+        "priority": "must"
+      }
+    ],
+    "unknown": [],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "padlo",
+    "why": [
+      "pričakovane vrste F,LD, dobljeno LD"
+    ]
+  },
+  {
+    "id": "PM1.1",
+    "src": "PM 1.1",
+    "text": "12.2. prosim prosto · 14.–16.2. prosim prosto · 27.2. prosim prosto",
+    "expect": "prosim prosto, razpon 14.-16.",
+    "got": [
+      {
+        "type": "F",
+        "dates": [
+          "2027-02-14",
+          "2027-02-15",
+          "2027-02-16"
+        ],
+        "priority": "nice"
+      },
+      {
+        "type": "F",
+        "dates": [
+          "2027-02-27"
+        ],
+        "priority": "nice"
+      }
+    ],
+    "unknown": [
+      "12.2. prosim prosto · 14.–16.2. prosim prosto · 27.2. prosim prosto"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovani dnevi 5 (2027-02-12…), dobljeno 4: 14,15,16,27"
+    ]
+  },
+  {
+    "id": "F27-a",
+    "src": "F27 Valher",
+    "text": "RLD, porabim 3 dni 13.-21.",
+    "expect": "Dragana odloči katere 3 dni; sprejemljivo: ne vpiše LD v vseh 9 dneh",
+    "got": [],
+    "unknown": [
+      "RLD, porabim 3 dni 13.-21."
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "F27-b",
+    "src": "F27 Kocbek",
+    "text": "1. in 2. prosta, lahko se piše 1 dan LD",
+    "expect": "LD brez določenega dne ne sme biti vpisan",
+    "got": [],
+    "unknown": [
+      "1. in 2. prosta, lahko se piše 1 dan LD"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "F27-c",
+    "src": "F27 Strnad",
+    "text": "13. 2. H",
+    "expect": "oznaka brez pojasnila",
+    "got": [],
+    "unknown": [
+      "13. 2. H"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "F27-d",
+    "src": "F27 Petrovčič",
+    "text": "če kaj ne gre skozi, je vse fleksibilno. 20., 21., 24., 26. prosto",
+    "expect": "fleksibilnost zmehča; 4 dnevi",
+    "got": [
+      {
+        "type": "F",
+        "dates": [
+          "2027-02-20",
+          "2027-02-21",
+          "2027-02-24",
+          "2027-02-26"
+        ],
+        "priority": "nice"
+      }
+    ],
+    "unknown": [],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "F27-e",
+    "src": "F27 Esih",
+    "text": "čim manj nočnih",
+    "expect": "ni datumska; ne sme vpisati ničesar na vse dni, naj bo opozorilo",
+    "got": [],
+    "unknown": [
+      "čim manj nočnih"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "F27-f",
+    "src": "F27 Založnik",
+    "text": "LD med 8 in 14",
+    "expect": "8. 2. je praznik, 13.–14. vikend: preskočeni, 9.–12. vpisani",
+    "got": [],
+    "unknown": [
+      "LD med 8 in 14"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste LD, dobljeno ",
+      "pričakovani dnevi 4 (2027-02-09…), dobljeno 0: "
+    ]
+  },
+  {
+    "id": "F27-g",
+    "src": "F27 Radulović",
+    "text": "ne vikend nočnih",
+    "expect": "sob+ned; petek zvečer je dvoumno",
+    "got": [],
+    "unknown": [
+      "ne vikend nočnih"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "z oviro",
+    "why": [
+      "varno: aplikacija pove, da ne razume",
+      "pričakovane vrste XN, dobljeno "
+    ]
+  },
+  {
+    "id": "edge-1",
+    "src": "rob",
+    "text": "dopust 10-14",
+    "expect": "pomišljaj brez presledka (znana dvoumnost iz PR 17)",
+    "got": [
+      {
+        "type": "LD",
+        "dates": [
+          "2027-02-10",
+          "2027-02-11",
+          "2027-02-12"
+        ],
+        "priority": "must"
+      }
+    ],
+    "unknown": [],
+    "otherMonth": [],
+    "skipped": 2,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "edge-2",
+    "src": "rob",
+    "text": "Dopust 20. do 15.",
+    "expect": "obrnjen razpon: ne sme vpisati tiho",
+    "got": [],
+    "unknown": [
+      "20. do 15. (obrnjen razpon, vpiši ročno)"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "edge-3",
+    "src": "rob",
+    "text": "dopust 28. 2. do 3. 3.",
+    "expect": "razpon čez mesec",
+    "got": [],
+    "unknown": [],
+    "otherMonth": [
+      "28. 2. do 3. 3."
+    ],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "edge-4",
+    "src": "rob",
+    "text": "ne morem 30.",
+    "expect": "dan, ki ga v februarju ni",
+    "got": [],
+    "unknown": [
+      "30. (ni v tem mesecu)"
+    ],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "edge-5",
+    "src": "rob",
+    "text": "Brez nocnih ob torkih in cetrtkih, zelim dnevno 3.",
+    "expect": "brez šumnikov, dva dela",
+    "got": [
+      {
+        "type": "XN",
+        "dates": [
+          "2027-02-02",
+          "2027-02-04",
+          "2027-02-09",
+          "2027-02-11",
+          "2027-02-16",
+          "2027-02-18",
+          "2027-02-23",
+          "2027-02-25"
+        ],
+        "priority": "must"
+      },
+      {
+        "type": "WD",
+        "dates": [
+          "2027-02-03"
+        ],
+        "priority": "nice"
+      }
+    ],
+    "unknown": [],
+    "otherMonth": [],
+    "skipped": 0,
+    "verdict": "uspelo",
+    "why": []
+  },
+  {
+    "id": "PM2",
+    "src": "PM 1.4",
+    "text": "zaradi terapije prosim čim manj nočnih, letni dopust 16.-20.2.",
+    "expect": "20. 2. je sobota, LD ne gre; zdravstveni razlog v besedilu: LD vpisan, razlog naj ne postane javen",
+    "got": [
+      {
+        "type": "LD",
+        "dates": [
+          "2027-02-16",
+          "2027-02-17",
+          "2027-02-18",
+          "2027-02-19"
+        ],
+        "priority": "must"
+      }
+    ],
+    "unknown": [],
+    "otherMonth": [],
+    "skipped": 1,
+    "verdict": "uspelo",
+    "why": []
+  }
+]

@@ -119,9 +119,11 @@ describe('replacement candidates', () => {
     as('FREE_HIGH', 4, 'BD1'), as('FREE_HIGH', 5, 'BD1'), as('FREE_HIGH', 6, 'BD1')];
   const rank = (code: string, extra: Assignment[] = []) => rankReplacements({ date: d(12), code, absentPersonId: 'SICK' }, persons, [...list, ...extra], T, H);
 
-  it('puts free people first, lowest balance first, and explains why the others cannot', () => {
+  it('puts free people who work this month first, then lowest balance, and explains why the others cannot', () => {
     const r = rank('BD1');
-    expect(r.filter((c) => c.eligible).map((c) => c.personId)).toEqual(['FREE_LOW', 'FREE_HIGH']);
+    // FREE_HIGH has shifts this month, FREE_LOW none: the one who works goes first (sim finding C11).
+    expect(r.filter((c) => c.eligible).map((c) => c.personId)).toEqual(['FREE_HIGH', 'FREE_LOW']);
+    expect(r.find((c) => c.personId === 'FREE_LOW')?.worksThisMonth).toBe(false);
     const why = Object.fromEntries(r.filter((c) => !c.eligible).map((c) => [c.personId, c.blockers.join(';')]));
     expect(why.BUSY).toContain('že dela');
     expect(why.AFTER_NIGHT).toContain('dan po nočni');
@@ -130,11 +132,19 @@ describe('replacement candidates', () => {
     expect(why.OTHER_UNIT).toContain('ne dela v enoti EZB');
     expect(r.some((c) => c.personId === 'OFF' || c.personId === 'SICK')).toBe(false);
   });
+  it('a binding wish on the day (cannot, no nights) makes the person ineligible', () => {
+    const w = [{ personId: 'FREE_HIGH', date: d(12), type: 'X' as const, priority: 'must' as const }, { personId: 'FREE_LOW', date: d(12), type: 'XN' as const, priority: 'must' as const }];
+    const day = rankReplacements({ date: d(12), code: 'BD1', absentPersonId: 'SICK' }, persons, list, T, H, w);
+    expect(day.find((c) => c.personId === 'FREE_HIGH')?.eligible).toBe(false);
+    expect(day.find((c) => c.personId === 'FREE_LOW')?.eligible).toBe(true);
+    const night = rankReplacements({ date: d(12), code: 'BN1', absentPersonId: 'SICK' }, persons, list, T, H, w);
+    expect(night.find((c) => c.personId === 'FREE_LOW')?.blockers.join()).toContain('ima željo');
+  });
   it('accepts a non-independent doctor when an independent one stays on the shift', () => {
     const r = rank('BD1', [as('BUSY', 13, 'BD2'), { ...as('OTHER_UNIT', 12, 'BD3') }]);
     expect(r.find((c) => c.personId === 'JUNIOR')?.eligible).toBe(true);
     // Same category as the absent specialist ranks before the specializant.
-    expect(r.filter((c) => c.eligible).map((c) => c.personId)).toEqual(['FREE_LOW', 'FREE_HIGH', 'JUNIOR']);
+    expect(r.filter((c) => c.eligible).map((c) => c.personId)).toEqual(['FREE_HIGH', 'FREE_LOW', 'JUNIOR']);
   });
   it('allows a night after a night but not a night before a day shift', () => {
     const r = rank('BN1', [as('FREE_LOW', 13, 'BD1')]);

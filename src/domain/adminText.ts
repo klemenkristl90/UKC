@@ -11,9 +11,9 @@ import { fold, keywordHits, levenshtein, parseClauses, splitClauses, type Keywor
 export type CellValue = string | null;
 
 const WORDS: KeywordDef<CellValue>[] = [
-  { re: /letni\s+dopust|dopust\w*|oddih\w*|pocitnic\w*/, type: 'LD' },
+  { re: /letni\s+dopust|dopust\w*|oddih\w*|pocitnic\w*|\bld\b/, type: 'LD' },
   { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*|\bsi\b/, type: 'SI' },
-  { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b/, type: 'BS' },
+  { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b|\bbs\b/, type: 'BS' },
   { re: /koriscenj\w*\s+ur|koriscenj\w*|prosti\s+dan\w*|\bku\b/, type: 'KU' },
   { re: /nega\s+otrok\w*|\bnega\b|porodniska\w*/, type: 'NEGA' },
   { re: /studijsk\w*\s+dopust\w*|studijsk\w*/, type: 'ŠD' },
