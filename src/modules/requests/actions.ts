@@ -133,7 +133,7 @@ function apply(r: StaffRequest, adminId: string): string {
 export function decideRequest(adminId: string, id: string, approve: boolean, comment: string): Result {
   const r = db.get('requests', id);
   if (!r || !['submitted', 'in_review'].includes(r.status)) return { ok: false, message: 'O tej zahtevi ni več mogoče odločati.' };
-  if (r.personId === adminId) return { ok: false, message: 'Svoje zahteve ne moreš potrditi sam(a).' };
+  // Vodja urnika (the only administrator) confirms their own requests too; the server lets only that role decide.
   if (!approve && comment.trim().length < 3) return { ok: false, message: 'Pri zavrnitvi napiši razlog.' };
   // A confirmed month is closed: a correction of hours waits until the administrator reopens it.
   if (approve && r.type === 'hours' && db.list('monthConfirmations').some((c) => c.month === r.from.slice(0, 7))) return { ok: false, message: 'Mesec je že potrjen. Popravka ni več mogoče vpisati.' };
