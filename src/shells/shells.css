@@ -156,7 +156,7 @@ a.emp-avatar:hover .avatar{filter:brightness(.95)}
 .emp-top .status-chips{order:0;flex:none}
 .status-chips .chip{border-color:var(--line);background:var(--soft)}
 .emp-main{max-width:1180px;padding-top:20px}
-.emp-bar{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+.emp-bar{grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
 .emp-bar a,.emp-bar button{min-height:56px;border-radius:14px;margin:0;font-size:12px;font-weight:500;gap:4px;padding:0 2px}
 .emp-bar .active{background:var(--brand-soft);color:var(--brand);font-weight:700}
 .emp-sheet[popover]{border-radius:24px 24px 0 0;border-top:0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));max-height:85dvh;overflow-y:auto}
