@@ -46,6 +46,8 @@ export function addMonths(ym: YearMonth, n: number): YearMonth {
 }
 /** Slovenian format: "5. 1. 2027". */
 export function formatDate(date: ISODate): string {
+  // A bad stored value must not show "undefined. undefined. NaN".
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'neveljaven datum';
   const [y, m, d] = date.split('-').map(Number);
   return `${d}. ${m}. ${y}`;
 }

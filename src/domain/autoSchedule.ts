@@ -41,6 +41,11 @@ export interface Proposal {
 const AWAY = new Set(['X', 'LD', 'SI', 'BS', 'KU', 'EXT', 'F']);
 const entryHours = 12;
 
+/** A proposal never fills days that are already over: in the current month only today and later. */
+export function proposalDates(dates: ISODate[], today: ISODate): ISODate[] {
+  return dates.filter((d) => d >= today);
+}
+
 export function proposeSchedule(inp: ProposalInput): Proposal {
   const map = shiftTypeMap(inp.types);
   const maxRun = inp.maxConsecutive ?? 4;

@@ -1,4 +1,5 @@
 // Admin dashboard: who submitted wishes, reminders, lock/unlock, open requests, per-day summary.
+import { useWishRows } from './validWishes';
 import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { audit, db, useTable } from '@/data/db';
@@ -24,7 +25,7 @@ export function BoardPage() {
   const periods = useTable('periods');
   const personsAll = useTable('persons');
   const submissions = useTable('wishSubmissions');
-  const wishes = useTable('wishes');
+  const wishes = useWishRows();
   const standing = useTable('standingWishes');
   const holidays = useTable('holidays');
   const notifications = useTable('notifications');

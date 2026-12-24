@@ -38,7 +38,7 @@ const KEYWORDS: KeywordDef<WishType>[] = [
   { re: /(zelim|rad\s+bi|rada\s+bi|bi\s+hotel\w*|prosim)\s+(delat\w*\s+)?(dnevn\w*|dan\b|podnevi)/, type: 'WD' },
   { re: /ne\s+morem|ne\s+utegnem|ne\s+bom\s+(na\s+voljo|delal\w*|prisotn\w*)|nisem\s+na\s+voljo|ne\s+delam|ne\s+moremo|zasedeno|zasedena|zaseden|nedosegljiv\w*/, type: 'X' },
   { re: /dopust\w*|letni\s+dopust|oddih\w*|pocitnic\w*/, type: 'LD' },
-  { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*|\bsi\b/, type: 'SI' },
+  { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*/, type: 'SI' },
   { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b/, type: 'BS' },
   { re: /mentorsk\w*|mentor\w*/, type: 'MENTOR' },
   { re: /prosto|prost\s+dan|prostih?\b|zelim\s+prost\w*|free/, type: 'F' },
@@ -54,6 +54,9 @@ const WEEKDAY_STEMS: Array<[RegExp, number]> = [
   [/ponedeljk\w*/, 0], [/torek|torkih|torka|torku|torke\b/, 1], [/sred[aeiou]\b|sredah|sredo/, 2],
   [/cetrt\w*/, 3], [/petek|petk\w*/, 4], [/sobot\w*/, 5], [/nedelj\w*/, 6],
 ];
+
+const WD_WORD = 'ponedeljk\\w*|torek|torkih|torka|torku|sred[aeiou]\\b|sredah|sredo|cetrt\\w*|petek|petk\\w*|sobot\\w*|nedelj\\w*';
+const AMBIGUOUS = new RegExp(`\\brazen\\b|\\b(prv\\w+|drug\\w+|tretj\\w+|cetrt\\w+|zadnj\\w+)\\s+(${WD_WORD})|(${WD_WORD})\\s*(do|-|–)\\s*(${WD_WORD})|\\d\\s*/\\s*\\d`);
 
 interface Hit<T = WishType> { index: number; end: number; type: T; }
 
@@ -88,7 +91,7 @@ export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, 
     if (m[2] !== undefined) {
       month = Number(m[2]);
       // "10. 14." is two days, not a date with month 14.
-      if (month < 1 || month > 12) { month = undefined; end = m.index + m[1].length + 1; }
+      if (month < 1 || month > 12 || month === day + 1) { month = undefined; end = m.index + m[1].length + 1; tokenRe.lastIndex = end; }
     }
     if (m[3]) month = MONTH_STEMS.findIndex((s) => m[3].startsWith(s.slice(0, 3))) + 1 || undefined;
     if (day < 1 || day > 31) continue;
@@ -96,15 +99,18 @@ export function dateRefs(text: string): { refs: DateRef[]; used: Array<[number, 
   }
   const refs: DateRef[] = [];
   const used: Array<[number, number]> = [];
+  // "5, 6 in 7": plain numbers joined by a comma or "in" are days when they form a list.
+  const joined = (i: number) => i >= 0 && i + 1 < toks.length && /^\s*(,|in)\s*$/.test(text.slice(toks[i].end, toks[i + 1].start));
+  const listed = (i: number) => joined(i) || joined(i - 1);
   for (let i = 0; i < toks.length; i++) {
     const a = toks[i];
     const b = toks[i + 1];
     const between = b ? text.slice(a.end, b.start) : '';
-    if (b && (a.hasDot || b.hasDot) && /^\s*(-|–|do)\s*$/.test(between)) {
+    if (b && /^\s*(-|–|do)\s*$/.test(between)) {
       refs.push({ from: a.day, to: b.day, start: a.start, end: b.end, month: b.month ?? a.month });
       used.push([a.start, b.end]);
       i++;
-    } else if (a.hasDot) {
+    } else if (a.hasDot || listed(i)) {
       refs.push({ from: a.day, to: a.day, start: a.start, end: a.end, month: a.month });
       used.push([a.start, a.end]);
     }
@@ -147,7 +153,7 @@ export interface ClauseResult<T> { items: ClauseItem<T>[]; unknown: string[]; ot
 
 /** Split free text into clauses: new line, ";" or a sentence end (a period before a capital letter). */
 export function splitClauses(input: string): string[] {
-  return input.split(/\n+|;|[!?]+|\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
+  return input.split(/\n+|;|[!?]+|(?<!\d)\.(?=\s+[A-ZČŠŽ])/).map((c) => c.trim()).filter(Boolean);
 }
 
 /** Generic reader: keywords (what), dates / weekdays (when). `clauses` may be given already pre-processed. */
@@ -158,10 +164,13 @@ export function parseClauses<T>(
   const result: ClauseResult<T> = { items: [], unknown: [], otherMonth: [] };
   const monthNo = Number(month.slice(5, 7));
   const all = monthDates(month);
+  const addUnknown = (u: string) => { if (!result.unknown.includes(u)) result.unknown.push(u); };
   clauses.forEach((clause, index) => {
     const text = fold(clause).replace(/do\s+konca\s+mesec\w*/g, 'do 31.');
     const hits = keywordHits<T>(text, defs);
     if (!hits.length) { result.unknown.push(clause); return; }
+    // Phrases that are easy to misread (exceptions, ordinals, weekday ranges, "15/1"): never guess.
+    if (AMBIGUOUS.test(text)) { result.unknown.push(`${clause} (nejasno, vpiši ročno)`); return; }
     const { refs } = dateRefs(text);
     const wd = weekdaysIn(text);
     const refTaken = new Set<DateRef>();
@@ -186,8 +195,10 @@ export function parseClauses<T>(
           result.otherMonth.push(text.slice(x.start, x.end).trim() || `${x.from}.`);
           continue;
         }
-        const lo = Math.min(x.from, x.to), hi = Math.max(x.from, x.to);
-        if (lo > all.length) { result.unknown.push(`${lo}. (ni v tem mesecu)`); continue; }
+        // A reversed range ("30. do 2.") spans two months: do not guess.
+        if (x.from > x.to) { addUnknown(`${text.slice(x.start, x.end).trim()} (obrnjen razpon, vpiši ročno)`); continue; }
+        const lo = x.from, hi = x.to;
+        if (lo > all.length) { addUnknown(`${lo}. (ni v tem mesecu)`); continue; }
         // A range that runs past the end of the month ends with the month ("do konca meseca").
         all.filter((d) => Number(d.slice(8)) >= lo && Number(d.slice(8)) <= hi).forEach((d) => dates.add(d));
         labels.push(lo === hi ? dayLabel(lo) : hi >= all.length ? `${lo}. do konca meseca` : `${lo}.–${hi}.`);
@@ -205,9 +216,10 @@ export function parseClauses<T>(
           labels.push(wd.label || 'izbrani dnevi v tednu');
         } else {
           for (const d of [...dates]) if (!set.has(weekday(d))) dates.delete(d);
+          if (!dates.size) { addUnknown(`${clause} (dan v tednu se ne ujema z datumom)`); return; }
         }
       }
-      if (!dates.size) { if (!r.length || !labels.length) result.unknown.push(clause); return; }
+      if (!dates.size) { if (!r.length) addUnknown(clause); return; }
       let list = [...dates].sort();
       if (skipHolidays(h.type) && list.length > 1) list = list.filter((d) => !isHoliday(d, holidays) || r.some((x) => x.from === x.to));
       result.items.push({ dates: list, type: h.type, priority, source: clause, index, daysLabel: labels.join(', ') || `${list.length} dni`, expanded });

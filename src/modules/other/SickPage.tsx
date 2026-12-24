@@ -8,7 +8,7 @@ import { formatDate } from '@/domain/dates';
 import { isRostered } from '@/domain/persons';
 import { SICK_STATUS_LABEL, shiftKey } from '@/domain/sick';
 import {
-  acceptOffer, assignOpenShift, candidatesFor, closeOpenShift, confirmSick, declineOffer, impactOf, rejectSick, reportSick,
+  acceptOffer, assignOpenShift, candidatesFor, closeOpenShift, confirmSick, declineOffer, impactOf, rejectSick, reportSick, sickEarliest,
   sendOffers, shiftsInPeriod, withdrawSick, type Result, type SickChoice,
 } from './actions';
 import { today } from './published';
@@ -66,7 +66,8 @@ function ReportForm({ meId, staffView }: { meId: string; staffView: boolean }) {
   const [to, setTo] = useState(today());
   const [result, setResult] = useState<Result | null>(null);
   const who = staffView ? personId : meId;
-  const valid = !!from && !!to && to >= from && from >= today();
+  const earliest = sickEarliest(who);
+  const valid = !!from && !!to && to >= from && from >= earliest;
   const shifts = useMemo(() => (valid ? shiftsInPeriod(who, from, to) : []), [valid, who, from, to, assignments]);
   const submit = () => {
     const r = reportSick(meId, who, from, to);
@@ -85,10 +86,11 @@ function ReportForm({ meId, staffView }: { meId: string; staffView: boolean }) {
         </Field>
       )}
       <div className="ot-dates">
-        <Field label="Od"><input type="date" value={from} min={today()} onChange={(e) => { setFrom(e.target.value); if (!to || to < e.target.value) setTo(e.target.value); setResult(null); }} /></Field>
+        <Field label="Od"><input type="date" value={from} min={earliest} onChange={(e) => { setFrom(e.target.value); if (!to || to < e.target.value) setTo(e.target.value); setResult(null); }} /></Field>
         <Field label="Do"><input type="date" value={to} min={from || today()} onChange={(e) => { setTo(e.target.value); setResult(null); }} /></Field>
       </div>
-      {from && from < today() && <p className="note red">Datum je v preteklosti (danes je {formatDate(today())}). Za pretekle dni se obrni na admina.</p>}
+      {earliest < today() && <p className="note">Nočna izmena od včeraj: prijaviš lahko tudi včerajšnji datum.</p>}
+      {from && from < earliest && <p className="note red">Datum je v preteklosti (danes je {formatDate(today())}). Za pretekle dni se obrni na admina.</p>}
       {from && to && to < from && <p className="note red">Datum "do" je pred datumom "od".</p>}
       {valid && (
         <div className="ot-impact" aria-live="polite">

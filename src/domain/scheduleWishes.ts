@@ -2,6 +2,7 @@
 // which background the cell gets and whether an entry goes against a wish.
 import type { ISODate, ShiftType, StandingWish, Wish, WishType } from './types';
 import { weekday } from './dates';
+import { isValidWish } from './wishes';
 
 export interface DayWish {
   type: WishType;
@@ -39,10 +40,10 @@ export function wishesForPerson(
     if (cur) { if (!cur.some((c) => c.type === w.type)) cur.push(w); } else out.set(date, [w]);
   };
   for (const w of wishes) {
-    if (w.personId !== personId || !inRange.has(w.date)) continue;
+    if (w.personId !== personId || !inRange.has(w.date) || !isValidWish(w)) continue;
     push(w.date, { type: w.type, priority: w.priority, standing: false, label: w.label, note: opts.notes ? w.note : undefined, from: w.from, to: w.to, altGroup: w.altGroup });
   }
-  const mine = standing.filter((s) => s.personId === personId);
+  const mine = standing.filter((s) => s.personId === personId && isValidWish({ type: s.type, date: '2000-01-01' }));
   if (mine.length) {
     for (const date of dates) {
       for (const s of mine) if (standingApplies(s, date)) push(date, { type: s.type, priority: 'must', standing: true, note: opts.notes ? s.note : undefined });
