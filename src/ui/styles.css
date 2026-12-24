@@ -1164,3 +1164,4 @@ button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
 .chat-form{display:grid;gap:6px;margin-top:12px}
 .chat-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;resize:vertical}
 .chat-send{display:flex;justify-content:space-between;align-items:center}
+.chat .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
