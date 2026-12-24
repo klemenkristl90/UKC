@@ -17,7 +17,7 @@ export interface DayWish {
 
 export const WISH_LABELS: Record<WishType, string> = {
   WD: 'želi dnevno', WN: 'želi nočno', X: 'ne more', XD: 'ne dnevne', XN: 'ne nočne', F: 'prosi za prosto',
-  LD: 'dopust', SI: 'izobraževanje', BS: 'bolniška', EXT: 'zunanja obveznost', MENTOR: 'mentorski dan',
+  LD: 'dopust', SI: 'izobraževanje', BS: 'bolniška', KU: 'koriščenje ur', EXT: 'zunanja obveznost', MENTOR: 'mentorski dan',
 };
 
 function standingApplies(s: StandingWish, date: ISODate): boolean {
@@ -54,7 +54,7 @@ export function wishesForPerson(
 export type WishTone = 'no' | 'want' | 'free' | 'away';
 
 const TONE: Record<WishType, WishTone> = {
-  X: 'no', XD: 'no', XN: 'no', WD: 'want', WN: 'want', F: 'free', LD: 'away', SI: 'away', BS: 'away', EXT: 'away', MENTOR: 'away',
+  X: 'no', XD: 'no', XN: 'no', WD: 'want', WN: 'want', F: 'free', LD: 'away', SI: 'away', BS: 'away', KU: 'away', EXT: 'away', MENTOR: 'away',
 };
 const TONE_ORDER: WishTone[] = ['no', 'away', 'free', 'want'];
 
@@ -80,7 +80,7 @@ export function wishViolation(list: DayWish[] | undefined, t: Pick<ShiftType, 'k
     let forbids = true;
     switch (w.type) {
       case 'X': message = `ne more, vpisano ${t.code}`; break;
-      case 'LD': case 'SI': case 'BS': message = `${WISH_LABELS[w.type]}, vpisano ${t.code}`; break;
+      case 'LD': case 'SI': case 'BS': case 'KU': message = `${WISH_LABELS[w.type]}, vpisano ${t.code}`; break;
       case 'F': message = `prosi za prosto, vpisano ${t.code}`; forbids = false; break;
       case 'XD': if (!t.isNight) message = `ne dnevne, vpisano ${t.code}`; break;
       case 'XN': if (t.isNight) message = `ne nočne, vpisano ${t.code}`; break;

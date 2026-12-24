@@ -14,8 +14,9 @@ import {
 } from '@/domain/notificationPrefs';
 import type { Person, PersonAvatar } from '@/domain/types';
 import { Avatar } from '@/ui/Avatar';
-import { saveOwnProfile, proposeOpening } from './actions';
-import { prepareAvatar } from './avatarUpload';
+import { saveOwnProfile, proposeOpening, setOwnOpening } from './actions';
+import { AvatarCropDialog } from './AvatarCropDialog';
+import { readPicture } from './avatarUpload';
 import { LoginPage } from './LoginPage';
 import { DemoNote, Field, useToast } from './ui';
 import { PrefsPanel } from '@/ui/PrefsControls';
@@ -53,7 +54,7 @@ function Profile({ person }: { person: Person }) {
           <AvatarForm person={person} onSaved={showToast} />
           <ContactForm person={person} takenEmails={accounts.map((a) => a.email)} onSaved={showToast} />
           {showRotation && <RotationForm person={person} editable={mayEditRotation} mentorName={mentor?.displayName} onSaved={showToast} />}
-          {person.rostered !== false && <OpeningForm person={person} onSaved={showToast} />}
+          {person.rostered !== false && <OpeningForm person={person} isAdmin={isAdmin} onSaved={showToast} />}
           <NotificationForm person={person} onSaved={showToast} />
           {REMOTE && <PasswordForm onSaved={showToast} />}
           {REMOTE && <PushPanel />}
@@ -87,6 +88,7 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picture, setPicture] = useState<HTMLCanvasElement | null>(null);
   const save = (avatar: PersonAvatar | undefined, text: string) => {
     saveOwnProfile({ ...person, avatar });
     setError('');
@@ -95,11 +97,12 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
   const upload = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
-    const res = await prepareAvatar(file);
+    const res = await readPicture(file);
     setBusy(false);
     if (fileRef.current) fileRef.current.value = '';
     if (!res.ok) { setError(res.message); return; }
-    save({ kind: 'upload', dataUrl: res.dataUrl }, 'Slika je shranjena.');
+    setError('');
+    setPicture(res.canvas);
   };
   const current = person.avatar;
   return (
@@ -126,11 +129,12 @@ function AvatarForm({ person, onSaved }: { person: Person; onSaved: (t: string) 
       </div>
       <div className="row">
         <input ref={fileRef} id="pf-upload" className="pf-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0])} />
-        <label htmlFor="pf-upload" className="pf-upload-btn">{busy ? 'Obdelujem …' : 'Naloži svojo sliko'}</label>
+        <label htmlFor="pf-upload" className="pf-upload-btn">{busy ? 'Obdelujem …' : current?.kind === 'upload' ? 'Naloži drugo sliko' : 'Naloži svojo sliko'}</label>
         {current && <button type="button" className="small" onClick={() => save(undefined, 'Slika je odstranjena.')}>Odstrani sliko</button>}
       </div>
       {error && <div className="auth-error" role="alert">{error}</div>}
-      <p className="note">Slika se v brskalniku pomanjša na 256 px in ostane v tvojem profilu; nikamor se ne pošilja.</p>
+      <p className="note">Po izbiri slike jo lahko premakneš, povečaš in zavrtiš. Slika se v brskalniku pomanjša na 256 px in ostane v tvojem profilu; nikamor se ne pošilja.</p>
+      {picture && <AvatarCropDialog picture={picture} onCancel={() => setPicture(null)} onSave={(dataUrl) => { setPicture(null); save({ kind: 'upload', dataUrl }, 'Slika je shranjena.'); }} />}
     </section>
   );
 }
@@ -319,11 +323,12 @@ function PasswordForm({ onSaved }: { onSaved: (t: string) => void }) {
   );
 }
 
-function OpeningForm({ person, onSaved }: { person: Person; onSaved: (t: string) => void }) {
+function OpeningForm({ person, isAdmin, onSaved }: { person: Person; isAdmin: boolean; onSaved: (t: string) => void }) {
   const proposal = person.openingProposal;
   const confirmed = person.openingBalance;
   const [leave, setLeave] = useState(String(proposal?.leaveDays ?? confirmed?.leaveDays ?? ''));
   const [hours, setHours] = useState(String(proposal?.hours ?? confirmed?.hours ?? '').replace('.', ','));
+  const [quota, setQuota] = useState(String(person.annualLeaveDays ?? ''));
   const [error, setError] = useState('');
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -331,14 +336,17 @@ function OpeningForm({ person, onSaved }: { person: Person; onSaved: (t: string)
     const h = Number(hours.trim().replace(',', '.').replace('+', ''));
     if (leave.trim() === '' || !Number.isFinite(l) || l < 0 || l > 120) return setError('Vpiši število dni dopusta med 0 in 120.');
     if (hours.trim() === '' || !Number.isFinite(h) || Math.abs(h) > 2000) return setError('Vpiši ure, npr. 12,5 ali −8.');
+    const q = quota.trim() === '' ? undefined : Number(quota.trim().replace(',', '.'));
+    if (isAdmin && q !== undefined && (!Number.isFinite(q) || q < 0 || q > 60)) return setError('Letna kvota dopusta je lahko od 0 do 60 dni.');
     setError('');
+    if (isAdmin) { setOwnOpening(person, l, h, q); onSaved('Stanje je shranjeno.'); return; }
     proposeOpening(person, l, h);
     onSaved('Začetno stanje je oddano. Velja, ko ga potrdi administrator.');
   };
   return (
     <form className="auth-section" onSubmit={submit} aria-labelledby="open-h" noValidate>
       <h3 id="open-h">Stanje na dan 1. 1. 2027</h3>
-      <p className="note">Vpiši, koliko dopusta ti je ostalo in koliko ur imaš v plusu ali minusu na začetku leta. Od tu naprej aplikacija šteje sama.</p>
+      <p className="note">Vpiši, koliko dopusta ti je ostalo in koliko ur imaš v plusu ali minusu na začetku leta. Od tu naprej aplikacija šteje sama.{isAdmin && ' Kot admin stanje shraniš neposredno, brez potrditve.'}</p>
       {confirmed && !proposal && <p><span className="badge green">Potrjeno</span> {confirmed.leaveDays} dni dopusta, {confirmed.hours > 0 ? '+' : ''}{String(confirmed.hours).replace('.', ',')} h.</p>}
       {proposal && !proposal.rejected && <p role="status"><span className="badge amber">Čaka potrditev administratorja</span> {proposal.leaveDays} dni dopusta, {proposal.hours > 0 ? '+' : ''}{String(proposal.hours).replace('.', ',')} h. Do potrditve velja prejšnje stanje.</p>}
       {proposal?.rejected && <p className="auth-error" role="status">Ni potrjeno: {proposal.rejected} Popravi in oddaj znova.</p>}
@@ -346,8 +354,9 @@ function OpeningForm({ person, onSaved }: { person: Person; onSaved: (t: string)
         <Field label="Preostali dopust (dni)">{(p) => <input {...p} name="open-leave" inputMode="decimal" value={leave} onChange={(e) => setLeave(e.target.value)} />}</Field>
         <Field label="Ure v plusu ali minusu" hint="Na primer 12,5 ali −8.">{(p) => <input {...p} name="open-hours" inputMode="text" value={hours} onChange={(e) => setHours(e.target.value)} />}</Field>
       </div>
+      {isAdmin && <Field label="Letna kvota dopusta (dni)" hint="Neobvezno; prazno = privzeta kvota.">{(p) => <input {...p} name="open-quota" inputMode="decimal" value={quota} onChange={(e) => setQuota(e.target.value)} />}</Field>}
       {error && <p className="auth-error" role="alert">{error}</p>}
-      <button className="pri" type="submit">{confirmed || proposal ? 'Oddaj popravek v potrditev' : 'Oddaj v potrditev'}</button>
+      <button className="pri" type="submit">{isAdmin ? 'Shrani stanje' : confirmed || proposal ? 'Oddaj popravek v potrditev' : 'Oddaj v potrditev'}</button>
     </form>
   );
 }

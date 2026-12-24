@@ -128,6 +128,8 @@ export interface CoverageRule {
   dayType: 'all' | 'weekday' | 'weekend_holiday';
   min: number;
   max: number | null;
+  /** 'required' (default): a gap is an error and is filled first. 'recommended': filled when people are left, a gap is only a warning. */
+  level?: 'required' | 'recommended';
   assumption?: boolean;
 }
 
@@ -152,6 +154,7 @@ export type WishType =
   | 'LD' // dopust
   | 'SI' // izobraževanje
   | 'BS' // bolniška
+  | 'KU' // koriščenje ur
   | 'EXT' // zunanja obveznost
   | 'MENTOR'; // mentorski dan
 
@@ -224,6 +227,8 @@ export interface ScheduleVersion {
   createdBy: Id;
   createdAt: string;
   publishedAt?: string;
+  /** ISO time at which the admin's app publishes this version by itself (set from the publish dialog). */
+  scheduledAt?: string;
 }
 
 export interface Assignment {
@@ -384,6 +389,7 @@ export interface Tables {
   timeAdjustments: TimeAdjustment;
   payRates: PayRates;
   monthConfirmations: MonthConfirmation;
+  scheduleChat: ChatItem;
 }
 
 export type RequestType = 'leave' | 'sick' | 'childcare' | 'education' | 'shift_wish' | 'unavailable' | 'swap' | 'hours' | 'other';
@@ -484,3 +490,24 @@ export interface Payslip {
 }
 
 export type TableName = keyof Tables;
+
+/**
+ * Chat under a published schedule. One table, two kinds of row:
+ * a comment (text) and a reaction (emoji). A reaction row has a deterministic id (`rx|target|emoji|person`),
+ * so toggling it is an upsert/remove and two people never overwrite each other.
+ */
+export interface ChatItem {
+  id: Id;
+  kind: 'comment' | 'reaction';
+  /** Thread the item belongs to: `YYYY-MM|BOARD`, e.g. `2027-01|EZB`. */
+  scope: string;
+  personId: Id;
+  createdAt: string;
+  /** comment: the text. */
+  text?: string;
+  /** comment: id of the comment this answers. */
+  replyTo?: Id;
+  /** reaction: a comment id, or the scope itself for a reaction to the schedule. */
+  targetId?: Id;
+  emoji?: string;
+}

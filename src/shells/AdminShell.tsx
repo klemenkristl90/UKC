@@ -17,6 +17,7 @@ import type { AppRoute } from '@/ui/routes';
 import { Avatar } from '@/ui/Avatar';
 import { StatusChips } from '@/modules/other/StatusPanel';
 import { NextShiftChip } from '@/modules/schedule/NextShiftChip';
+import { useScheduledPublish } from '@/modules/schedule/useScheduledPublish';
 import { Icon, pickRoute, tabRoute, useDocumentTitle } from './shared';
 import './shells.css';
 
@@ -39,6 +40,8 @@ const BAR_LABEL: Record<string, string> = { menjave: 'Menjave', urnik: 'Urnik', 
 
 /** Schedule editor (vodja urnika): the editor plus their own personal pages. */
 const EDITOR_NAV: [path: string, label: string][] = [['urnik', 'Urnik (urejanje)'], ...PERSON_NAV];
+/** Vodja UC: read-only insight (schedules with wishes, statistics) plus their own personal pages. */
+const HEAD_NAV: [path: string, label: string][] = [['urnik', 'Urnik (vpogled)'], ...PERSON_NAV];
 
 function useCounters(): Record<string, number> {
   const swaps = useTable('swaps');
@@ -55,6 +58,8 @@ function useCounters(): Record<string, number> {
 export function AdminShell() {
   const { person, isAdmin, signInAs, hasRole } = useSession();
   const isEditor = !isAdmin && hasRole('unit_editor');
+  const isHead = !isAdmin && !isEditor && hasRole('head');
+  useScheduledPublish(isAdmin || isEditor);
   const route = useRoute();
   const persons = useTable('persons');
   const accounts = useTable('accounts');
@@ -65,14 +70,14 @@ export function AdminShell() {
 
   // Every route is registered (the admin may open the employee pages through "Gledaš kot ...").
   const asPerson = !isAdmin;
-  const nav = (isEditor ? EDITOR_NAV : asPerson ? PERSON_NAV : ADMIN_NAV)
+  const nav = (isEditor ? EDITOR_NAV : isHead ? HEAD_NAV : asPerson ? PERSON_NAV : ADMIN_NAV)
     .map(([path, label]) => ({ route: ROUTES.find((r) => r.path === path), label }))
     .filter((n): n is { route: AppRoute; label: string } => !!n.route);
   // Phone: the same bottom bar as the employee app (three places and "Več", which opens the full menu).
-  const bar = isEditor ? ['urnik', 'moj-urnik', 'menjave'] : asPerson ? ['moj-urnik', 'moj-mesec', 'menjave'] : ['plosca', 'urnik', 'menjave'];
+  const bar = isEditor || isHead ? ['urnik', 'moj-urnik', 'menjave'] : asPerson ? ['moj-urnik', 'moj-mesec', 'menjave'] : ['plosca', 'urnik', 'menjave'];
   const allowed = ROUTES.filter((r) => (asPerson ? !r.admin : true));
   // The old alias of the official schedule opens the new page; "izvozi" is an admin tool.
-  const current = pickRoute(allowed, tabRoute(route), isEditor ? 'urnik' : asPerson ? START_AS_PERSON : START);
+  const current = pickRoute(allowed, tabRoute(route), isEditor || isHead ? 'urnik' : asPerson ? START_AS_PERSON : START);
   const currentNav = nav.find((n) => n.route === current);
   const title = currentNav?.label ?? current.label;
   useDocumentTitle(`${title} · Urnik UC admin`);
@@ -127,7 +132,7 @@ export function AdminShell() {
           <select id="adm-viewas" className="small" value={person?.id ?? ''} onChange={(e) => e.target.value && viewAs(e.target.value)}>
             {active.map(({ a, p }) => {
               const r = a.roles.includes('superadmin') ? 'superadmin' : a.roles.find((x) => x !== 'employee');
-              return <option key={a.id} value={p.id}>{p.displayName}{r ? ` (${r === 'superadmin' ? 'admin' : ROLE_LABELS[r]})` : ''}</option>;
+              return <option key={a.id} value={p.id}>{p.displayName}{r ? ` (${ROLE_LABELS[r]})` : ''}</option>;
             })}
           </select>
           <button type="button" className="small" onClick={() => { db.reset(); setGeneration((g) => g + 1); }} title="Povrni demo podatke">Ponastavi demo</button>

@@ -77,14 +77,14 @@ function LoginDemoApp() {
   return <SessionProvider login><RoleShell /></SessionProvider>;
 }
 function RoleShell() {
-  const { account, isAdmin } = useSession();
+  const { account, hasRole } = useSession();
   const route = useRoute();
   if (!account) {
     return (
       <AuthFrame>{route === 'registracija' ? <RegisterPage /> : <LoginPage embedded />}</AuthFrame>
     );
   }
-  return isAdmin ? <AdminShell /> : <EmployeeShell />;
+  return hasRole('superadmin', 'head') ? <AdminShell /> : <EmployeeShell />;
 }
 
 const SLIDES: { title: string; text: string }[] = [
@@ -183,7 +183,7 @@ function RemoteApp() {
 function RemoteShell() {
   const { account, hasRole } = useSession();
   if (!account) return <div className="app-splash" role="status"><p>Nalagam …</p></div>;
-  return hasRole('superadmin', 'unit_editor') ? <AdminShell /> : <EmployeeShell />;
+  return hasRole('superadmin', 'unit_editor', 'head') ? <AdminShell /> : <EmployeeShell />;
 }
 
 export default function App() {

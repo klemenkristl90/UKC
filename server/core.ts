@@ -6,6 +6,9 @@ import { promisify } from 'node:util';
 import { Forbidden, guard, readable, type Me, type Tables } from './policy';
 import { update, type Store } from './store';
 import type { SheetsGateway } from './googleDrive';
+import { BOARDS, boardPersons, diffAssignments, diffPersons, latestPublished } from '../src/domain/schedule';
+import { dueVersions, publishNotificationText } from '../src/domain/publishShare';
+import { formatMonth } from '../src/domain/dates';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Row = Record<string, any>;
@@ -114,7 +117,7 @@ async function pushNotifications(store: Store, put: Map<string, Row> | undefined
 
 const COOKIE = 'uc_session';
 const DAY = 86400_000;
-const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations'];
+const TABLE_NAMES = ['units', 'persons', 'accounts', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'wishes', 'standingWishes', 'wishSubmissions', 'versions', 'assignments', 'absences', 'swaps', 'notifications', 'audit', 'posts', 'openShifts', 'sickReports', 'payslips', 'requests', 'timeAdjustments', 'payRates', 'monthConfirmations', 'scheduleChat'];
 const CATEGORIES = ['specialist', 'specializant', 'rotating_specializant', 'sekundarij', 'pripravnik', 'guest'];
 const UNITS = ['EZB', 'EZP', 'MK', 'POD', 'PRIP'];
 
@@ -303,7 +306,7 @@ async function register(req: Request, store: Store, env: Env): Promise<Response>
     id: newId('p'), firstName, lastName, displayName: `${firstName} ${lastName}`, email, phone, category: b.category,
     employmentPct: 100, units, independent: b.category === 'specialist', active: false,
   };
-  const account = { id: newId('acc'), personId: person.id, email, status: 'pending_approval', roles: [b.category === 'rotating_specializant' ? 'rotating' : 'employee'], editorOf: [], createdAt: now, termsAcceptedAt: now };
+  const account = { id: newId('acc'), personId: person.id, email, status: 'pending_approval', roles: ['employee'], editorOf: [], createdAt: now, termsAcceptedAt: now };
   const pass = await hashPassword(b.password);
   await update<User[]>(store, 'users', [], (list) => {
     if (list.some((u) => u.email === email)) throw new Forbidden('Račun s tem e-naslovom že obstaja.');
@@ -614,7 +617,7 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
 const SHEET_NAME = /^[^\\/:*?"<>|\u0000-\u001f]{1,120}$/;
 /** GET = is the Google connection set up; POST {name, xlsx: base64} = create the Google Sheet in the shared folder. Administrators only. */
 async function sheetRoute(req: Request, me: Me, env: Env): Promise<Response> {
-  if (!(me.roles.includes('superadmin') || me.roles.includes('unit_editor'))) return fail(403, 'Samo administrator lahko ustvari Google Sheet.');
+  if (!me.roles.includes('superadmin')) return fail(403, 'Samo vodja urnika lahko ustvari Google Sheet.');
   const missing = env.sheets ? env.sheets.missing() : 'GOOGLE_OAUTH_CLIENT_ID';
   if (req.method === 'GET') return json(200, { ready: !missing, missing });
   if (req.method !== 'POST') return fail(405, 'Metoda ni dovoljena.');
@@ -672,6 +675,73 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
     if (e instanceof Forbidden) return fail(400, e.message);
     if (e instanceof SyntaxError) return fail(400, 'Neveljaven JSON.');
     console.error(e);
-    return fail(500, 'Napaka na strežniku. Poskusi znova.');
+    // Only the kind of failure goes out (no message text, no addresses): enough to tell a storage fault from a code fault.
+    const err = e as { name?: string; status?: number; code?: string | number };
+    const diag = [err?.name, err?.status ?? err?.code].filter((x) => x !== undefined).map((x) => String(x).replace(/[^\w .:-]/g, '').slice(0, 40)).join(' ');
+    return fail(500, 'Napaka na strežniku. Poskusi znova.', { diag });
   }
+}
+
+
+/**
+ * Publish every version whose planned time has come (called by the host's scheduler, see netlify/functions/publish-due.mts).
+ * Safe to run twice or in parallel: the version row is claimed with a compare-and-set, notifications have fixed ids,
+ * and push/e-mail go out only for the run that won the claim. Returns the ids of versions this run published.
+ */
+export async function runScheduledPublish(store: Store, env: Env = {}): Promise<string[]> {
+  await ensureSeed(store, env);
+  const nowMs = (env.now ?? Date.now)();
+  const t0 = await loadTables(store, ['versions']);
+  const due = dueVersions(t0.versions as never, nowMs);
+  const done: string[] = [];
+  for (const v of due) {
+    const board = BOARDS.find((b) => b.unit === v.unit);
+    if (!board) continue;
+    const before = await loadTables(store);
+    const assignments = before.assignments as any[];
+    const previous = latestPublished(before.versions as never, v.month, v.unit);
+    const at = new Date(nowMs).toISOString();
+    const own = assignments.filter((a) => a.versionId === v.id);
+    const diff = previous ? diffAssignments(assignments.filter((a) => a.versionId === previous.id), own, board.layout) : [];
+    const touched = diffPersons(diff, board.layout);
+    const people = boardPersons(before.persons as never, board, own.map((a) => a.personId));
+    const label = `${board.label}, ${formatMonth(v.month)}`;
+    const notes: Row[] = people.map((p) => ({
+      id: `ntf_pub_${v.id}_${p.id}`, personId: p.id, kind: previous ? 'schedule.updated' : 'schedule.published', read: false, createdAt: at, link: 'moj-urnik',
+      text: publishNotificationText({ label, number: v.number, hadPrevious: !!previous, touched: touched.has(p.id) }),
+    }));
+    // 1. notifications with fixed ids (a repeated run adds nothing), 2. claim the version, 3. delivery only for the winner.
+    let fresh: Row[] = [];
+    await update<Row[]>(store, tkey('notifications'), [], (rows) => {
+      const have = new Set(rows.map((r) => r.id));
+      fresh = notes.filter((n) => !have.has(n.id));
+      return [...rows, ...fresh];
+    });
+    let won = false;
+    await update<Row[]>(store, tkey('versions'), [], (rows) => {
+      won = false;
+      return rows.map((r) => {
+        if (r.id !== v.id || r.status === 'published' || !r.scheduledAt) return r;
+        won = true;
+        const { scheduledAt: _drop, ...rest } = r;
+        return { ...rest, status: 'published', publishedAt: at };
+      });
+    });
+    if (!won) continue;
+    await update<Row[]>(store, tkey('periods'), [], (rows) => {
+      const cur = rows.find((p) => p.month === v.month);
+      if (cur) return rows.map((p) => (p === cur ? { ...p, status: 'published' } : p));
+      const [y, m] = v.month.split('-').map(Number);
+      return [...rows, { id: v.month, month: v.month, wishDeadline: new Date(Date.UTC(y, m - 2, 15)).toISOString().slice(0, 10), status: 'published' }];
+    });
+    await update<Row[]>(store, tkey('audit'), [], (rows) => [...rows, {
+      id: `aud_pub_${v.id}`, at, actorId: 'system', action: 'schedule.published',
+      detail: `${v.unit} ${v.month} v${v.number}${previous ? `, sprememb glede na v${previous.number}: ${diff.length}` : ''}, obveščenih ${notes.length} (načrtovana objava)`,
+    }]);
+    await bumpRev(store);
+    const put = new Map(fresh.map((n) => [n.id as string, n]));
+    await Promise.all([mailNotifications(put, before as never, env), pushNotifications(store, put, before as never, env)]);
+    done.push(v.id);
+  }
+  return done;
 }

@@ -30,6 +30,7 @@ export const WISH_TYPES: WishTypeInfo[] = [
   { type: 'LD', code: 'LD', label: 'Dopust', tone: 'leave', defaultPriority: 'must' },
   { type: 'SI', code: 'SI', label: 'Izobraževanje (SI)', tone: 'leave', defaultPriority: 'must' },
   { type: 'BS', code: 'BS', label: 'Bolniška', tone: 'leave', defaultPriority: 'must' },
+  { type: 'KU', code: 'KU', label: 'Koriščenje ur', tone: 'leave', defaultPriority: 'must' },
   { type: 'EXT', code: 'EXT', label: 'Zunanja obveznost', tone: 'ext', defaultPriority: 'must' },
   { type: 'MENTOR', code: 'MD', label: 'Mentorski dan', tone: 'ext', defaultPriority: 'must' },
 ];

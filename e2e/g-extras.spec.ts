@@ -106,6 +106,9 @@ test.describe('G. Povabilo, deljenje, predogled, uvoz plače', () => {
 
   test('preklop Desktop / Mobile pokaže isto aplikacijo v okvirju telefona', async ({ browser }) => {
     const user = await as(browser, USERS.specialist);
+    // The preview bar is a development aid, shown only after the address carried ?preview=1 once.
+    await user.goto('/?preview=1');
+    await expect(user.locator('.adm-app, .emp-app')).toBeVisible();
     await user.getByRole('button', { name: 'Mobile', exact: true }).click();
     const frame = user.frameLocator('iframe.dev-phone');
     await expect(frame.locator('.emp-bar')).toBeVisible();

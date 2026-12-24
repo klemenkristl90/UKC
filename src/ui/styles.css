@@ -1114,9 +1114,77 @@ button.auth-quick-btn>span.auth-quick-go{flex:0 0 auto;display:block;margin-left
 button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
 .auth-split .auth-brand-mobile .app-mark{background:#fff;color:var(--brand-bg)}
 
+/* AI vnos želja ("Napiši želje") */
+.ai-panel{margin:14px 0;border-left:4px solid var(--brand)}
+.ai-title{margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.ai-spark{color:var(--brand);display:inline-block;animation:ai-twinkle 2.4s ease-in-out infinite}
+.ai-examples{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.ai-run.ai-busy{position:relative;overflow:hidden}
+.ai-run.ai-busy::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);animation:ai-sweep 1.1s linear infinite}
+.ai-reading{margin:8px 0;font-weight:600}
+.ai-dots::after{content:"";animation:ai-dots 1.2s steps(4,end) infinite}
+.ai-steps{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.ai-step{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;opacity:.55;transition:opacity .25s,background .25s}
+.ai-step.ai-busy{opacity:1;background:var(--soft)}
+.ai-step.ai-ok{opacity:1;animation:ai-pop .35s ease-out}
+.ai-mark{width:1.2em;text-align:center;font-weight:800}
+.ai-step.ai-ok .ai-mark{color:var(--ok)}
+.wi-day.wi-pulse{animation:ai-pulse 1.1s ease-out 2}
+@keyframes ai-twinkle{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.25) rotate(20deg)}}
+@keyframes ai-sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes ai-dots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+@keyframes ai-pop{0%{transform:translateY(4px) scale(.98)}100%{transform:none}}
+@keyframes ai-pulse{0%{box-shadow:0 0 0 0 var(--brand)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.ai-spark,.ai-run.ai-busy::after,.ai-dots::after,.ai-step.ai-ok,.wi-day.wi-pulse{animation:none}}
+
 /* Falling medical icons behind the sign-in (decoration only; still for people who asked for less motion). */
 .auth-rain{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .auth-rain svg{position:absolute;top:-60px;width:var(--s);height:var(--s);color:#fff;opacity:0;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;animation:auth-fall var(--d) linear var(--w) infinite}
 @keyframes auth-fall{0%{transform:translateY(0) rotate(0);opacity:0}8%{opacity:var(--o)}90%{opacity:var(--o)}100%{transform:translateY(calc(100dvh + 120px)) rotate(var(--r));opacity:0}}
 .auth-split>.auth-aside,.auth-split>.auth-main{position:relative;z-index:1}
 @media (prefers-reduced-motion:reduce){.auth-rain{display:none}}
+table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
+.sch-steps{margin:8px 0 8px 18px;display:grid;gap:4px}
+
+/* avatar picker: crop dialog, people list */
+.auth-person{display:flex;gap:10px;align-items:center}
+.pf-presets{max-width:520px;max-height:230px;overflow:auto;padding:4px}
+.crop{display:grid;grid-template-columns:minmax(0,320px) 140px;gap:20px;align-items:start;justify-content:center}
+.crop-main{display:grid;gap:10px}
+.crop-stage{position:relative;width:100%;aspect-ratio:1;border-radius:var(--r-lg);overflow:hidden;background:#101820;touch-action:none;cursor:grab;user-select:none}
+.crop-stage:active{cursor:grabbing}
+.crop-stage:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.crop-stage canvas{display:block;width:100%;height:100%}
+.crop-mask{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 0,transparent calc(50% - 1px),rgba(255,255,255,.9) calc(50% - 1px),rgba(255,255,255,.9) 50%,rgba(10,20,30,.55) 50%)}
+.crop-hint{margin:0}
+.crop-zoom{display:flex;gap:8px;align-items:center}
+.crop-zoom input{flex:1;min-width:0}
+.crop-zoom button{min-width:40px;min-height:40px}
+.crop-pct{min-width:44px;text-align:right}
+.crop-side{display:grid;gap:10px;justify-items:center;text-align:center}
+.crop-prev{display:flex;gap:12px;align-items:flex-end}
+.crop-prev canvas{border-radius:50%;border:1px solid var(--line-strong);background:#fff}
+.crop-actions{justify-content:flex-end;margin-top:12px}
+@media(max-width:560px){.crop{grid-template-columns:minmax(0,1fr)}.crop-side{order:-1;grid-auto-flow:column;justify-content:center;align-items:center}.crop-side .note{display:none}}
+
+/* Chat under the schedule */
+.chat{margin-top:20px;border-top:1px solid var(--line);padding-top:14px;max-width:760px}
+.chat h3{margin:0 0 4px}
+.chat-list{list-style:none;margin:10px 0;padding:0;display:grid;gap:12px}
+.chat-list .chat-list{margin:8px 0 0 40px}
+.chat-row{display:flex;gap:10px;align-items:flex-start}
+.chat-body{flex:1;min-width:0}
+.chat-text{margin:2px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-rx{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.chat-chip{min-height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--bg);font-size:14px}
+.chat-chip.on{border-color:var(--brand);background:var(--brand-soft,var(--bg));font-weight:700}
+.chat-add{position:relative}
+.chat-pick{position:absolute;z-index:5;left:0;top:36px;display:flex;flex-wrap:wrap;gap:4px;width:max-content;max-width:260px;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.15)}
+.chat-pick button{min-height:40px;min-width:40px;font-size:20px;border:0;background:transparent;border-radius:8px}
+.chat-pick button:hover{background:var(--line)}
+.chat-acts{display:flex;gap:14px}
+.chat-acts .linkish,.chat-form .linkish{border:0;background:none;padding:2px 0;min-height:32px;color:var(--brand);font-size:13px;cursor:pointer}
+.chat-form{display:grid;gap:6px;margin-top:12px}
+.chat-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;resize:vertical}
+.chat-send{display:flex;justify-content:space-between;align-items:center}
+.chat .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

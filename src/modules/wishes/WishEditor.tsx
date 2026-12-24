@@ -14,6 +14,7 @@ import {
   CalendarLegend, CounterPanel, MonthSelect, SubmissionSummary, useCounter, usePersonMonth, WEEKDAYS_LONG, WishCalendar, wishText,
 } from './parts';
 import { formatDateTime, today } from './today';
+import { AiWishPanel } from './AiWishPanel';
 
 export type EditorMode = 'self' | 'admin';
 
@@ -65,6 +66,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
   const [undo, setUndo] = useState<Wish[] | null>(null);
   const [flash, setFlash] = useState('');
   const [adminMsg, setAdminMsg] = useState('');
+  const [pulse, setPulse] = useState<Set<ISODate>>(new Set());
   // Admin mode: the wishes as they were when the editor opened (basis of the summary and of "Prekliči").
   const baseline = useRef<Wish[]>(db.list('wishes').filter((w) => w.personId === person.id && w.date.startsWith(month)));
 
@@ -167,9 +169,13 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
             <>
               <WishCalendar month={month} holidays={holidays} effective={effective} standing={standing}
                 readOnly={!editable} selection={sel} current={current}
-                onToggle={toggle} onRange={addRange} onClear={clearSel} onCurrent={setCurrent} />
+                highlight={pulse} onToggle={toggle} onRange={addRange} onClear={clearSel} onCurrent={setCurrent} />
               <CalendarLegend />
             </>
+          )}
+
+          {!admin && editable && !away && (
+            <AiWishPanel personId={person.id} month={month} holidays={holidays} onTouched={setPulse} />
           )}
 
           {showPick && (

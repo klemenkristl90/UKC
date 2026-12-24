@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import qrcode from 'qrcode-generator';
 import { useSession } from '@/auth/session';
+import { Avatar } from '@/ui/Avatar';
 import { ShareButton } from '@/ui/ShareButton';
 import { REMOTE, useTable } from '@/data/db';
 import { api, ApiError } from '@/data/remote';
 import {
   CATEGORIES, CATEGORY_LABELS, defaultRole, isLastSuperadmin, parsePeopleImport, ROLE_LABELS, statusLabel, validatePerson, type FieldErrors,
 } from '@/domain/accounts';
-import { ALL_ROLES } from '@/domain/permissions';
+import { ALL_ROLES, ASSIGNABLE_ROLES, normalizeRoles } from '@/domain/permissions';
 import type { Person, PersonCategory, Role, UnitId, UserAccount } from '@/domain/types';
 import {
   approveRegistration, AUDIT_LABELS, deactivate, importPeople, invitePerson, reactivate, rejectRegistration, saveAdminEdit, decideOpening,
@@ -24,11 +25,11 @@ let lastDecision = 0;
 const once = (run: () => void) => { const now = Date.now(); if (now - lastDecision < 800) return; lastDecision = now; run(); };
 
 const ROLE_HINTS: Record<Role, string> = {
-  superadmin: 'Vse: nastavitve, uporabniki, objava vseh urnikov',
-  unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote',
-  head: 'Bere vse urnike in statistiko, odobri izjeme',
-  employee: 'Svoje želje, urnik, menjave, bolniška, statistika',
-  rotating: 'Kot zaposleni + profil kroženja',
+  superadmin: 'Vse: urnik, nastavitve, uporabniki, objava',
+  unit_editor: 'Ureja urnik svoje enote, vidi želje oseb te enote (ni več na voljo za nove)',
+  head: 'Vpogled v želje, urnike in statistiko; ne ureja ničesar',
+  employee: 'Svoje želje, urnik, menjave, bolniška, statistika, profil kroženja',
+  rotating: 'Kot zaposleni',
 };
 const statusClass = (a: UserAccount) => (a.status === 'active' ? 'ok' : a.status === 'disabled' ? 'off' : 'wait');
 const dateTime = (iso: string) => {
@@ -136,7 +137,7 @@ export function UsersPage() {
           {(p) => (
             <select {...p} value={role} onChange={(e) => setRole(e.target.value as Role | '')}>
               <option value="">Vse</option>
-              {ALL_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+              {ALL_ROLES.filter((r) => r !== 'rotating').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </select>
           )}
         </Field>
@@ -173,8 +174,13 @@ export function UsersPage() {
           {filtered.map(({ person, account }) => (
             <tr key={account.id} className={account.status === 'disabled' ? 'auth-off' : ''}>
               <th scope="row">
-                {person.displayName}{person.id === me.id && <span className="note"> (jaz)</span>}
-                <div className="note auth-mail">{account.email}</div>
+                <div className="auth-person">
+                  <Avatar person={person} size={40} />
+                  <div>
+                    {person.displayName}{person.id === me.id && <span className="note"> (jaz)</span>}
+                    <div className="note auth-mail">{account.email}</div>
+                  </div>
+                </div>
               </th>
               <td data-label="Kategorija">{person.rostered === false ? 'Ni v razporedu' : CATEGORY_LABELS[person.category]}</td>
               <td data-label="Delež">{person.employmentPct} %</td>
@@ -226,7 +232,7 @@ function RoleChecks({ roles, editorOf, onChange, lockSuperadmin }: {
     <>
       <Checks
         legend="Vloge"
-        options={ALL_ROLES.map((r) => ({ id: r, label: `${ROLE_LABELS[r]}: ${ROLE_HINTS[r].toLowerCase()}`, disabled: r === 'superadmin' && !!lockSuperadmin }))}
+        options={ALL_ROLES.filter((r) => ASSIGNABLE_ROLES.includes(r) || roles.includes(r)).map((r) => ({ id: r, label: `${ROLE_LABELS[r]}: ${ROLE_HINTS[r].toLowerCase()}`, disabled: r === 'superadmin' && !!lockSuperadmin }))}
         value={roles} onChange={(next) => onChange(next, editorOf)}
       />
       {lockSuperadmin && <p className="note">{lockSuperadmin}</p>}
@@ -252,7 +258,7 @@ function EditDialog({ row, me, rows, onClose, onDone }: { row: Row; me: Person; 
   const [openHours, setOpenHours] = useState(String(person.openingBalance?.hours ?? ''));
   const [quota, setQuota] = useState(String(person.annualLeaveDays ?? ''));
   const [mentorId, setMentorId] = useState(person.mentorId ?? '');
-  const [roles, setRoles] = useState<Role[]>(account.roles);
+  const [roles, setRoles] = useState<Role[]>(normalizeRoles(account.roles, account.editorOf).roles);
   const [editorOf, setEditorOf] = useState<UnitId[]>(account.editorOf);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [confirmOff, setConfirmOff] = useState(false);

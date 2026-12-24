@@ -1,5 +1,6 @@
 // Who may read and write what. Enforced on the server for every request; the screens only mirror it.
-// Roles: superadmin (administrator), unit_editor (vodja / izdelovalec urnika), head, employee, rotating.
+// Roles: superadmin (Vodja urnika: everything), head (Vodja UC: read-only insight into wishes, schedules, statistics), employee.
+// Legacy: unit_editor keeps working for accounts that already have it; rotating counts as employee.
 type Row = Record<string, any>;
 export interface Me { personId: string; accountId: string; roles: string[]; editorOf: string[] }
 export type Tables = Record<string, Row[]>;
@@ -11,7 +12,7 @@ const editor = (me: Me) => me.roles.includes('unit_editor');
 const head = (me: Me) => me.roles.includes('head');
 
 /** Tables every approved user reads in full: code lists and calendar. */
-const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'payRates', 'monthConfirmations']);
+const SHARED = new Set(['units', 'shiftTypes', 'coverageRules', 'holidays', 'periods', 'posts', 'payRates', 'monthConfirmations', 'scheduleChat']);
 /** Tables where a row belongs to `personId` and only the owner (and the admin) reads it. */
 const OWNED = new Set(['wishes', 'standingWishes', 'wishSubmissions', 'absences', 'sickReports', 'notifications', 'requests', 'timeAdjustments']);
 const PRIVATE_PERSON_FIELDS = ['openingBalance', 'openingProposal', 'scheduleNote', 'notificationPrefs', 'annualLeaveDays'];
@@ -54,7 +55,9 @@ export function readable(t: Tables, me: Me): Tables {
     else if (name === 'audit') out[name] = admin(me) ? rows : rows.filter((a) => a.actorId === me.personId);
     else if (name === 'swaps') out[name] = admin(me) ? rows : rows.filter((s) => s.requesterId === me.personId || s.counterpartId === me.personId || (s.type === 'market' && s.status === 'waiting_counterpart'));
     else if (OWNED.has(name)) {
-      const all = admin(me) || (editor(me) && ['wishes', 'standingWishes', 'wishSubmissions', 'absences'].includes(name));
+      // Vodja UC reads wishes (not absences, which can carry health reasons, and not the private notes: stripped below).
+      const all = admin(me) || (editor(me) && ['wishes', 'standingWishes', 'wishSubmissions', 'absences'].includes(name))
+        || (head(me) && ['wishes', 'standingWishes', 'wishSubmissions'].includes(name));
       let list = all ? rows : rows.filter((r) => r.personId === me.personId);
       // The private note of a wish submission is for its owner and the administrator only.
       if (!admin(me)) list = list.map((r) => (r.personId === me.personId ? r : { ...r, freeText: undefined, note: undefined, decisionNote: undefined }));
@@ -94,6 +97,8 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
     if (prev && row.personId !== prev.personId) return no('Računa ni mogoče prenesti na drugo osebo.');
     if (!prev && (t.accounts ?? []).some((a) => a.personId === row.personId)) return no('Ta oseba že ima račun.');
   }
+
+  if (table === 'scheduleChat') return guardChat(prev, row, me);
 
   if (admin(me)) {
     if (table === 'accounts' && (prev ?? row)!.personId === me.personId) {
@@ -212,4 +217,28 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
     default:
       return no('Za to spremembo nimaš pravic.');
   }
+}
+
+/** Chat under the schedule: everybody reads it; each person writes and removes only their own items; the administrator may remove any (moderation). */
+const CHAT_EMOJI = ['👍', '❤️', '😂', '🙏', '👏', '😮', '😢', '🎉'];
+function guardChat(prev: Row | undefined, row: Row | undefined, me: Me): Row | undefined {
+  const no = (why: string): never => { throw new Forbidden(why); };
+  if (!row) return prev && (prev.personId === me.personId || admin(me)) ? row : no('Izbrišeš lahko samo svoje.');
+  if (prev) {
+    // Comments are immutable; a reaction never changes at all.
+    return no('Objavljenega komentarja ni mogoče spreminjati.');
+  }
+  if (row.personId !== me.personId) return no('Pišeš lahko samo v svojem imenu.');
+  if (typeof row.scope !== 'string' || !/^\d{4}-\d{2}\|[A-Z]{2,5}$/.test(row.scope)) return no('Neveljaven urnik.');
+  if (row.kind === 'comment') {
+    const text = typeof row.text === 'string' ? row.text.trim() : '';
+    if (!text || text.length > 500) return no('Komentar naj ima od 1 do 500 znakov.');
+    return { id: row.id, kind: 'comment', scope: row.scope, personId: me.personId, createdAt: row.createdAt, text, replyTo: row.replyTo };
+  }
+  if (row.kind === 'reaction') {
+    if (!CHAT_EMOJI.includes(row.emoji) || typeof row.targetId !== 'string' || row.targetId.length > 80) return no('Neveljavna reakcija.');
+    if (row.id !== `rx|${row.targetId}|${row.emoji}|${me.personId}`) return no('Neveljavna reakcija.');
+    return { id: row.id, kind: 'reaction', scope: row.scope, personId: me.personId, createdAt: row.createdAt, targetId: row.targetId, emoji: row.emoji };
+  }
+  return no('Neveljaven vnos.');
 }

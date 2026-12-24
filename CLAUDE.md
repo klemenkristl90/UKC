@@ -34,3 +34,7 @@ Spletna aplikacija za mesečne urnike zdravnikov urgentnega centra. Trenutno dem
 
 ## Real data (decision 21. 12. 2026)
 Klemen replaced the anonymised demo with REAL 2026 schedules (names, no e-mails/phones: placeholders `@ukc.invalid`). `scripts/import-real-uc.py` reads the UC workbooks -> `src/data/real-uc.json` -> `src/data/seed-real.ts`. The app uses real data in every Vite mode; vitest and the SQL/RLS tooling still use the anonymised demo seed (`buildDemoSeed`). Repo must stay private. Admin = Dragana Stojnic (prepares the schedule), employee preview = Jasmina (Mina) Golc. `npm run build:perspective` makes the app with a person switcher. Not yet imported: EzP/MK sheets, pripravniki, wishes responses.
+
+## AI vnos želj (Moje želje)
+`src/domain/wishText.ts` (pravila, brez zunanje storitve, besedilo ostane v brskalniku, testi `wishText.test.ts`) + `src/modules/wishes/AiWishPanel.tsx` (»Napiši želje«, animiran vnos, Razveljavi vse). Če bo kdaj LLM, naj vrne isti `ParsedWishText`; ključ samo v Netlify nastavitvah.
+- Admin: `src/domain/adminText.ts` + `src/modules/schedule/AdminTextDialog.tsx` (»✦ Napiši v urnik«): oseba po mehkem ujemanju (tipkarske napake, brez velikih črk), vpraša ob dvoumnosti, »do konca meseca«; vpis prek `onEdit` (razveljavljivo, upošteva želje). Skupni bralnik: `parseClauses` v `wishText.ts`.
