@@ -24,6 +24,8 @@ export interface ProposalInput {
   groups: string[];
   unit: string;
   maxConsecutive?: number;
+  /** Entries of the days just before the month (published schedule of the previous month): they count for rest after a night and for the run of consecutive shifts, but not for the targets. */
+  before?: { personId: string; date: ISODate; code: string }[];
   /** Number of entries to aim for per person, where it should differ from the share of the monthly obligation. */
   targets?: Map<string, number>;
   /** After the minimum coverage: extra shifts in these groups for people still below their target (balance towards 0),
@@ -50,6 +52,7 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
   const map = shiftTypeMap(inp.types);
   const maxRun = inp.maxConsecutive ?? 4;
   const taken = new Map<string, string>(); // `${pid}|${date}` -> code
+  for (const e of inp.before ?? []) taken.set(`${e.personId}|${e.date}`, e.code);
   for (const e of inp.existing) taken.set(`${e.personId}|${e.date}`, e.code);
   const entries = new Map<string, number>();
   for (const e of inp.existing) entries.set(e.personId, (entries.get(e.personId) ?? 0) + 1);

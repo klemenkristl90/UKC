@@ -5,15 +5,15 @@ import type { Assignment, Holiday, ISODate, Person, ShiftType, YearMonth } from 
 import { isWeekend } from './dates';
 import { isHoliday } from './holidays';
 import { leaveBlock } from './leaveDays';
-import { fold, keywordHits, parseClauses, splitClauses, type KeywordDef, type SkippedLeaveDay } from './wishText';
+import { fold, keywordHits, levenshtein, parseClauses, splitClauses, type KeywordDef, type SkippedLeaveDay } from './wishText';
 
 /** What to write into the cell. `null` clears it. */
 export type CellValue = string | null;
 
 const WORDS: KeywordDef<CellValue>[] = [
-  { re: /letni\s+dopust|dopust\w*|oddih\w*|pocitnic\w*/, type: 'LD' },
+  { re: /letni\s+dopust|dopust\w*|oddih\w*|pocitnic\w*|\bld\b/, type: 'LD' },
   { re: /izobrazevan\w*|seminar\w*|kongres\w*|tecaj\w*|\bsi\b/, type: 'SI' },
-  { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b/, type: 'BS' },
+  { re: /bolniska\w*|bolniski\w*|bolan\b|bolna\b|\bbs\b/, type: 'BS' },
   { re: /koriscenj\w*\s+ur|koriscenj\w*|prosti\s+dan\w*|\bku\b/, type: 'KU' },
   { re: /nega\s+otrok\w*|\bnega\b|porodniska\w*/, type: 'NEGA' },
   { re: /studijsk\w*\s+dopust\w*|studijsk\w*/, type: 'ŠD' },
@@ -37,19 +37,7 @@ export interface AdminEntry {
 }
 export interface AdminParse { entries: AdminEntry[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[]; }
 
-export function levenshtein(a: string, b: string): number {
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0];
-    prev[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j];
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
-      diag = tmp;
-    }
-  }
-  return prev[b.length];
-}
+export { levenshtein };
 
 /** 2 exact, 1.6 typo (one or two letters off), 1.2 start of the name ("greg"), else 0. */
 export function wordScore(word: string, name: string): number {

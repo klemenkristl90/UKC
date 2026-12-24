@@ -9,3 +9,5 @@ playwright-report/
 dist-server/
 .netlify/
 private/
+sim-results/final-state.json
+sim-results/state-after-B7.json

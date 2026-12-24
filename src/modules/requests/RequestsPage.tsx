@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useSession } from '@/auth/session';
 import { useTable } from '@/data/db';
 import { formatDate } from '@/domain/dates';
+import { leaveBlockAuto } from '@/domain/leaveDays';
 import { isOpen, MAX_ATTACHMENT_BYTES, REQUEST_EFFECT, REQUEST_KINDS, REQUEST_STATUS_LABEL, REQUEST_TYPE_LABEL, type RequestDraft, type RequestScope } from '@/domain/requests';
 import type { RequestStatus, RequestType, StaffRequest } from '@/domain/types';
 import { Field } from '@/modules/auth/ui';
@@ -125,7 +126,21 @@ function RequestCard({ r, name, own, admin, adminId, onEdit, onResult, deciderNa
       )}
       {canDecide && (
         <div className="req-decide">
-          {(() => { const hit = shiftsInPeriod(r); return hit.length ? <p className="note req-warn" role="note">V tem času ima že objavljene izmene: {hit.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ')}. Ob potrditvi se sprostijo in čakajo na zamenjavo.</p> : null; })()}
+          {(() => {
+            const hit = shiftsInPeriod(r);
+            if (!hit.length) return null;
+            // Leave is never entered on a weekend or holiday, so a shift on such a day stays (the person must be moved by hand).
+            const stays = r.type === 'leave' ? hit.filter((a) => leaveBlockAuto(a.date)) : [];
+            const freed = hit.filter((a) => !stays.includes(a));
+            const list = (xs: typeof hit) => xs.map((a) => `${a.code} ${formatDate(a.date)}`).join(', ');
+            return (
+              <p className="note req-warn" role="note">
+                V tem času ima že objavljene izmene: {list(hit)}.
+                {freed.length > 0 && ` Ob potrditvi se sprostijo in čakajo na zamenjavo: ${list(freed)}.`}
+                {stays.length > 0 && ` Izmene na vikendu ali prazniku (${list(stays)}) ostanejo, ker dopust ni mogoč na ta dan: premakni ali zamenjaj jih ročno.`}
+              </p>
+            );
+          })()}
           <label htmlFor={`rc-${r.id}`}>Komentar administratorja</label>
           <textarea id={`rc-${r.id}`} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Odgovor vlagatelju (pri zavrnitvi obvezen)" />
           <div className="row req-actions">

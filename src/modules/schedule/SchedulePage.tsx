@@ -323,7 +323,11 @@ export function SchedulePage() {
     const past = new Set([1, 2, 3].map((k) => latestPublished(versions, addMonths(month, -k), board.unit)?.id).filter(Boolean));
     const aims = scheduleTargets({ month, people: candidates, history: all.filter((a) => past.has(a.versionId)), existing, types, holidays: holidaysT, elsewhere: adjustmentsT });
     const targets = new Map(aims.map((t) => [t.personId, t.entries]));
-    const res = proposeSchedule({ month, dates: proposalDates(dates, today()), people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
+    // The last days of the previous month (rest after a night on the 1st, runs across the boundary).
+    const prevMonth = addMonths(month, -1);
+    const prevIds = new Set([...new Set(versions.filter((v) => v.month === prevMonth).map((v) => v.unit))].map((u) => latestPublished(versions, prevMonth, u)?.id).filter(Boolean));
+    const before = all.filter((a) => prevIds.has(a.versionId) && a.date >= addDays(`${month}-01`, -6)).map((a) => ({ personId: a.personId, date: a.date, code: a.code }));
+    const res = proposeSchedule({ before, month, dates: proposalDates(dates, today()), people: candidates, existing, wishes, types, targets, topUp: { groups: ['BD'], extraPerDay: 2, only: new Set(aims.filter((t) => t.basis === 'balance').map((t) => t.personId)) }, rules: rulesT, holidays: holidaysT, groups: board.coverageGroups.filter((g) => g === 'BD' || g === 'BN' || g === 'PA1D' || g === 'PA2D' || g === 'PAN'), unit: board.unit });
     const edits = [...fromWishes.entries.map((e) => ({ rowId: e.personId, colId: e.date, value: e.code })), ...res.edits];
     setProposal({ ...res, edits, fromWishes: fromWishes.entries.length, occupied: fromWishes.occupied, who: [...new Set(edits.map((e) => e.rowId))], elsewhere: aims.filter((t) => t.basis === 'history').map((t) => t.personId) });
     setDialog('auto');

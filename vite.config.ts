@@ -5,7 +5,8 @@ import path from 'node:path';
 
 // `--mode single` builds one self-contained index.html with the full shell (for previews).
 // `--mode admin` / `--mode employee` build the two separate single-file apps into dist-admin / dist-employee.
-const OUT: Record<string, string> = { single: 'dist', admin: 'dist-admin', employee: 'dist-employee', perspective: 'dist-perspective', 'perspective-demo': 'dist-perspective-demo' };
+const OUT: Record<string, string> = { single: 'dist', admin: 'dist-admin', employee: 'dist-employee', perspective: 'dist-perspective', 'perspective-demo': 'dist-perspective-demo', sim: 'dist-sim' };
+// `--mode sim` builds a single file with the anonymised demo data plus the end state of the scheduler-day simulation (src/data/sim-state.json).
 // `--mode server` builds the hosted app (dist-server): signs in against the API in server/, no data in the bundle.
 const PWA_HEAD = `<link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

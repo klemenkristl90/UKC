@@ -12,6 +12,10 @@ const M = '2027-02';
 const run = (t: string) => parseAdminText(t, M, people, [], DEFAULT_SHIFT_TYPES);
 
 describe('parseAdminText', () => {
+  it('knows the codes LD and BS as the scheduler writes them (sim finding)', () => {
+    expect(run('Novak LD 9.-10.').entries[0]).toMatchObject({ code: 'LD' });
+    expect(run('Prosen BS 9.').entries[0]).toMatchObject({ code: 'BS' });
+  });
   it('finds a person with a typo and no capitals, and "do konca meseca"', () => {
     const r = run('gregor preson dopust od 24.2. do konca meseca');
     expect(r.entries).toHaveLength(1);

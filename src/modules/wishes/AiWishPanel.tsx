@@ -53,7 +53,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
       plan.forEach((item, i) => {
         later(() => setSteps((s) => s.map((x, j) => (j === i ? { ...x, state: 'busy' } : x))), i * gap);
         later(() => {
-          setWishes(personId, item.dates, { type: item.type, priority: item.priority });
+          setWishes(personId, item.dates, { type: item.type, priority: item.priority, ...(item.label ? { label: item.label } : {}), ...(item.to ? { to: item.to } : {}) });
           item.dates.forEach((d) => touched.add(d));
           onTouched(new Set(touched));
           setSteps((s) => s.map((x, j) => (j === i ? { ...x, state: 'ok' } : x)));
@@ -107,7 +107,7 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
               <li key={i} className={`ai-step ai-${s.state}`}>
                 <span className="ai-mark" aria-hidden="true">{s.state === 'ok' ? '✓' : s.state === 'busy' ? '…' : '○'}</span>
                 <span className={`wi-chip wi-t-${wishInfo(s.item.type).tone}`}>{wishInfo(s.item.type).code}</span>
-                <span>{wishInfo(s.item.type).label}: {s.item.daysLabel}
+                <span>{wishInfo(s.item.type).label}{s.item.label ? ` (${s.item.label}${s.item.to ? ` do ${s.item.to.replace(/^0/, '')}` : ''})` : ''}: {s.item.daysLabel}
                   <span className="note"> · {s.item.dates.length === 1 ? '1 dan' : `${s.item.dates.length} dni`}{s.item.priority === 'nice' ? ' · zaželeno' : ' · nujno'}</span></span>
               </li>
             ))}
@@ -117,7 +117,13 @@ export function AiWishPanel({ personId, month, holidays, onTouched, disabled }: 
         {phase === 'done' && steps.length === 0 && <p className="wi-banner">Nisem našel nobene želje, ki bi jo lahko vpisal. Poskusi z datumom ali dnevom v tednu, npr. »prosto 8.« ali »ob sobotah ne morem«.</p>}
         {notes.otherMonth.length > 0 && phase === 'done' && <p className="wi-banner">Ni vpisano (drug mesec): {notes.otherMonth.join(', ')}.</p>}
         {notes.skipped.length > 0 && phase !== 'idle' && phase !== 'reading' && <p className="wi-banner">{skippedLeaveText(notes.skipped)}</p>}
-        {notes.unknown.length > 0 && phase === 'done' && <p className="wi-banner">Teh delov nisem razumel: {notes.unknown.map((u) => `»${u}«`).join(', ')}. Vpiši jih ročno v koledar ali v opombo za admina.</p>}
+        {notes.unknown.length > 0 && phase === 'done' && (
+          <div className="wi-banner">
+            <p style={{ margin: 0 }}>Teh delov nisem razumel, zato jih nisem vpisal. Vpiši jih ročno v koledar ali v opombo za admina:</p>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{notes.unknown.slice(0, 8).map((u) => <li key={u}>»{u}«</li>)}</ul>
+            {notes.unknown.length > 8 && <p className="note" style={{ margin: '4px 0 0' }}>… in še {notes.unknown.length - 8}.</p>}
+          </div>
+        )}
       </div>
     </div>
   );
