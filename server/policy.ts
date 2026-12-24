@@ -106,8 +106,7 @@ export function guard(table: string, prev: Row | undefined, row: Row | undefined
       if (!prev || !row) return no('Svojega računa ne moreš ustvariti ali izbrisati.');
       if (!same(prev.roles, row.roles) || prev.status !== row.status || !same(prev.editorOf, row.editorOf)) return no('Svoje vloge in stanja računa ne moreš spreminjati.');
     }
-    // Nobody approves their own request.
-    if (table === 'requests' && row && row.personId === me.personId && ['approved', 'rejected', 'in_review'].includes(row.status) && prev?.status !== row.status) return no('Svoje zahteve ne moreš potrditi sam(a).');
+    // Vodja urnika may confirm their own requests (decision 24. 12. 2026); Vodja UC and employees never reach this branch.
     return row;
   }
 
