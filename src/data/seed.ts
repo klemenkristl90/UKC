@@ -160,6 +160,6 @@ function baseSeed(): State {
     audit: [],
     posts: [],
     openShifts: [],
-    sickReports: [], payslips: [], requests: [], timeAdjustments: [], payRates: [], monthConfirmations: [],
+    sickReports: [], payslips: [], requests: [], timeAdjustments: [], payRates: [], monthConfirmations: [], scheduleChat: [],
   };
 }

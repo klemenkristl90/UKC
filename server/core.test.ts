@@ -467,3 +467,33 @@ describe('planned publishing', () => {
     expect(after.audit.filter((a: any) => a.id === `aud_pub_${draft.id}`)).toHaveLength(1);
   });
 });
+
+describe('chat under the schedule', () => {
+  const comment = (id: string, personId: string, text = 'Hvala za urnik') => ({ id, kind: 'comment', scope: '2027-01|EZB', personId, createdAt: '2027-01-02T08:00:00Z', text });
+  it('everybody reads, writes only as themselves, removes only their own', async () => {
+    const c = client();
+    await c.login('specialist@urnik-uc.test');
+    const me = (await c.call('/state')).data.me.personId as string;
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', upsert: [comment('c1', me)] }] })).status).toBe(200);
+    // not in somebody else's name, no empty text, no unknown emoji
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', upsert: [comment('c2', 'SPZ01')] }] })).status).toBe(403);
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', upsert: [comment('c3', me, '   ')] }] })).status).toBe(403);
+    const rx = { id: `rx|c1|🤡|${me}`, kind: 'reaction', scope: '2027-01|EZB', personId: me, createdAt: 'x', targetId: 'c1', emoji: '🤡' };
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', upsert: [rx] }] })).status).toBe(403);
+    const ok = { ...rx, id: `rx|c1|👍|${me}`, emoji: '👍' };
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', upsert: [ok] }] })).status).toBe(200);
+    // a colleague sees both and cannot remove them
+    const other = c.fork();
+    await other.login('admin@urnik-uc.test');
+    const rows = (await other.call('/state')).data.tables.scheduleChat as { id: string }[];
+    expect(rows.map((r) => r.id).sort()).toEqual(['c1', ok.id].sort());
+    const third = c.fork();
+    const accounts = (await other.call('/state')).data.tables.accounts as { email: string; roles: string[] }[];
+    const emp = accounts.find((a) => a.email && !a.roles.includes('superadmin') && a.email !== 'specialist@urnik-uc.test');
+    if (emp) {
+      await third.login(emp.email);
+      expect((await third.call('/mutate', { ops: [{ table: 'scheduleChat', remove: ['c1'] }] })).status).toBe(403);
+    }
+    expect((await c.call('/mutate', { ops: [{ table: 'scheduleChat', remove: [ok.id] }] })).status).toBe(200);
+  });
+});

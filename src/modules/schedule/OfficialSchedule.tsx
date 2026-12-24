@@ -12,6 +12,8 @@ import type { Assignment, Person, ShiftType, WorkPost } from '@/domain/types';
 import { cellClass, GroupFilter, groupOfCategory, inGroup, type PersonGroup } from './shared';
 import { today as getToday } from './today';
 import { useRoute } from '@/ui/router';
+import { ScheduleChat } from './ScheduleChat';
+import { chatScope } from '@/domain/chat';
 import { DirectoryPage } from '@/modules/auth/DirectoryPage';
 
 const UNIT_LABEL: Record<BoardId, string> = { EZB: 'EzB in POD', EZP: 'EzP in MK', PRIP: 'Pripravniki' };
@@ -114,6 +116,7 @@ export function OfficialSchedule() {
             : <PostsTable board={board} posts={sortedPosts(allPosts, board.unit)} assignments={assignments} days={days} names={names} me={me} today={today} day={day} onDay={setDay} />}
           <DayList board={board} day={day} assignments={assignments} tmap={tmap} names={names} posts={allPosts} hol={hol} onClose={() => setDay(null)} />
           <Legend assignments={assignments} types={types} layout={board.layout} />
+          <ScheduleChat scope={chatScope(month, boardId)} title={`${UNIT_LABEL[boardId]}, ${formatMonth(month)}`} />
           <details className="off-versions">
             <summary>Prejšnje različice ({earlier.length})</summary>
             {earlier.length === 0 ? <p className="note">Za {formatMonth(month)} je bila objavljena samo ena različica.</p> : (

@@ -1166,3 +1166,25 @@ table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
 .crop-prev canvas{border-radius:50%;border:1px solid var(--line-strong);background:#fff}
 .crop-actions{justify-content:flex-end;margin-top:12px}
 @media(max-width:560px){.crop{grid-template-columns:minmax(0,1fr)}.crop-side{order:-1;grid-auto-flow:column;justify-content:center;align-items:center}.crop-side .note{display:none}}
+
+/* Chat under the schedule */
+.chat{margin-top:20px;border-top:1px solid var(--line);padding-top:14px;max-width:760px}
+.chat h3{margin:0 0 4px}
+.chat-list{list-style:none;margin:10px 0;padding:0;display:grid;gap:12px}
+.chat-list .chat-list{margin:8px 0 0 40px}
+.chat-row{display:flex;gap:10px;align-items:flex-start}
+.chat-body{flex:1;min-width:0}
+.chat-text{margin:2px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-rx{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.chat-chip{min-height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--bg);font-size:14px}
+.chat-chip.on{border-color:var(--brand);background:var(--brand-soft,var(--bg));font-weight:700}
+.chat-add{position:relative}
+.chat-pick{position:absolute;z-index:5;left:0;top:36px;display:flex;flex-wrap:wrap;gap:4px;width:max-content;max-width:260px;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.15)}
+.chat-pick button{min-height:40px;min-width:40px;font-size:20px;border:0;background:transparent;border-radius:8px}
+.chat-pick button:hover{background:var(--line)}
+.chat-acts{display:flex;gap:14px}
+.chat-acts .linkish,.chat-form .linkish{border:0;background:none;padding:2px 0;min-height:32px;color:var(--brand);font-size:13px;cursor:pointer}
+.chat-form{display:grid;gap:6px;margin-top:12px}
+.chat-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;resize:vertical}
+.chat-send{display:flex;justify-content:space-between;align-items:center}
+.chat .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
