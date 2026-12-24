@@ -5,6 +5,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { Forbidden, guard, readable, type Me, type Tables } from './policy';
 import { update, type Store } from './store';
+import type { SheetsGateway } from './googleDrive';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Row = Record<string, any>;
@@ -28,6 +29,8 @@ export interface Env {
   firstAdmin?: { email: string; password: string };
   /** Address of the caller as the host reports it (for throttling). */
   clientIp?: (req: Request) => string | null;
+  /** Optional Google Sheets export (service account in the host's settings). */
+  sheets?: SheetsGateway;
 }
 export interface PushSubscriptionData { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushGateway {
@@ -608,6 +611,25 @@ async function mutate(req: Request, store: Store, me: Me, env: Env): Promise<Res
   return json(200, { ok: true, rev: (await store.get<string>('rev'))?.value ?? '' });
 }
 
+const SHEET_NAME = /^[^\\/:*?"<>|\u0000-\u001f]{1,120}$/;
+/** GET = is the Google connection set up; POST {name, xlsx: base64} = create the Google Sheet in the shared folder. Administrators only. */
+async function sheetRoute(req: Request, me: Me, env: Env): Promise<Response> {
+  if (!(me.roles.includes('superadmin') || me.roles.includes('unit_editor'))) return fail(403, 'Samo administrator lahko ustvari Google Sheet.');
+  const missing = env.sheets ? env.sheets.missing() : 'GOOGLE_SERVICE_ACCOUNT_JSON';
+  if (req.method === 'GET') return json(200, { ready: !missing, missing });
+  if (req.method !== 'POST') return fail(405, 'Metoda ni dovoljena.');
+  if (missing || !env.sheets) return fail(503, 'Povezava z Googlom še ni nastavljena.', { status: 'google_not_configured' });
+  const b = (await req.json()) as { name?: unknown; xlsx?: unknown };
+  if (typeof b.name !== 'string' || !SHEET_NAME.test(b.name) || typeof b.xlsx !== 'string' || b.xlsx.length > 8_000_000) return fail(400, 'Neveljavna zahteva.');
+  const bytes = Buffer.from(b.xlsx, 'base64');
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return fail(400, 'Datoteka ni veljaven Excel.');
+  try {
+    return json(200, { ok: true, ...(await env.sheets.create(b.name, bytes)) });
+  } catch (e) {
+    return fail(502, e instanceof Error ? e.message : 'Google Drive ni dosegljiv.');
+  }
+}
+
 export async function handle(req: Request, store: Store, env: Env = {}): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, '').replace(/\/$/, '') || '/';
@@ -638,6 +660,7 @@ export async function handle(req: Request, store: Store, env: Env = {}): Promise
       if (url.searchParams.get('rev') === rev) return json(200, { unchanged: true, rev });
       return json(200, { rev, me: { personId: cur.me.personId, accountId: cur.me.accountId }, tables: readable(await loadTables(store), cur.me) });
     }
+    if (path === '/google-sheet') return await sheetRoute(req, cur.me, env);
     const pushed = await pushRoutes(req, path, store, cur.me, env);
     if (pushed) return pushed;
     if (req.method === 'POST' && path === '/mutate') return await mutate(req, store, cur.me, env);
