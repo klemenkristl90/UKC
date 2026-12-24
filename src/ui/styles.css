@@ -1143,3 +1143,5 @@ button.auth-quick-btn>span.auth-quick-text{flex:1 1 auto}
 @keyframes auth-fall{0%{transform:translateY(0) rotate(0);opacity:0}8%{opacity:var(--o)}90%{opacity:var(--o)}100%{transform:translateY(calc(100dvh + 120px)) rotate(var(--r));opacity:0}}
 .auth-split>.auth-aside,.auth-split>.auth-main{position:relative;z-index:1}
 @media (prefers-reduced-motion:reduce){.auth-rain{display:none}}
+table.sch-grid tfoot td.soft{background:#fde9b8;color:#5b3d00}
+.sch-steps{margin:8px 0 8px 18px;display:grid;gap:4px}

@@ -41,4 +41,22 @@ describe('proposeSchedule', () => {
     const avg = full.reduce((a, b) => a + b, 0) / full.length;
     for (const id of ['H60', 'H70', 'H80']) expect(Math.abs(share(id) - avg)).toBeLessThan(0.2);
   });
+  it('required places are filled before recommended ones, and a gap says which level it is and why', () => {
+    // Three people, everybody else away: nights (required, 2) must be covered; days (recommended, 4) get what is left.
+    const few = people.slice(0, 5);
+    const rules = [{ id: 'n', unit: 'EZB' as const, group: 'BN', dayType: 'all' as const, min: 2, max: 2 }, { id: 'd', unit: 'EZB' as const, group: 'BD', dayType: 'all' as const, min: 4, max: null, level: 'recommended' as const }];
+    const r = proposeSchedule({ ...base, people: few, rules });
+    expect(r.gaps.filter((g) => g.level === 'required')).toEqual([]);
+    expect(r.gaps.some((g) => g.level === 'recommended' && g.group === 'BD')).toBe(true);
+    expect(base.dates.every((d) => r.edits.filter((e) => e.colId === d && e.value.startsWith('BN')).length === 2)).toBe(true);
+  });
+  it('a must wish wins over required coverage: the place stays empty and is reported', () => {
+    const away: DayWish = { type: 'LD', priority: 'must', standing: false };
+    const wishes = new Map(people.map((p) => [p.id, new Map([['2027-02-10', [away]]])]));
+    const r = proposeSchedule({ ...base, wishes });
+    expect(r.edits.filter((e) => e.colId === '2027-02-10')).toEqual([]);
+    const gap = r.gaps.find((g) => g.date === '2027-02-10' && g.group === 'BN')!;
+    expect(gap).toMatchObject({ missing: 2, level: 'required' });
+    expect(gap.why).toContain('12 z obvezno željo');
+  });
 });
