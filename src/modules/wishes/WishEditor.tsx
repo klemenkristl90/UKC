@@ -2,11 +2,11 @@
 // their own wishes, with submit / lock / unlock) and by the board (mode 'admin': the superadmin edits for someone).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/auth/session';
-import { db, useTable } from '@/data/db';
+import { db, newId, useTable } from '@/data/db';
 import { formatDate, formatMonth, weekday } from '@/domain/dates';
-import type { ISODate, Person, Wish, WishType, YearMonth } from '@/domain/types';
+import type { ISODate, Person, Wish, WishSubmission, WishType, YearMonth } from '@/domain/types';
 import { LEAVE_BLOCK_SHORT, leaveBlock } from '@/domain/leaveDays';
-import { collectState, deadlineText, describeStanding, WISH_TYPES, wishEditRules, wishInfo } from '@/domain/wishes';
+import { collectState, deadlineText, describeStanding, submissionProgress, WISH_TYPES, wishEditRules, wishInfo } from '@/domain/wishes';
 import {
   adminSaved, findSubmission, patchSubmission, patchWish, removeAllWishes, removeWishes,
   requestChange, restoreWishes, setRecurring, setStandingException, setWishes, submit, unlock,
@@ -64,6 +64,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
   const [current, setCurrent] = useState<ISODate | null>(null);
   const [extOpen, setExtOpen] = useState(false);
   const [ext, setExt] = useState({ from: '', to: '', label: '' });
+  const [altOpen, setAltOpen] = useState(false);
+  const [alt, setAlt] = useState<{ type: WishType; pick: number; noConsecutive: boolean }>({ type: 'WN', pick: 1, noConsecutive: false });
   const [confirmAll, setConfirmAll] = useState(false);
   const [undo, setUndo] = useState<Wish[] | null>(null);
   const [flash, setFlash] = useState('');
@@ -74,7 +76,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
 
   const dates = useMemo(() => [...sel].sort(), [sel]);
   const edited = () => { setUndo(null); setConfirmAll(false); setFlash(''); };
-  const clearSel = () => { setSel(new Set()); setExtOpen(false); };
+  const clearSel = () => { setSel(new Set()); setExtOpen(false); setAltOpen(false); };
 
   const toggle = (d: ISODate) => setSel((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
   const addRange = (ds: ISODate[]) => setSel((s) => new Set([...s, ...ds.filter((d) => d.startsWith(month))]));
@@ -93,6 +95,15 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
     const skipped = setWishes(person.id, dates, { type, priority: wishInfo(type).defaultPriority, ...(type === 'EXT' ? extra : {}) });
     const n = dates.length - skipped.length;
     setFlash(n === 0 ? LEAVE_BLOCK_SHORT : `Dodano: ${type === 'EXT' && extra?.label ? extra.label : wishInfo(type).label}, ${n === 1 ? '1 dan' : `${n} dni`}.${skipped.length ? ` Preskočeno ${skipped.length} (sobota, nedelja ali praznik): ${LEAVE_BLOCK_SHORT}` : ''}`);
+    clearSel();
+  };
+  // "N of these days": the selected days become one group, the schedule gives the person the number asked for.
+  const addAlt = () => {
+    if (!editable || away || dates.length < 2) return;
+    edited();
+    const pick = Math.min(Math.max(1, alt.pick), dates.length - 1);
+    setWishes(person.id, dates, { type: alt.type, priority: wishInfo(alt.type).defaultPriority, altGroup: newId('alt'), pick, noConsecutive: alt.noConsecutive });
+    setFlash(`Dodano: ${pick === 1 ? 'en dan' : `${pick} dni`} izmed ${dates.length} izbranih (${wishInfo(alt.type).label})${alt.noConsecutive ? ', ne zaporedoma' : ''}.`);
     clearSel();
   };
   const clearDays = () => {
@@ -114,8 +125,14 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
     setUndo(rows.length ? rows : null);
   };
 
+  const progress = submissionProgress(submission);
   const statusBadge = submitted
-    ? <span className="badge wi-ok">Oddano {submission?.submittedAt ? formatDateTime(submission.submittedAt) : ''}</span>
+    ? <>
+      <span className="badge wi-ok">Oddano {submission?.submittedAt ? formatDateTime(submission.submittedAt) : ''}</span>
+      <span className={`badge ${progress === 'confirmed' ? 'wi-ok' : ''}`} title="Stanje oddaje">
+        {progress === 'confirmed' ? 'Potrjeno' : progress === 'seen' ? `Videno ${submission?.seenAt ? formatDateTime(submission.seenAt) : ''}` : 'Še ni videno'}
+      </span>
+    </>
     : submission?.submittedAt
       ? <span className="badge red">Spremembe še niso oddane</span>
       : <span className="badge">{submission ? 'Osnutek' : 'Ni oddano'}</span>;
@@ -184,7 +201,23 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
           {showPick && (
             <div className="wi-pick" role="region" aria-label="Dodaj želje izbranim dnevom">
               <p className="wi-pick-head"><b>Izbranih dni: {sel.size}.</b> Kaj želiš dodati?</p>
-              {extOpen ? (
+              {altOpen ? (
+                <form className="wi-ext" onSubmit={(e) => { e.preventDefault(); addAlt(); }}>
+                  <div className="row">
+                    <label className="wi-field"><span>Kaj želiš</span>
+                      <select value={alt.type} onChange={(e) => setAlt({ ...alt, type: e.target.value as WishType })}>
+                        <option value="WN">Nočno izmeno</option><option value="WD">Dnevno izmeno</option><option value="F">Prost dan</option>
+                      </select></label>
+                    <label className="wi-field"><span>Koliko dni izmed izbranih ({dates.length})</span>
+                      <input type="number" min={1} max={dates.length - 1} value={alt.pick} onChange={(e) => setAlt({ ...alt, pick: Number(e.target.value) || 1 })} /></label>
+                  </div>
+                  <label className="wi-check"><input type="checkbox" checked={alt.noConsecutive} onChange={(e) => setAlt({ ...alt, noConsecutive: e.target.checked })} /> Ne zaporedoma</label>
+                  <div className="row">
+                    <button type="submit" className="pri">Dodaj</button>
+                    <button type="button" onClick={() => setAltOpen(false)}>Nazaj</button>
+                  </div>
+                </form>
+              ) : extOpen ? (
                 <form className="wi-ext" onSubmit={(e) => { e.preventDefault(); addType('EXT', { from: ext.from || undefined, to: ext.to || undefined, label: ext.label.trim() || undefined }); }}>
                   <label className="wi-field wi-grow"><span>Naziv obveznosti</span>
                     <input value={ext.label} maxLength={40} placeholder="npr. FZV do 13.00" onChange={(e) => setExt({ ...ext, label: e.target.value })} /></label>
@@ -192,6 +225,12 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
                     <label className="wi-field"><span>Od</span><input type="time" value={ext.from} onChange={(e) => setExt({ ...ext, from: e.target.value })} /></label>
                     <label className="wi-field"><span>Do</span><input type="time" value={ext.to} onChange={(e) => setExt({ ...ext, to: e.target.value })} /></label>
                   </div>
+                  <div className="row wi-presets" role="group" aria-label="Hitra izbira obveznosti">
+                    {['MF', 'FZV', 'EHP', 'HNMP', 'PHE'].map((c) => (
+                      <button key={c} type="button" className="small" onClick={() => setExt({ ...ext, label: c })}>{c}</button>
+                    ))}
+                  </div>
+                  <p className="note">Če vneseš uro konca, lahko prideš v nočno izmeno isti dan; brez ur velja obveznost za cel dan.</p>
                   <div className="row">
                     <button type="submit" className="pri">Dodaj zunanjo obveznost</button>
                     <button type="button" onClick={() => setExtOpen(false)}>Nazaj</button>
@@ -210,6 +249,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
                     ))}
                   </div>
                   <div className="row wi-pick-foot">
+                    {dates.length >= 2 && <button type="button" onClick={() => setAltOpen(true)}>Izmed teh dni…</button>}
                     <button type="button" onClick={clearDays}>Počisti izbrane dni</button>
                     <button type="button" onClick={clearSel}>Prekliči izbiro</button>
                   </div>
@@ -245,7 +285,7 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
               {selDay.length === 0 && selCancelled.length === 0 && <span className="note"> · brez želje</span>}
               {selDay.map((w) => (
                 <div key={w.wishId ?? w.standingId} className="row wi-detail-row">
-                  <span><span className={`wi-chip wi-t-${wishInfo(w.type).tone}`}>{wishInfo(w.type).code}</span> {wishText(w)} · {w.priority === 'must' ? 'nujno' : 'zaželeno'}{w.source === 'standing' ? ' · trajna želja' : ''}{w.source === 'manual' && w.recurring ? ' · ↻ ponavljajoča' : ''}{w.note && w.source === 'standing' ? ` (${w.note})` : ''}</span>
+                  <span><span className={`wi-chip wi-t-${wishInfo(w.type).tone}`}>{wishInfo(w.type).code}</span> {wishText(w)}{w.altGroup ? ` · ${w.pick ?? 1} izmed alternativ${w.noConsecutive ? ', ne zaporedoma' : ''}` : ''} · {w.priority === 'must' ? 'nujno' : 'zaželeno'}{w.source === 'standing' ? ' · trajna želja' : ''}{w.source === 'manual' && w.recurring ? ' · ↻ ponavljajoča' : ''}{w.note && w.source === 'standing' ? ` (${w.note})` : ''}</span>
                   {editable && w.source === 'standing' && w.standingId && (
                     <button type="button" className="small" onClick={() => { edited(); setStandingException(w.standingId!, [current], true); }}>Prekliči za ta dan</button>
                   )}
@@ -279,6 +319,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
 
           {!admin && (
             <>
+              <h3>Število izmen</h3>
+              <ShiftsWanted editable={editable} submission={submission} onChange={(patch) => patchSubmission(person.id, month, patch)} />
               <h3>Opomba za admina</h3>
               {state === 'open' ? (
                 <fieldset className="wi-form" disabled={!editable}>
@@ -294,6 +336,8 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
           )}
           {admin && (
             <>
+              <h3>Število izmen</h3>
+              <ShiftsWanted editable={editable} submission={submission} onChange={(patch) => patchSubmission(person.id, month, patch)} />
               <h3>Opomba za admina</h3>
               <SubmissionSummary submission={submission} showNote />
             </>
@@ -340,6 +384,23 @@ function Editor({ person, month, mode, onMonth, onClose, actor }: Props & { acto
 }
 
 /** After the deadline (or when the month is locked) the person can only send a message to the admin. */
+/** Wish for the number of shifts in the month (from–to). Both fields are optional; the proposal moves its aim into the range. */
+function ShiftsWanted({ editable, submission, onChange }: { editable: boolean; submission: WishSubmission | undefined; onChange: (patch: Partial<WishSubmission>) => void }) {
+  const num = (v: string) => { const n = Number(v); return v.trim() === '' || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n); };
+  return (
+    <fieldset className="wi-form" disabled={!editable}>
+      <legend className="wi-vh">Želeno število izmen v mesecu</legend>
+      <div className="row">
+        <label className="wi-field"><span>Najmanj izmen</span>
+          <CommitField key={`min${submission?.id}`} value={submission?.wantedShiftsMin?.toString() ?? ''} maxLength={2} placeholder="npr. 12" onCommit={(v) => onChange({ wantedShiftsMin: num(v) })} /></label>
+        <label className="wi-field"><span>Največ izmen</span>
+          <CommitField key={`max${submission?.id}`} value={submission?.wantedShiftsMax?.toString() ?? ''} maxLength={2} placeholder="npr. 15" onCommit={(v) => onChange({ wantedShiftsMax: num(v) })} /></label>
+      </div>
+      <p className="note">Neobvezno. Predlog urnika se temu približa, če to dopuščata obveza in pokritost.</p>
+    </fieldset>
+  );
+}
+
 function ChangeRequest({ person, month, reason }: { person: Person; month: YearMonth; reason: string }) {
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);

@@ -22,6 +22,8 @@ export interface TargetInput {
   /** Hours worked elsewhere ("ure drugje"), any persons and months. A row for `month` makes the person's target exact. */
   elsewhere?: Pick<TimeAdjustment, 'personId' | 'month' | 'hours'>[];
   monthsBack?: number;
+  /** What people asked for in their wishes (shifts per month, from–to). Clamps the aim; the balance stays visible to the scheduler. */
+  wanted?: Map<string, { min?: number; max?: number }>;
 }
 export interface PersonTarget {
   personId: string;
@@ -29,6 +31,8 @@ export interface PersonTarget {
   entries: number;
   /** 'balance' = filled up to a balance of 0; 'history' = works elsewhere too, average of the last months. */
   basis: 'balance' | 'history';
+  /** The aim was moved by the person's own wish for a number of shifts. */
+  byWish?: boolean;
 }
 
 export function scheduleTargets(inp: TargetInput): PersonTarget[] {
@@ -36,7 +40,7 @@ export function scheduleTargets(inp: TargetInput): PersonTarget[] {
   const byPerson = new Map<string, Pick<Assignment, 'personId' | 'date' | 'code'>[]>();
   for (const a of inp.history) { const l = byPerson.get(a.personId); if (l) l.push(a); else byPerson.set(a.personId, [a]); }
   const adj = inp.elsewhere ?? [];
-  return inp.people.map((p) => {
+  const base: PersonTarget[] = inp.people.map((p) => {
     const mine = byPerson.get(p.id) ?? [];
     const known = adj.some((a) => a.personId === p.id && a.month === inp.month);
     const past = months.map((m) => personMonthStats(p, m, mine.filter((a) => a.date.startsWith(m)), inp.types, inp.holidays)).filter((s) => s.shifts + s.absenceDays > 0);
@@ -53,5 +57,17 @@ export function scheduleTargets(inp: TargetInput): PersonTarget[] {
     }
     const missing = Math.max(0, Math.round(-now.balance / SHIFT_HOURS));
     return { personId: p.id, entries: already + missing, basis: 'balance' };
+  });
+  // A wish for a number of shifts moves the aim (assumption: the wish wins over the balance; the scheduler still sees the balance).
+  return base.map((t) => {
+    const w = inp.wanted?.get(t.personId);
+    if (!w || (w.min == null && w.max == null)) return t;
+    const person = inp.people.find((p) => p.id === t.personId)!;
+    const now = personMonthStats(person, inp.month, inp.existing.filter((a) => a.personId === t.personId), inp.types, inp.holidays, elsewhereHours(inp.elsewhere ?? [], t.personId, inp.month));
+    let shifts = t.entries - now.absenceDays;
+    if (w.max != null) shifts = Math.min(shifts, w.max);
+    if (w.min != null) shifts = Math.max(shifts, w.min);
+    const entries = Math.max(0, shifts) + now.absenceDays;
+    return entries === t.entries ? t : { ...t, entries, byWish: true };
   });
 }

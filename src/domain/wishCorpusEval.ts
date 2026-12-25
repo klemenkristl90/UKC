@@ -23,8 +23,13 @@ export interface CaseResult { c: CorpusCase; outcome: Outcome; got: string[]; wa
 
 export function scoreCase(c: CorpusCase): CaseResult {
   const r = parseWishText(c.text, c.month, []);
-  const got = new Set(planWishItems(r.items).flatMap((i) => i.dates.map((d) => `${i.type}|${d}`)));
+  // Alternatives ("2 of these days") carry their count in the key: WN*2 = two nights of the listed days, WN*2n = and not in a row.
+  const key = (i: { type: string; pick?: number; noConsecutive?: boolean }) => `${i.type}${i.pick ? `*${i.pick}${i.noConsecutive ? 'n' : ''}` : ''}`;
+  const got = new Set(planWishItems(r.items).flatMap((i) => i.dates.map((d) => `${key(i)}|${d}`)));
   const want = new Set((c.e ?? []).flatMap(([t, s]) => expand(c.month, t, s)));
+  // A wish for the number of shifts in the month (from, to).
+  if (c.w) want.add(`WANT|${c.w[0]}|${c.w[1]}`);
+  if (r.wantedShifts) got.add(`WANT|${r.wantedShifts.min ?? null}|${r.wantedShifts.max ?? null}`);
   let outcome: Outcome;
   if (c.e === null) outcome = got.size ? 'wrong' : 'flagged';
   else if (want.size === 0) outcome = got.size ? 'wrong' : 'correct';

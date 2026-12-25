@@ -121,6 +121,8 @@ export interface EffectiveWish {
   priority: Wish['priority'];
   source: 'manual' | 'standing';
   altGroup?: string;
+  pick?: number;
+  noConsecutive?: boolean;
   from?: string;
   to?: string;
   label?: string;
@@ -143,7 +145,7 @@ export function effectiveWishes(
   const manualDays = new Set(manual.map((w) => w.date));
   const out: EffectiveWish[] = manual.map((w) => ({
     personId, date: w.date, type: w.type, priority: w.priority, source: 'manual',
-    altGroup: w.altGroup, from: w.from, to: w.to, label: w.label, note: w.note, wishId: w.id, recurring: w.recurring,
+    altGroup: w.altGroup, pick: w.pick, noConsecutive: w.noConsecutive, from: w.from, to: w.to, label: w.label, note: w.note, wishId: w.id, recurring: w.recurring,
   }));
   for (const o of expandStandingWishes(personId, month, standingWishes, holidays)) {
     if (o.cancelled || manualDays.has(o.date)) continue;
@@ -153,6 +155,14 @@ export function effectiveWishes(
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.source === b.source ? 0 : a.source === 'manual' ? -1 : 1));
+}
+
+/** Where a submission stands for the person: draft, submitted, seen by the scheduler, confirmed. */
+export type SubmissionProgress = 'none' | 'draft' | 'submitted' | 'seen' | 'confirmed';
+export function submissionProgress(sub: Pick<WishSubmission, 'status' | 'seenAt' | 'confirmedAt'> | undefined): SubmissionProgress {
+  if (!sub) return 'none';
+  if (sub.status !== 'submitted') return 'draft';
+  return sub.confirmedAt ? 'confirmed' : sub.seenAt ? 'seen' : 'submitted';
 }
 
 /** Groups of alternatives ("one of these days") with at least two days, lettered A, B, … by first date. */

@@ -223,6 +223,7 @@ export function SubmissionSummary({ submission, showNote }: { submission?: WishS
   if (!s) return <p className="note">Oddaje še ni.</p>;
   return (
     <div className="kv wi-summary">
+      {(s.wantedShiftsMin != null || s.wantedShiftsMax != null) && <><span>Želeno število izmen</span><b>{s.wantedShiftsMin != null && s.wantedShiftsMax != null ? (s.wantedShiftsMin === s.wantedShiftsMax ? `${s.wantedShiftsMin}` : `${s.wantedShiftsMin} do ${s.wantedShiftsMax}`) : s.wantedShiftsMin != null ? `vsaj ${s.wantedShiftsMin}` : `največ ${s.wantedShiftsMax}`}</b></>}
       {showNote && <><span>Opomba za admina (vidi jo samo admin urnika)</span><b className="wi-text">{s.freeText || '–'}</b></>}
     </div>
   );

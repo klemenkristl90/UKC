@@ -3,7 +3,7 @@
 // assumption: true. The vocabulary is a first guess and is meant to grow from real examples.
 import { splitLeaveDays, type LeaveBlock } from './leaveDays';
 import type { Holiday, ISODate, Wish, WishType, YearMonth } from './types';
-import { formatDate, monthDates, weekday } from './dates';
+import { addMonths, formatDate, monthDates, weekday } from './dates';
 import { wishInfo } from './wishes';
 
 export interface ParsedWishItem {
@@ -18,6 +18,12 @@ export interface ParsedWishItem {
   /** For EXT (work elsewhere): what the person wrote, e.g. "FZV", and "do 13.00" as 'HH:MM'. */
   label?: string;
   to?: string;
+  /** "2x izmed 10, 13, 14": the days are alternatives and this many of them are wanted. */
+  pick?: number;
+  /** The alternatives must not follow each other ("nista zapored"). */
+  noConsecutive?: boolean;
+  /** "Kot vedno brez nočne ob četrtkih": the weekdays (0 = Monday) the wish could be saved for as a standing wish. */
+  standingWeekdays?: number[];
 }
 
 export interface ParsedWishText {
@@ -28,6 +34,10 @@ export interface ParsedWishText {
   otherMonth: string[];
   /** Leave days left out (weekend, holiday): shown in the preview with the reason. */
   skipped: SkippedLeaveDay[];
+  /** "piši me 15x", "vsaj 12 izmen": wish for the number of shifts in the month. */
+  wantedShifts?: { min?: number; max?: number; source: string };
+  /** Wishes that name another month explicitly (offered as "vpiši še v marec"). */
+  otherMonthItems?: { month: YearMonth; items: ParsedWishItem[] }[];
 }
 
 /** Lower case, no diacritics, so "ČETRTEK" and "cetrtek" read the same. */
@@ -438,13 +448,121 @@ export function parseClauses<T>(
   return result;
 }
 
+const NUM_WORDS: Record<string, number> = { en: 1, ena: 1, eno: 1, dva: 2, dve: 2, tri: 3, stiri: 4, pet: 5 };
+const numOf = (w: string) => NUM_WORDS[w] ?? Number(w);
+const NO_CONSECUTIVE = /\bne\s+zapored\w*|\bnista\s+zapored\w*|\bniso\s+zapored\w*|\bne\s+(?:dva|dve)\s+(?:dni\s+)?zapored\w*|\bne\s+en\s+za\s+drugim/;
+const ALWAYS = /\b(?:kot\s+vedno|vedno|stalno|trajno|vsak\s+mesec|kot\s+obicajno|kot\s+ponavadi)\b/;
+/** "2x izmed 10, 13, 14", "dve nocni izmed 10. 13. 14.", "2 od teh dni: 10, 13": "N out of these days". */
+const PICK_OF = /(\b\d{1,2}|\bena|\beno|\ben|\bdva|\bdve|\btri|\bstiri)\s*(?:x|×)?\s*(nocn\w*|dnevn\w*|prost\w*)?\s*(?:izmen\w*\s+|dni\s+|dan\s+)?(?:izmed|od\s+teh(?:\s+dni)?|od\s+naslednjih(?:\s+dni)?)\s*:?/;
+const WANT_COUNT: Array<[RegExp, (m: RegExpMatchArray) => { min?: number; max?: number }]> = [
+  [/\b(\d{1,2})\s*[-–]\s*(\d{1,2})\s*(?:x|×|izmen\w*)/, (m) => ({ min: Number(m[1]), max: Number(m[2]) })],
+  [/\bvsaj\s+(\d{1,2})\s*(?:x|×|izmen\w*)/, (m) => ({ min: Number(m[1]) })],
+  [/\b(?:najvec|največ|kvecjemu|ne\s+vec\s+kot)\s+(\d{1,2})\s*(?:x|×|izmen\w*)/, (m) => ({ max: Number(m[1]) })],
+  [/\b(?:pisi|dodeli|daj|razporedi)\s+me\s+(\d{1,2})\s*(?:x|×)/, (m) => ({ min: Number(m[1]), max: Number(m[1]) })],
+  [/\b(?:zelim|bi)\s+(\d{1,2})\s+izmen\w*/, (m) => ({ min: Number(m[1]), max: Number(m[1]) })],
+  [/\b(\d{1,2})\s*(?:x|×)\s+(?:na\s+mesec|v\s+mesecu|mesecno)/, (m) => ({ min: Number(m[1]), max: Number(m[1]) })],
+];
+
+/**
+ * Reads the extras that need the whole sentence before the day reader runs: the wanted number of shifts and "N out of these
+ * days" / "A ali B" alternatives. Returns the clauses that are left for the normal reader plus what was found.
+ */
+function extractExtras(
+  clauses: string[], month: YearMonth, holidays: Holiday[], monthCtx: Array<number | undefined>,
+): { rest: string[]; restCtx: Array<number | undefined>; wanted?: ParsedWishText['wantedShifts']; groups: ParsedWishItem[]; unknown: string[]; otherMonth: string[]; skipped: SkippedLeaveDay[] } {
+  const rest: string[] = [];
+  const restCtx: Array<number | undefined> = [];
+  const groups: ParsedWishItem[] = [];
+  const unknown: string[] = [];
+  const otherMonth: string[] = [];
+  const skipped: SkippedLeaveDay[] = [];
+  let wanted: ParsedWishText['wantedShifts'];
+  const read = (c: string, ctx: number | undefined) => { rest.push(c); restCtx.push(ctx); };
+  clauses.forEach((clause, i) => {
+    const ctx = monthCtx[i];
+    const text = fixTypos(fold(clause));
+    // 1) wanted number of shifts: only when the clause holds no day at all, otherwise "15x" could belong to something else.
+    if (!dateRefs(text.replace(/\d{1,2}\s*[-–]\s*\d{1,2}\s*(?:x|×|izmen\w*)/g, ' ')).refs.length) {
+      for (const [re, f] of WANT_COUNT) {
+        const m = text.match(re);
+        // Plausible monthly numbers only: "vsaj 1x:" before a list of days is about those days, not about the month.
+        const f0 = m ? f(m) : undefined;
+        if (m && f0 && [f0.min, f0.max].every((v) => v === undefined || (v >= 4 && v <= 31)) && !/:\s*$/.test(text.trim())) { wanted = { ...(wanted ?? { source: clause }), ...f0, source: wanted ? `${wanted.source}; ${clause}` : clause }; return; }
+      }
+    }
+    // 2) "N out of these days".
+    const pm = text.match(PICK_OF);
+    if (pm) {
+      const n = numOf(pm[1]);
+      const head = (text.slice(0, pm.index!) + ' ' + (pm[2] ?? '') + ' ').trim();
+      const tail = text.slice(pm.index! + pm[0].length);
+      const noConsecutive = NO_CONSECUTIVE.test(text);
+      const body = `${head} ${tail}`.replace(NO_CONSECUTIVE, ' ');
+      const r = parseClauses<WishType>([body], month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD', [ctx]);
+      const type = r.items[0]?.type;
+      const okType = type === 'WD' || type === 'WN' || type === 'F';
+      if (r.items.length && okType && r.items.every((x) => x.type === type) && Number.isFinite(n) && n >= 1) {
+        const dates = [...new Set(r.items.flatMap((x) => x.dates))].sort();
+        if (dates.length >= 2 && n < dates.length) {
+          groups.push({ dates, type, priority: 'nice', source: clause, daysLabel: `${n} izmed ${dates.length} dni`, pick: n, ...(noConsecutive ? { noConsecutive } : {}) });
+          otherMonth.push(...r.otherMonth); skipped.push(...r.skipped);
+          return;
+        }
+      }
+      unknown.push(`${clause} (izbira med dnevi: ne razumem, vpiši z gumbom »Izmed teh dni«)`);
+      return;
+    }
+    // 3) "nocno 10. ali 13.": one of the days, never both.
+    if (ALTERNATIVE.test(text) && !COUNTS.test(text)) {
+      const body = text.replace(/\s+ali\s+/g, ', ');
+      const r = parseClauses<WishType>([body], month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD', [ctx]);
+      const type = r.items[0]?.type;
+      if (r.items.length === 1 && !r.unknown.length && (type === 'WD' || type === 'WN' || type === 'F') && r.items[0].dates.length >= 2) {
+        groups.push({ dates: r.items[0].dates, type, priority: 'nice', source: clause, daysLabel: `1 izmed ${r.items[0].dates.length} dni`, pick: 1, ...(NO_CONSECUTIVE.test(text) ? { noConsecutive: true } : {}) });
+        otherMonth.push(...r.otherMonth);
+        return;
+      }
+    }
+    read(clause, ctx);
+  });
+  return { rest, restCtx, wanted, groups, unknown, otherMonth, skipped };
+}
+
+function parseOne(clauses: string[], ctx: Array<number | undefined>, month: YearMonth, holidays: Holiday[]) {
+  return parseClauses<WishType>(clauses, month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD', ctx);
+}
+const toItem = ({ dates, type, priority, source, daysLabel, label, to }: ClauseItem<WishType>): ParsedWishItem => (
+  { dates, type, priority, source, daysLabel, ...(label ? { label } : {}), ...(to ? { to } : {}) });
+
 /** Parse the whole text for a month. Never throws; what is not understood goes to `unknown`. */
 export function parseWishText(input: string, month: YearMonth, holidays: Holiday[] = []): ParsedWishText {
   const pre = prepareClauses(splitClauses(input), KEYWORDS);
-  const r = parseClauses<WishType>(pre.clauses, month, holidays, KEYWORDS, (t) => wishInfo(t).defaultPriority, (t) => t === 'LD', pre.monthCtx);
+  const ex = extractExtras(pre.clauses, month, holidays, pre.monthCtx);
+  const r = parseOne(ex.rest, ex.restCtx, month, holidays);
+  const items = [...r.items.map(toItem), ...ex.groups];
+  // "Kot vedno brez nočne ob četrtkih": a weekday rule with no day in the sentence can be kept as a standing wish.
+  for (const it of items) {
+    const t = fold(it.source);
+    if (it.pick || !ALWAYS.test(t) || dateRefs(t).refs.length) continue;
+    const wd = weekdaysIn(t).days;
+    if (wd.length && ['XN', 'XD', 'X', 'WN', 'WD', 'F'].includes(it.type)) it.standingWeekdays = wd;
+  }
+  // Days that name another month explicitly: the same text read for that month, keeping only clauses the main month did not use.
+  const used = new Set(items.map((x) => x.source));
+  const otherMonthItems: NonNullable<ParsedWishText['otherMonthItems']> = [];
+  if (r.otherMonth.length || ex.otherMonth.length) {
+    for (const k of [1, 2, -1]) {
+      const m = addMonths(month, k);
+      const ro = parseOne(ex.rest, ex.restCtx, m, holidays);
+      const its = ro.items.filter((x) => !used.has(x.source)).map(toItem);
+      if (its.length) otherMonthItems.push({ month: m, items: its });
+    }
+  }
   return {
-    items: r.items.map(({ dates, type, priority, source, daysLabel, label, to }) => ({ dates, type, priority, source, daysLabel, ...(label ? { label } : {}), ...(to ? { to } : {}) })),
-    unknown: r.unknown, otherMonth: r.otherMonth, skipped: r.skipped,
+    items,
+    unknown: [...r.unknown, ...ex.unknown], otherMonth: [...r.otherMonth, ...ex.otherMonth], skipped: [...r.skipped, ...ex.skipped],
+    ...(ex.wanted ? { wantedShifts: ex.wanted } : {}),
+    ...(otherMonthItems.length ? { otherMonthItems } : {}),
   };
 }
 

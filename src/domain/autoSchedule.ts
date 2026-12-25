@@ -5,7 +5,7 @@ import type { CoverageRule, Holiday, ISODate, Person, ShiftType } from './types'
 import { ruleFor } from './coverage';
 import { addDays } from './dates';
 import { obligationHours } from './hours';
-import type { DayWish } from './scheduleWishes';
+import { extBlocks, type DayWish } from './scheduleWishes';
 import { shiftTypeMap } from './shiftTypes';
 
 export interface ProposalInput {
@@ -61,6 +61,16 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
   const target = new Map(inp.people.map((p) => [p.id, inp.targets?.get(p.id) ?? Math.max(0, Math.round(obligationHours(inp.month, p.employmentPct, inp.holidays) / entryHours))]));
 
   const wishAt = (pid: string, date: ISODate) => inp.wishes.get(pid)?.get(date) ?? [];
+  // "2 of these days" (alternatives): once a person has the days they asked for, the other days lose their pull.
+  const altPlaced = new Map<string, number>();
+  const noteAlt = (pid: string, date: ISODate, night: boolean) => {
+    for (const w of wishAt(pid, date)) {
+      if (w.altGroup && ((w.type === 'WN') === night)) altPlaced.set(`${pid}|${w.altGroup}`, (altPlaced.get(`${pid}|${w.altGroup}`) ?? 0) + 1);
+    }
+  };
+  const altFull = (pid: string, w: DayWish) => !!w.altGroup && (altPlaced.get(`${pid}|${w.altGroup}`) ?? 0) >= (w.pick ?? 1);
+  /** The day is taken for this kind of shift: leave and the like for the whole day, work elsewhere only for the hours it covers. */
+  const blocksNow = (w: DayWish, night: boolean) => (w.type === 'EXT' ? extBlocks(w, night) : AWAY.has(w.type));
   const isNightCode = (code: string | undefined) => !!code && !!map.get(code)?.isNight;
   const codesOf = (group: string) => inp.types.filter((t) => t.group === group && t.kind === 'shift' && (!t.unit || t.unit === inp.unit)).map((t) => t.code).sort();
 
@@ -76,7 +86,13 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
     if (taken.has(`${p.id}|${date}`)) return false;
     for (const w of wishAt(p.id, date)) {
       if (w.priority !== 'must' && !AWAY.has(w.type)) continue;
-      if (AWAY.has(w.type) && w.priority === 'must') return false;
+      if (w.priority === 'must' && blocksNow(w, night)) return false;
+      // Alternatives that must not follow each other: no shift next to a day of the same group that is already taken.
+      if (w.noConsecutive && w.altGroup) {
+        for (const d of [addDays(date, -1), addDays(date, 1)]) {
+          if (wishAt(p.id, d).some((o) => o.altGroup === w.altGroup) && map.get(taken.get(`${p.id}|${d}`) ?? '')?.kind === 'shift') return false;
+        }
+      }
       if (w.type === 'XD' && !night) return false;
       if (w.type === 'XN' && night) return false;
     }
@@ -94,9 +110,9 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
     // keeps people on 60 or 80 % in step with full-timers; with absolute numbers they only got a turn at the very end.
     let s = t > 0 ? ((t - e) / t) * 150 : -1000;
     for (const w of wishAt(p.id, date)) {
-      if ((w.type === 'WN' && night) || (w.type === 'WD' && !night)) s += 15;
+      if ((w.type === 'WN' && night) || (w.type === 'WD' && !night)) s += altFull(p.id, w) ? 0 : 15;
       if ((w.type === 'WN' && !night) || (w.type === 'WD' && night)) s -= 8;
-      if (w.priority === 'nice' && (AWAY.has(w.type) || w.type === 'XD' && !night || w.type === 'XN' && night)) s -= 25;
+      if (w.priority === 'nice' && (blocksNow(w, night) || w.type === 'XD' && !night || w.type === 'XN' && night)) s -= 25;
     }
     if (night) s -= (nights.get(p.id) ?? 0) * 3; // spread the nights
     const prev = taken.get(`${p.id}|${addDays(date, -1)}`);
@@ -113,7 +129,7 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
     let busy = 0, wish = 0, rest = 0;
     for (const p of inp.people) {
       if (taken.has(`${p.id}|${date}`)) { busy++; continue; }
-      const blocked = wishAt(p.id, date).some((w) => w.priority === 'must' && (AWAY.has(w.type) || (w.type === 'XD' && !night) || (w.type === 'XN' && night)));
+      const blocked = wishAt(p.id, date).some((w) => w.priority === 'must' && (blocksNow(w, night) || (w.type === 'XD' && !night) || (w.type === 'XN' && night)));
       if (blocked) wish++; else rest++;
     }
     return [busy ? `${busy} že vpisanih ali odsotnih` : '', wish ? `${wish} z obvezno željo` : '', rest ? `${rest} zaradi počitka ali izmen zapored` : ''].filter(Boolean).join(', ');
@@ -136,6 +152,7 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
           const code = codes.find((c) => !used.has(c)) ?? codes[0];
           if (!pick) break;
           taken.set(`${pick.id}|${date}`, code);
+          noteAlt(pick.id, date, night);
           used.add(code);
           entries.set(pick.id, (entries.get(pick.id) ?? 0) + 1);
           if (night) nights.set(pick.id, (nights.get(pick.id) ?? 0) + 1);
@@ -166,6 +183,7 @@ export function proposeSchedule(inp: ProposalInput): Proposal {
           const used = new Set([...taken.entries()].filter(([k]) => k.endsWith(`|${day}`)).map(([, c]) => c));
           const code = codes.find((c) => !used.has(c)) ?? codes[0];
           taken.set(`${p.id}|${day}`, code);
+          noteAlt(p.id, day, night);
           entries.set(p.id, (entries.get(p.id) ?? 0) + 1);
           if (night) nights.set(p.id, (nights.get(p.id) ?? 0) + 1);
           edits.push({ rowId: p.id, colId: day, value: code });

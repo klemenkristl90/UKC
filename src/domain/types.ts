@@ -174,6 +174,10 @@ export interface Wish {
   priority: 'must' | 'nice';
   /** Wishes sharing an altGroup mean "one of these days". */
   altGroup?: string;
+  /** For an altGroup: how many of the days the person wants (missing = 1). */
+  pick?: number;
+  /** For an altGroup: the chosen days must not follow each other. */
+  noConsecutive?: boolean;
   /** For EXT: 'HH:MM'–'HH:MM' and a label, e.g. "FZV do 13.00". */
   from?: string;
   to?: string;
@@ -209,6 +213,13 @@ export interface WishSubmission {
   wantedNightShifts?: number;
   noOvertime?: boolean;
   awayWholeMonth?: boolean;
+  /** How many shifts in the month the person would like (all kinds together); the schedule keeps its target inside this range. */
+  wantedShiftsMin?: number;
+  wantedShiftsMax?: number;
+  /** The scheduler has seen the submission / confirmed it (cleared when the person submits again). */
+  seenAt?: string;
+  seenBy?: Id;
+  confirmedAt?: string;
   /** The single note of the submission ("Opomba za admina"); visible to the owner and the superadmin only. */
   freeText?: string;
   /** Set while a submitted month is unlocked for editing: the wishes as they were submitted (see domain/wishes.ts). */
